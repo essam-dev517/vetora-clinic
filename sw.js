@@ -1,0 +1,72 @@
+/* Vetora service worker: keeps the app openable with no internet */
+const CACHE = 'vetora-shell-v1';
+const SCOPE = self.registration.scope;
+const SHELL = ['', 'index.html', 'offline.js', 'favicon.svg', 'favicon-32.png', 'apple-touch-icon.png'].map(p => new URL(p, SCOPE).href);
+
+self.addEventListener('install', (e) => {
+  e.waitUntil((async () => {
+    const c = await caches.open(CACHE);
+    await Promise.all(SHELL.map(async (u) => {
+      try { await c.add(new Request(u, { cache: 'reload' })); } catch (err) {}
+    }));
+    await self.skipWaiting();
+  })());
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)));
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  let url;
+  try { url = new URL(req.url); } catch (e) { return; }
+  // never touch the cloud database / realtime traffic
+  if (/supabase\.(co|in)$/.test(url.hostname) || url.hostname.endsWith('.supabase.co')) return;
+  if (req.url.indexOf('/rest/v1/') !== -1) return;
+
+  const isFont = /(^|\.)fonts\.googleapis\.com$/.test(url.hostname) || /(^|\.)fonts\.gstatic\.com$/.test(url.hostname);
+
+  if (req.mode === 'navigate') {
+    event.respondWith((async () => {
+      try {
+        const fresh = await fetch(req);
+        if (fresh && fresh.ok) {
+          const cp = fresh.clone();
+          caches.open(CACHE).then(c => c.put(new URL('index.html', SCOPE).href, cp)).catch(() => {});
+        }
+        return fresh;
+      } catch (e) {
+        const c = await caches.open(CACHE);
+        return (await c.match(new URL('index.html', SCOPE).href)) || (await c.match(SCOPE)) ||
+          new Response('<h1 dir="rtl">مفيش نت ومفيش نسخة محفوظة</h1>', { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+      }
+    })());
+    return;
+  }
+
+  if (url.origin === self.location.origin || isFont) {
+    event.respondWith((async () => {
+      const c = await caches.open(CACHE);
+      const hit = await c.match(req, { ignoreSearch: false });
+      if (hit) {
+        fetch(req).then(r => { if (r && (r.ok || r.type === 'opaque')) c.put(req, r.clone()).catch(() => {}); }).catch(() => {});
+        return hit;
+      }
+      try {
+        const fresh = await fetch(req);
+        if (fresh && (fresh.ok || fresh.type === 'opaque')) c.put(req, fresh.clone()).catch(() => {});
+        return fresh;
+      } catch (e) {
+        const alt = await c.match(req, { ignoreSearch: true });
+        if (alt) return alt;
+        throw e;
+      }
+    })());
+  }
+});
