@@ -59,6 +59,7 @@
   if (!meta.base || typeof meta.base !== 'object') meta.base = { a: {}, o: {} };
   if (!meta.base.a) meta.base.a = {};
   if (!meta.base.o) meta.base.o = {};
+  if (!meta.base.q) meta.base.q = {};
   function saveMeta() {
     if (writeJSON(META_KEY, meta)) return;
     // storage full: drop the spare copy of the payload and keep the merge base
@@ -110,11 +111,14 @@
   /* ---------- merge ---------- */
   // base = what we last knew the server had. Only rows this device actually changed
   // (vs base) are allowed to overwrite the server copy.
+  // numbers that move by adding and subtracting (stock left, customer balance): when both devices
+  // changed the same row, keep the local row but apply the other device's change on top
+  var NUM = { inventory: 'quantity', clients: 'balanceDue' };
   function merge(remote, local, base) {
     remote = remote || {};
     local = local || {};
-    var ba = (base && base.a) || {}, bo = (base && base.o) || {};
-    var out = {}, stats = { remoteOnly: 0, localKept: 0 };
+    var ba = (base && base.a) || {}, bo = (base && base.o) || {}, bq = (base && base.q) || {};
+    var out = {}, stats = { remoteOnly: 0, localKept: 0, adjusted: 0 };
 
     for (var i = 0; i < ARRAYS.length; i++) {
       var c = ARRAYS[i];
@@ -134,7 +138,16 @@
         var rit = r[ri];
         if (!rit || rit.id == null) { res.push(rit); continue; }
         if (b[rit.id] && !lmap[rit.id]) continue;          // deleted on this device since base
-        if (changed[rit.id]) { res.push(lmap[rit.id]); stats.localKept++; seen[rit.id] = 1; continue; }
+        if (changed[rit.id]) {
+          var lrow = lmap[rit.id], nf = NUM[c];
+          if (nf && b[rit.id] && b[rit.id] !== hash(rit) && bq[c] && bq[c][rit.id] !== undefined &&
+              isFinite(Number(rit[nf])) && isFinite(Number(lrow[nf])) && isFinite(Number(bq[c][rit.id]))) {
+            lrow = Object.assign({}, lrow);
+            lrow[nf] = Math.max(0, Number((Number(rit[nf]) + Number(lrow[nf]) - Number(bq[c][rit.id])).toFixed(2)));
+            stats.adjusted++;
+          }
+          res.push(lrow); stats.localKept++; seen[rit.id] = 1; continue;
+        }
         res.push(rit);
         seen[rit.id] = 1;
       }
@@ -175,11 +188,11 @@
   }
 
   function baseOf(p) {
-    var base = { a: {}, o: {} };
+    var base = { a: {}, o: {}, q: {} };
     for (var i = 0; i < ARRAYS.length; i++) {
-      var c = ARRAYS[i], arr = Array.isArray(p && p[c]) ? p[c] : [], m = {};
-      for (var j = 0; j < arr.length; j++) { var it = arr[j]; if (it && it.id != null) m[it.id] = hash(it); }
-      base.a[c] = m;
+      var c = ARRAYS[i], arr = Array.isArray(p && p[c]) ? p[c] : [], m = {}, qm = {};
+      for (var j = 0; j < arr.length; j++) { var it = arr[j]; if (it && it.id != null) { m[it.id] = hash(it); if (NUM[c] && isFinite(Number(it[NUM[c]]))) qm[it.id] = Number(it[NUM[c]]); } }
+      base.a[c] = m; base.q[c] = qm;
     }
     for (var k = 0; k < OBJS.length; k++) {
       var o = OBJS[k], v = p ? p[o] : null;
@@ -210,7 +223,10 @@
     var row = Array.isArray(rows) ? rows[0] : rows;
     return row || null;
   }
-  async function putRemote(payload) {
+  // the app ignores realtime echoes of its own writes (same updated_by) and, worse, pauses its
+  // own saving for a moment when it applies a foreign one, so push under the app's own id
+  var appOwner = null;
+  async function putRemote(payload, owner) {
     var res = await origFetch(tableUrl('?on_conflict=workspace_id,branch_id'), {
       method: 'POST',
       headers: headers({ Prefer: 'resolution=merge-duplicates,return=minimal' }),
@@ -219,7 +235,7 @@
         branch_id: BRANCH,
         payload: payload,
         updated_at: new Date().toISOString(),
-        updated_by: PUSH_OWNER
+        updated_by: owner || appOwner || PUSH_OWNER
       })
     });
     if (!res.ok) {
@@ -298,7 +314,21 @@
   function online() { return navigator.onLine !== false; }
 
   /* ---------- sync ---------- */
-  async function syncNow(reason) {
+  // all cloud reads-merge-writes run one at a time, so two saves in quick succession
+  // can never land on the server out of order (that could drop the newer one)
+  var chain = Promise.resolve();
+  function serial(fn) {
+    var p = chain.then(fn, fn);
+    chain = p.then(function () {}, function () {});
+    return p;
+  }
+  var syncQueued = false;
+  function syncNow(reason) {
+    if (syncQueued) return Promise.resolve();
+    syncQueued = true;
+    return serial(function () { syncQueued = false; return syncNowInner(reason); });
+  }
+  async function syncNowInner(reason) {
     if (busy) return;
     if (!origFetch) return;
     if (!online()) { meta.dirty = true; saveMeta(); setState('pending'); return; }
@@ -313,7 +343,7 @@
       var remoteH = row && row.payload ? hash(row.payload) : null;
       cacheSet(merged);
       if (mergedH !== remoteH) {
-        await putRemote(merged);
+        await putRemote(merged, hash(merged) !== hash(local) ? PUSH_OWNER : null);
         lastSync = new Date().toISOString();
         meta.lastSync = lastSync;
         meta.base = baseOf(merged);
@@ -354,7 +384,7 @@
       var method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
       if (!isStateUrl(url)) return origFetch(input, init);
       if (method === 'GET') return handleRead(input, init);
-      if (method === 'POST' || method === 'PATCH' || method === 'PUT') return handleWrite(input, init);
+      if (method === 'POST' || method === 'PATCH' || method === 'PUT') return serial(function () { return handleWrite(input, init); });
       return origFetch(input, init);
     };
   }
@@ -406,7 +436,7 @@
 
   async function handleWrite(input, init) {
     var payload = null;
-    try { var body = init && init.body; if (typeof body === 'string') payload = JSON.parse(body).payload; } catch (e) {}
+    try { var body = init && init.body; if (typeof body === 'string') { var pj = JSON.parse(body); payload = pj.payload; if (pj.updated_by) appOwner = pj.updated_by; } } catch (e) {}
     if (!payload) return origFetch(input, init);
     if (!online()) { meta.dirty = true; saveMeta(); setState('pending'); return fakeOk(); }
     try {
@@ -414,7 +444,7 @@
       var m = merge(row ? row.payload : null, payload, meta.base);
       var merged = m.payload;
       var remoteH = row && row.payload ? hash(row.payload) : null;
-      if (hash(merged) !== remoteH) await putRemote(merged);
+      if (hash(merged) !== remoteH) await putRemote(merged, hash(merged) !== hash(payload) ? PUSH_OWNER : null);
       meta.base = baseOf(merged);
       cacheSet(merged);
       meta.dirty = false;
@@ -450,7 +480,7 @@
   else boot();
 
   window.__vetoraOffline = {
-    version: 1,
+    version: 4,
     syncNow: syncNow,
     merge: merge,
     baseOf: baseOf,
