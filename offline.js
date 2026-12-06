@@ -463,6 +463,57 @@
     }
   }
 
+  /* ---------- full replace (backup restore) ---------- */
+  // Restoring a backup must end up as EXACTLY the file, not a merge with what the
+  // cloud already has. The merge itself is untouched: we only hand it a base that
+  // equals the cloud row as it is right now, so every cloud row missing from the
+  // backup reads as "deleted here", and then push the file as it is.
+  function replaceAll(payload) {
+    return serial(async function () {
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+        throw new Error('ملف النسخة الاحتياطية مش صالح');
+      }
+      if (!online()) {
+        throw new Error('مفيش نت — الاستعادة بتحتاج نت عشان تتمسح البيانات القديمة من السحابة');
+      }
+      var next = {};
+      for (var i = 0; i < ARRAYS.length; i++) {
+        next[ARRAYS[i]] = Array.isArray(payload[ARRAYS[i]]) ? payload[ARRAYS[i]] : [];
+      }
+      for (var j = 0; j < OBJS.length; j++) {
+        var ov = payload[OBJS[j]];
+        next[OBJS[j]] = (ov && typeof ov === 'object' && !Array.isArray(ov)) ? ov : null;
+      }
+      var row = await fetchRemote();
+      meta.base = baseOf(row && row.payload ? row.payload : {});
+      delete meta.cache;
+      meta.dirty = true;
+      saveMeta();
+      // write locally first: if the push fails the device still shows the restored data
+      for (var k = 0; k < ARRAYS.length; k++) writeJSON(LS[ARRAYS[k]], next[ARRAYS[k]]);
+      for (var m = 0; m < OBJS.length; m++) writeJSON(LS[OBJS[m]], next[OBJS[m]]);
+      try {
+        await putRemote(next, PUSH_OWNER);
+      } catch (e) {
+        lastError = 'الاستعادة محلياً بس: ' + String(e && e.message ? e.message : e);
+        meta.dirty = true;
+        saveMeta();
+        setState(online() ? 'error' : 'pending');
+        throw new Error('اترجعت على الجهاز ده بس ومش وصلت للسحابة — جرّب تاني لما النت يرجع');
+      }
+      meta.base = baseOf(next);
+      cacheSet(next);
+      meta.dirty = false;
+      lastSync = new Date().toISOString();
+      meta.lastSync = lastSync;
+      remoteOnlyPending = 0;
+      lastError = '';
+      saveMeta();
+      setState('live');
+      return next;
+    });
+  }
+
   /* ---------- triggers ---------- */
   window.addEventListener('online', function () { syncNow('online'); });
   window.addEventListener('offline', function () { setState('offline'); });
@@ -480,7 +531,8 @@
   else boot();
 
   window.__vetoraOffline = {
-    version: 4,
+    version: 5,
+    replaceAll: replaceAll,
     syncNow: syncNow,
     merge: merge,
     baseOf: baseOf,
