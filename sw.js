@@ -1,5 +1,5 @@
 /* Vetora service worker: keeps the app openable with no internet */
-const CACHE = 'vetora-shell-v5';
+const CACHE = 'vetora-shell-v6';
 const SCOPE = self.registration.scope;
 const SHELL = ['', 'index.html', 'offline.js', 'favicon.svg', 'favicon-32.png', 'apple-touch-icon.png'].map(p => new URL(p, SCOPE).href);
 
