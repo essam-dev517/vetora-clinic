@@ -1,5 +1,119 @@
 <!doctype html>
-<html lang="ar" dir="rtl"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><title>Vetora</title><link rel="icon" type="image/svg+xml" href="favicon.svg"/><link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png"/><link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png"/><meta name="theme-color" content="#059669"/><script src="offline.js"></script><script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js",{scope:"./"}).catch(function(e){console.warn("SW register failed",e);});});}</script>  <script type="module" crossorigin>(function(){const e=document.createElement("link").relList;if(e&&e.supports&&e.supports("modulepreload"))return;for(const s of document.querySelectorAll('link[rel="modulepreload"]'))n(s);new MutationObserver(s=>{for(const i of s)if(i.type==="childList")for(const a of i.addedNodes)a.tagName==="LINK"&&a.rel==="modulepreload"&&n(a)}).observe(document,{childList:!0,subtree:!0});function r(s){const i={};return s.integrity&&(i.integrity=s.integrity),s.referrerPolicy&&(i.referrerPolicy=s.referrerPolicy),s.crossOrigin==="use-credentials"?i.credentials="include":s.crossOrigin==="anonymous"?i.credentials="omit":i.credentials="same-origin",i}function n(s){if(s.ep)return;s.ep=!0;const i=r(s);fetch(s.href,i)}})();function Jp(t){return t&&t.__esModule&&Object.prototype.hasOwnProperty.call(t,"default")?t.default:t}var Bd={exports:{}},wa={},Ud={exports:{}},re={};/**
+<html lang="ar" dir="rtl"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><title>Vetora</title><link rel="icon" type="image/svg+xml" href="favicon.svg"/><link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png"/><link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png"/><meta name="theme-color" content="#059669"/><script src="offline.js"></script><script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js",{scope:"./"}).catch(function(e){console.warn("SW register failed",e);});});}</script>  <script>
+(function(){
+"use strict";
+/* Vetora PIN storage: salted hash only (SHA-256 via crypto.subtle PBKDF2).
+   Stored on THIS device only, in the same slot the old plaintext PIN used.
+   Never written to the synced payload. */
+var SLOT="vetora_admin_pin_v6",ITER=120000,LEN=32,SALTLEN=16;
+function subtleOk(){return !!(window.crypto&&window.crypto.subtle&&window.TextEncoder&&window.crypto.getRandomValues)}
+function b64(u){var s="",i;for(i=0;i<u.length;i++)s+=String.fromCharCode(u[i]);return btoa(s)}
+function unb64(b){var s=atob(String(b||"")),u=new Uint8Array(s.length),i;for(i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u}
+function hex(u){var s="",i,h;for(i=0;i<u.length;i++){h=u[i].toString(16);s+=h.length===1?"0"+h:h}return s}
+function cat(a,b){var o=new Uint8Array(a.length+b.length);o.set(a,0);o.set(b,a.length);return o}
+function utf8(str){
+  if(window.TextEncoder)return new TextEncoder().encode(str);
+  var out=[],i,c,c2,cp;
+  for(i=0;i<str.length;i++){c=str.charCodeAt(i);
+    if(c<128)out.push(c);
+    else if(c<2048)out.push(192|c>>6,128|c&63);
+    else if(c<55296||c>=57344)out.push(224|c>>12,128|(c>>6)&63,128|c&63);
+    else{i++;c2=str.charCodeAt(i);cp=65536+((c&1023)<<10)+(c2&1023);out.push(240|cp>>18,128|(cp>>12)&63,128|(cp>>6)&63,128|cp&63)}
+  }
+  return new Uint8Array(out);
+}
+var K=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+function rotr(x,n){return (x>>>n)|(x<<(32-n))}
+function sha256(msg){
+  var H=[0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+  var l=msg.length,bits=l*8,total=((l+9+63)>>6)<<6;
+  var buf=new Uint8Array(total);buf.set(msg,0);buf[l]=0x80;
+  var dv=new DataView(buf.buffer);
+  dv.setUint32(total-8,Math.floor(bits/4294967296)>>>0);
+  dv.setUint32(total-4,bits>>>0);
+  var w=new Int32Array(64),i,j,a,b,c,d,e,f,g,h,S0,S1,ch,maj,t1,t2;
+  for(i=0;i<total;i+=64){
+    for(j=0;j<16;j++)w[j]=dv.getInt32(i+j*4);
+    for(j=16;j<64;j++){
+      S0=rotr(w[j-15],7)^rotr(w[j-15],18)^(w[j-15]>>>3);
+      S1=rotr(w[j-2],17)^rotr(w[j-2],19)^(w[j-2]>>>10);
+      w[j]=(w[j-16]+S0+w[j-7]+S1)|0;
+    }
+    a=H[0];b=H[1];c=H[2];d=H[3];e=H[4];f=H[5];g=H[6];h=H[7];
+    for(j=0;j<64;j++){
+      S1=rotr(e,6)^rotr(e,11)^rotr(e,25);
+      ch=(e&f)^(~e&g);
+      t1=(h+S1+ch+K[j]+w[j])|0;
+      S0=rotr(a,2)^rotr(a,13)^rotr(a,22);
+      maj=(a&b)^(a&c)^(b&c);
+      t2=(S0+maj)|0;
+      h=g;g=f;f=e;e=(d+t1)|0;d=c;c=b;b=a;a=(t1+t2)|0;
+    }
+    H[0]=(H[0]+a)|0;H[1]=(H[1]+b)|0;H[2]=(H[2]+c)|0;H[3]=(H[3]+d)|0;
+    H[4]=(H[4]+e)|0;H[5]=(H[5]+f)|0;H[6]=(H[6]+g)|0;H[7]=(H[7]+h)|0;
+  }
+  var out=new Uint8Array(32);
+  for(i=0;i<8;i++){out[i*4]=H[i]>>>24;out[i*4+1]=H[i]>>>16;out[i*4+2]=H[i]>>>8;out[i*4+3]=H[i]}
+  return out;
+}
+function read(){try{return JSON.parse(localStorage.getItem(SLOT))}catch(e){return null}}
+function rawGet(){try{return localStorage.getItem(SLOT)}catch(e){return null}}
+function isRec(v){return !!v&&typeof v==="object"&&typeof v.hash==="string"&&typeof v.salt==="string"&&typeof v.alg==="string"}
+function write(rec){try{localStorage.setItem(SLOT,JSON.stringify(rec));return true}catch(e){return false}}
+function peek(){var r=read();return isRec(r)?r:null}
+function make(pin){
+  var p=String(pin==null?"":pin).trim();
+  if(!p)return Promise.reject(new Error("empty pin"));
+  var salt=new Uint8Array(SALTLEN);
+  if(window.crypto&&window.crypto.getRandomValues)window.crypto.getRandomValues(salt);
+  else for(var i=0;i<SALTLEN;i++)salt[i]=Math.floor(Math.random()*256);
+  if(subtleOk()){
+    return window.crypto.subtle.importKey("raw",new TextEncoder().encode(p),{name:"PBKDF2"},false,["deriveBits"]).then(function(key){
+      return window.crypto.subtle.deriveBits({name:"PBKDF2",salt:salt,iterations:ITER,hash:"SHA-256"},key,LEN*8);
+    }).then(function(bits){
+      return {v:1,alg:"pbkdf2-sha256",iter:ITER,salt:b64(salt),hash:hex(new Uint8Array(bits))};
+    });
+  }
+  return Promise.resolve({v:1,alg:"sha256",iter:1,salt:b64(salt),hash:hex(sha256(cat(salt,utf8(p))))});
+}
+function same(a,b){
+  a=String(a==null?"":a);b=String(b==null?"":b);
+  if(a.length!==b.length)return false;
+  var d=0,i;for(i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);
+  return d===0;
+}
+function verify(rec,pin){
+  if(!isRec(rec))return Promise.resolve(false);
+  var p=String(pin==null?"":pin).trim();
+  if(!p)return Promise.resolve(false);
+  var salt=unb64(rec.salt);
+  if(rec.alg==="pbkdf2-sha256"){
+    if(!subtleOk())return Promise.resolve(false);
+    return window.crypto.subtle.importKey("raw",new TextEncoder().encode(p),{name:"PBKDF2"},false,["deriveBits"]).then(function(key){
+      return window.crypto.subtle.deriveBits({name:"PBKDF2",salt:salt,iterations:Number(rec.iter)||ITER,hash:"SHA-256"},key,LEN*8);
+    }).then(function(bits){return same(hex(new Uint8Array(bits)),rec.hash)},function(){return false});
+  }
+  if(rec.alg==="sha256")return Promise.resolve(same(hex(sha256(cat(salt,utf8(p)))),rec.hash));
+  return Promise.resolve(false);
+}
+/* One-time migration: an old install keeps a plaintext PIN in the same slot. */
+function load(){
+  var r=read();
+  if(isRec(r))return Promise.resolve(r);
+  var legacy=null;
+  if(typeof r==="string")legacy=r;
+  else if(typeof r==="number")legacy=String(r);
+  else if(r===null||r===undefined){
+    var rv=rawGet();
+    if(rv&&rv.charAt(0)!=="{"&&rv.charAt(0)!=="[")legacy=rv.replace(/^"|"$/g,"");
+  }
+  legacy=legacy==null?null:String(legacy).trim();
+  if(!legacy||legacy==="null"||legacy==="undefined")return Promise.resolve(null);
+  return make(legacy).then(function(rec){write(rec);return rec});
+}
+window.VetoraPin={SLOT:SLOT,make:make,verify:verify,peek:peek,load:load,write:write,isRecord:isRec};
+})();
+</script><script type="module" crossorigin>(function(){const e=document.createElement("link").relList;if(e&&e.supports&&e.supports("modulepreload"))return;for(const s of document.querySelectorAll('link[rel="modulepreload"]'))n(s);new MutationObserver(s=>{for(const i of s)if(i.type==="childList")for(const a of i.addedNodes)a.tagName==="LINK"&&a.rel==="modulepreload"&&n(a)}).observe(document,{childList:!0,subtree:!0});function r(s){const i={};return s.integrity&&(i.integrity=s.integrity),s.referrerPolicy&&(i.referrerPolicy=s.referrerPolicy),s.crossOrigin==="use-credentials"?i.credentials="include":s.crossOrigin==="anonymous"?i.credentials="omit":i.credentials="same-origin",i}function n(s){if(s.ep)return;s.ep=!0;const i=r(s);fetch(s.href,i)}})();function Jp(t){return t&&t.__esModule&&Object.prototype.hasOwnProperty.call(t,"default")?t.default:t}var Bd={exports:{}},wa={},Ud={exports:{}},re={};/**
  * @license React
  * react.production.min.js
  *
