@@ -32,6 +32,7 @@
     clinicProfile: 'vetora_clinic_profile_v5'
   };
   var WS_KEY = 'vetora_workspace_code';
+  var AUTH_KEY = 'vetora_auth_session_v1';
   var CLOUD_KEY = 'vetora_cloud_cfg_v5';
 
   var origFetch = window.fetch ? window.fetch.bind(window) : null;
@@ -77,6 +78,46 @@
   var devId = readRaw(DEV_KEY);
   if (!devId) { devId = 'off-' + Math.random().toString(36).slice(2, 10); writeJSON(DEV_KEY, devId); }
   var PUSH_OWNER = 'vetora-offline-' + devId;
+
+  function authSession() {
+    try { var s = JSON.parse(localStorage.getItem(AUTH_KEY) || 'null'); return (s && s.access_token) ? s : null; } catch (e) { return null; }
+  }
+  function saveAuth(d) { try { localStorage.setItem(AUTH_KEY, JSON.stringify(d)); return true; } catch (e) { return false; } }
+  var refreshing = null;
+  function refreshToken() {
+    if (refreshing) return refreshing;
+    var s = authSession();
+    if (!s || !s.refresh_token) return Promise.resolve(null);
+    var cfg = cloudCfg();
+    refreshing = origFetch(cfg.url + '/auth/v1/token?grant_type=refresh_token', {
+      method: 'POST',
+      headers: { apikey: cfg.key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh_token: s.refresh_token })
+    }).then(function (res) {
+      if (res.ok) return res.json().then(function (d) {
+        var ns = { access_token: d.access_token, refresh_token: d.refresh_token, expires_at: Date.now() + ((d.expires_in || 3600) * 1000), email: (d.user && d.user.email) || s.email };
+        saveAuth(ns);
+        try { window.dispatchEvent(new CustomEvent('vetora-auth-refreshed')); } catch (e) {}
+        return ns.access_token;
+      });
+      if (res.status === 400 || res.status === 401) {
+        try { localStorage.removeItem(AUTH_KEY); } catch (e) {}
+        try { window.dispatchEvent(new CustomEvent('vetora-auth-expired')); } catch (e) {}
+        return null;
+      }
+      return null;
+    }).catch(function () { return null; }).then(function (v) { refreshing = null; return v; });
+    return refreshing;
+  }
+  async function token() {
+    var s = authSession();
+    if (!s) return null;
+    if (s.expires_at && Date.now() < s.expires_at - 120000) return s.access_token;
+    var t = await refreshToken();
+    if (t) return t;
+    s = authSession();
+    return (s && s.expires_at && Date.now() < s.expires_at) ? s.access_token : null;
+  }
 
   function cloudCfg() {
     var cfg = readJSON(CLOUD_KEY, {}) || {};
@@ -203,9 +244,9 @@
   }
 
   /* ---------- network ---------- */
-  function headers(extra) {
+  function headers(extra, tok) {
     var cfg = cloudCfg();
-    var h = { apikey: cfg.key, Authorization: 'Bearer ' + cfg.key, 'Content-Type': 'application/json' };
+    var h = { apikey: cfg.key, Authorization: 'Bearer ' + (tok || ''), 'Content-Type': 'application/json' };
     if (extra) for (var k in extra) h[k] = extra[k];
     return h;
   }
@@ -218,7 +259,9 @@
     return '?select=payload,updated_at&workspace_id=eq.' + encodeURIComponent(ws) + '&branch_id=eq.' + encodeURIComponent(BRANCH) + '&limit=1';
   }
   async function fetchRemote() {
-    var res = await origFetch(tableUrl(wsQuery()), { headers: headers({ Accept: 'application/json' }), cache: 'no-store' });
+    var tok = await token();
+    if (!tok) throw new Error('مفيش جلسة دخول');
+    var res = await origFetch(tableUrl(wsQuery()), { headers: headers({ Accept: 'application/json' }, tok), cache: 'no-store' });
     if (!res.ok) throw new Error('read ' + res.status);
     var rows = await res.json();
     var row = Array.isArray(rows) ? rows[0] : rows;
@@ -228,9 +271,11 @@
   // own saving for a moment when it applies a foreign one, so push under the app's own id
   var appOwner = null;
   async function putRemote(payload, owner) {
+    var tok = await token();
+    if (!tok) throw new Error('مفيش جلسة دخول');
     var res = await origFetch(tableUrl('?on_conflict=workspace_id,branch_id'), {
       method: 'POST',
-      headers: headers({ Prefer: 'resolution=merge-duplicates,return=minimal' }),
+      headers: headers({ Prefer: 'resolution=merge-duplicates,return=minimal' }, tok),
       body: JSON.stringify({
         workspace_id: workspaceId(),
         branch_id: BRANCH,
@@ -539,6 +584,7 @@
   window.__vetoraOffline = {
     version: 5,
     replaceAll: replaceAll,
+    token: token,
     syncNow: syncNow,
     merge: merge,
     baseOf: baseOf,
