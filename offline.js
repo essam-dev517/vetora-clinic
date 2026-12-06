@@ -35,6 +35,7 @@
   var CLOUD_KEY = 'vetora_cloud_cfg_v5';
 
   var origFetch = window.fetch ? window.fetch.bind(window) : null;
+  var restoring = false; // restore in flight: drop app saves so they cannot undo it
 
   /* ---------- tiny helpers ---------- */
   function readRaw(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -330,6 +331,7 @@
   }
   async function syncNowInner(reason) {
     if (busy) return;
+    if (restoring) return;
     if (!origFetch) return;
     if (!online()) { meta.dirty = true; saveMeta(); setState('pending'); return; }
     busy = true;
@@ -435,6 +437,7 @@
   }
 
   async function handleWrite(input, init) {
+    if (restoring) return fakeOk();
     var payload = null;
     try { var body = init && init.body; if (typeof body === 'string') { var pj = JSON.parse(body); payload = pj.payload; if (pj.updated_by) appOwner = pj.updated_by; } } catch (e) {}
     if (!payload) return origFetch(input, init);
@@ -476,6 +479,8 @@
       if (!online()) {
         throw new Error('مفيش نت — الاستعادة بتحتاج نت عشان تتمسح البيانات القديمة من السحابة');
       }
+      restoring = true;
+      setTimeout(function () { restoring = false; }, 20000);
       var next = {};
       for (var i = 0; i < ARRAYS.length; i++) {
         next[ARRAYS[i]] = Array.isArray(payload[ARRAYS[i]]) ? payload[ARRAYS[i]] : [];
@@ -495,6 +500,7 @@
       try {
         await putRemote(next, PUSH_OWNER);
       } catch (e) {
+        restoring = false;
         lastError = 'الاستعادة محلياً بس: ' + String(e && e.message ? e.message : e);
         meta.dirty = true;
         saveMeta();
