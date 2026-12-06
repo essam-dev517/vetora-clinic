@@ -641,20 +641,25 @@ setInterval(function(){try{var o=window.__vetoraOffline;if(o&&o.token)o.token()}
 if(sess())return;
 var d=document.createElement("div");d.setAttribute("dir","rtl");d.id="vt-login";
 d.style.cssText="position:fixed;inset:0;z-index:99999;background:#020814;display:flex;align-items:center;justify-content:center;font-family:system-ui,-apple-system,sans-serif;padding:20px";
-d.innerHTML='<div style="max-width:430px;width:100%;background:#061838;border:1px solid rgba(0,163,255,.4);border-radius:18px;padding:26px;text-align:center;color:#fff;box-shadow:0 0 50px rgba(0,119,255,.25)"><div style="font-size:24px;font-weight:900;margin-bottom:4px">Vet<span style="color:#00A3FF">ora</span></div><div id="vt-hint" style="font-size:13px;color:#94B8E8;line-height:1.7;margin:10px 0 18px">ادخل بإيميلك وكلمة المرور بتاعتك</div><input id="vt-email" type="email" inputmode="email" autocomplete="username" placeholder="الإيميل" style="width:100%;box-sizing:border-box;padding:12px;border-radius:12px;border:1px solid #1E498A;background:#041129;color:#fff;font-size:15px;text-align:center;outline:none;margin-bottom:10px"><input id="vt-pass" type="password" autocomplete="current-password" placeholder="كلمة المرور" style="width:100%;box-sizing:border-box;padding:12px;border-radius:12px;border:1px solid #1E498A;background:#041129;color:#fff;font-size:15px;text-align:center;outline:none"><div id="vt-err" style="color:#fb7185;font-size:12px;min-height:18px;margin-top:8px;line-height:1.5"></div><button id="vt-go" style="width:100%;padding:13px;border-radius:12px;border:0;background:#0077FF;color:#fff;font-weight:800;font-size:15px;cursor:pointer">دخول</button><div style="font-size:11px;color:#5b7ba6;margin-top:14px;line-height:1.7">لو أول مرة، اعمل حساب من <span id="vt-signup" style="color:#00A3FF;cursor:pointer;font-weight:700">هنا</span></div></div>';
+d.innerHTML='<div style="max-width:430px;width:100%;background:#061838;border:1px solid rgba(0,163,255,.4);border-radius:18px;padding:26px;text-align:center;color:#fff;box-shadow:0 0 50px rgba(0,119,255,.25)"><div style="font-size:24px;font-weight:900;margin-bottom:4px">Vet<span style="color:#00A3FF">ora</span></div><div id="vt-hint" style="font-size:13px;color:#94B8E8;line-height:1.7;margin:10px 0 18px">ادخل بإيميلك وكلمة المرور بتاعتك</div><input id="vt-email" type="email" inputmode="email" autocomplete="username" placeholder="الإيميل" style="width:100%;box-sizing:border-box;padding:12px;border-radius:12px;border:1px solid #1E498A;background:#041129;color:#fff;font-size:15px;text-align:center;outline:none;margin-bottom:10px"><input id="vt-pass" type="password" autocomplete="current-password" placeholder="كلمة المرور" style="width:100%;box-sizing:border-box;padding:12px;border-radius:12px;border:1px solid #1E498A;background:#041129;color:#fff;font-size:15px;text-align:center;outline:none"><div id="vt-err" style="color:#fb7185;font-size:12px;min-height:18px;margin-top:8px;line-height:1.5"></div><div id="vt-resend" style="display:none;margin-top:8px"><span id="vt-resend-link" style="color:#00A3FF;cursor:pointer;font-weight:700;font-size:12px">ابعت رسالة التفعيل تاني</span></div><button id="vt-go" style="width:100%;padding:13px;border-radius:12px;border:0;background:#0077FF;color:#fff;font-weight:800;font-size:15px;cursor:pointer">دخول</button><div style="font-size:11px;color:#5b7ba6;margin-top:14px;line-height:1.7">لو أول مرة، اعمل حساب من <span id="vt-signup" style="color:#00A3FF;cursor:pointer;font-weight:700">هنا</span></div></div>';
 document.body.appendChild(d);
 var email=document.getElementById("vt-email"),pass=document.getElementById("vt-pass"),err=document.getElementById("vt-err"),go=document.getElementById("vt-go"),hint=document.getElementById("vt-hint");
 var mode="in";
 function say(m,c){err.style.color=c||"#fb7185";err.textContent=m}
-function msgFor(txt){
-  var t=String(txt||"");
-  if(/Invalid login credentials/i.test(t))return "الإيميل أو كلمة المرور غلط";
-  if(/Email not confirmed/i.test(t))return "لازم تفعّل الإيميل الأول من الرسالة اللي جتلك";
+var resendBox=document.getElementById("vt-resend");
+function showResend(on){if(resendBox)resendBox.style.display=on?"block":"none"}
+function errText(r){var j=(r&&r.json)||{};return String(j.error_description||j.msg||j.error||(r&&r.text)||"")}
+function errCode(r){var j=(r&&r.json)||{};return String(j.error_code||j.code||"")}
+function isUnconfirmed(r){return errCode(r)==="email_not_confirmed"||/Email not confirmed/i.test(errText(r))}
+function msgFor(txt,code){
+  var t=String(txt||""),c=String(code||"");
+  if(c==="email_not_confirmed"||/Email not confirmed/i.test(t))return "الإيميل لسه مااتفعّلش — افتح الرسالة اللي جتلك واضغط على اللينك، وبعدين ادخل";
+  if(c==="invalid_credentials"||/Invalid login credentials/i.test(t))return "الإيميل أو كلمة المرور غلط";
   if(/already registered|already been registered/i.test(t))return "الإيميل ده متسجل قبل كده، ادخل بيه";
-  if(/Password should be at least/i.test(t))return "كلمة المرور قصيرة، 6 حروف على الأقل";
-  if(/rate limit|too many/i.test(t))return "محاولات كتير، استنى شوية وجرّب تاني";
+  if(c==="weak_password"||/Password should be at least/i.test(t))return "كلمة المرور قصيرة، 6 حروف على الأقل";
+  if(c==="over_email_send_rate_limit"||/rate limit|too many/i.test(t))return "محاولات كتير، استنى شوية وجرّب تاني";
   if(/Failed to fetch|NetworkError|network/i.test(t))return "مفيش نت — اتأكد من الاتصال وجرّب تاني";
-  return "مش عارفين ندخّلك دلوقتي: "+t.slice(0,120);
+  return "حصلت مشكلة: "+(t.slice(0,140)||"خطأ غير معروف");
 }
 function post(path,body){
   var c=cfg();
@@ -663,29 +668,65 @@ function post(path,body){
   })
 }
 function busy(on){go.disabled=!!on;go.style.opacity=on?".6":"1";go.textContent=on?(mode==="in"?"بيدخل...":"بيعمل الحساب..."):(mode==="in"?"دخول":"اعمل الحساب")}
+function setMode(m){
+  mode=(m==="up")?"up":"in";
+  hint.textContent=(mode==="in")?"ادخل بإيميلك وكلمة المرور بتاعتك":"اكتب إيميلك وكلمة مرور جديدة (6 حروف على الأقل)";
+  document.getElementById("vt-signup").textContent=(mode==="in")?"هنا":"ادخل بحساب موجود";
+  go.textContent=(mode==="in")?"دخول":"اعمل الحساب";
+  showResend(false);say("");
+}
 function run(){
   var e=(email.value||"").trim(),p=pass.value||"";
   if(!e||e.indexOf("@")<0){say("اكتب الإيميل صح");return}
   if(!p){say("اكتب كلمة المرور");return}
-  say("");busy(true);
+  say("");busy(true);showResend(false);
   if(mode==="in"){
     post("/auth/v1/token?grant_type=password",{email:e,password:p}).then(function(r){
       if(r.ok&&r.json&&r.json.access_token){saveSess(r.json);location.reload();return}
-      busy(false);say(msgFor((r.json&&(r.json.error_description||r.json.msg||r.json.error))||r.text))
-    }).catch(function(x){busy(false);say(msgFor(x&&x.message))});
+      busy(false);
+      var un=isUnconfirmed(r);
+      showResend(un);
+      say(msgFor(errText(r),errCode(r)));
+    }).catch(function(x){busy(false);showResend(false);say(msgFor(x&&x.message))});
   }else{
     post("/auth/v1/signup",{email:e,password:p}).then(function(r){
       if(r.ok&&r.json&&r.json.access_token){saveSess(r.json);location.reload();return}
-      if(r.ok){busy(false);mode="in";go.textContent="دخول";say("بعتنالك رسالة تفعيل على الإيميل — فعّلها وبعدين ادخل","#34d399");return}
-      busy(false);say(msgFor((r.json&&(r.json.error_description||r.json.msg||r.json.error))||r.text))
-    }).catch(function(x){busy(false);say(msgFor(x&&x.message))});
+      if(r.ok){
+        busy(false);
+        var ids=((r.json&&r.json.user&&r.json.user.identities)||null);
+        var existing=(Object.prototype.toString.call(ids)==="[object Array]")&&ids.length===0;
+        setMode("in");
+        if(existing){
+          say("الإيميل ده متسجل عندك بالفعل — اكتب كلمة المرور واضغط دخول. ولو مش فاكرها، ابعت رسالة تفعيل تانية من تحت","#fbbf24");
+          showResend(true);
+          try{pass.focus()}catch(e){}
+        }else{
+          say("لو الإيميل ده جديد، هتجيلك رسالة تفعيل — افتحها واضغط على اللينك وبعدين ادخل. ولو عندك حساب بالفعل، اضغط دخول","#34d399");
+        }
+        return;
+      }
+      busy(false);
+      showResend(isUnconfirmed(r));
+      say(msgFor(errText(r),errCode(r)));
+    }).catch(function(x){busy(false);showResend(false);say(msgFor(x&&x.message))});
   }
 }
-document.getElementById("vt-signup").onclick=function(){
-  mode=(mode==="in")?"up":"in";
-  hint.textContent=(mode==="in")?"ادخل بإيميلك وكلمة المرور بتاعتك":"اكتب إيميلك وكلمة مرور جديدة (6 حروف على الأقل)";
-  document.getElementById("vt-signup").textContent=(mode==="in")?"هنا":"ادخل بحساب موجود";
-  say("");go.textContent=(mode==="in")?"دخول":"اعمل الحساب";
+document.getElementById("vt-signup").onclick=function(){setMode(mode==="in"?"up":"in")};
+document.getElementById("vt-resend-link").onclick=function(){
+  var e=(email.value||"").trim();
+  if(!e||e.indexOf("@")<0){say("اكتب الإيميل الأول");return}
+  var c=cfg();
+  say("بيبعت…","#94B8E8");
+  fetch(c.url+"/auth/v1/resend",{method:"POST",headers:{apikey:c.key,"Content-Type":"application/json"},body:JSON.stringify({email:e,type:"signup"})}).then(function(r){
+    return r.text().then(function(t){
+      if(r.ok){say("بعتنالك رسالة تفعيل تانية — بص على الإنبوكس (وكمان Spam)","#34d399");return}
+      var j=null;try{j=JSON.parse(t)}catch(x){}
+      var m=String((j&&(j.msg||j.error_description||j.error))||t);
+      if(/already confirmed/i.test(m)){say("الإيميل ده متفعل خلاص — ادخل بكلمة المرور","#34d399");return}
+      if(/rate limit|too many/i.test(m)){say("محاولات كتير، استنى دقيقة وجرّب تاني");return}
+      say("مش قادرين نبعت الرسالة دلوقتي: "+m.slice(0,120));
+    })
+  }).catch(function(){say("مفيش نت — اتأكد من الاتصال وجرّب تاني")});
 };
 go.onclick=run;
 pass.addEventListener("keydown",function(e){if(e.key==="Enter")run()});
