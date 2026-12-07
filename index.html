@@ -23704,7 +23704,7 @@ function vb({
                     children: [
                       o.jsx("span", {
                         className: "block text-xs text-rose-300",
-                        children: "بضاعة وموردين ومرتجعات كاش (-)",
+                        children: "بضاعة وموردين ومرتجعات من الدرج (-)",
                       }),
                       o.jsxs("span", {
                         className: "font-extrabold text-rose-400 text-base",
@@ -23728,6 +23728,10 @@ function vb({
                         children: "السيولة الكاش المتاحة في الدرج الآن",
                       }),
                       o.jsx("p", {
+                        className: "text-[10px] font-bold text-[#94B8E8] mt-0.5",
+                        children: "= بداية اليوم + اللي دخل الدرج − اللي خرج منه",
+                      }),
+                      o.jsx("p", {
                         className: "text-2xl font-black vetora-hi-n mt-0.5",
                         children: e.isOpen
                           ? R(t.expectedCashInDrawer)
@@ -23738,7 +23742,7 @@ function vb({
                   o.jsxs("div", {
                     className: "text-xs text-[#94B8E8] font-semibold",
                     children: [
-                      "فيزا " + t.periodWord + ": ",
+                      "مش من الدرج — فيزا " + t.periodWord + ": ",
                       o.jsx("strong", {
                         className: "text-[#00A3FF]",
                         children: R(t.visaSalesToday),
@@ -26705,7 +26709,7 @@ function wb({
                   children: [
                     o.jsx("span", {
                       className: "block text-[#94B8E8]",
-                      children: "مبيعات فيزا / إنستاباي",
+                      children: "مبيعات فيزا / إنستاباي (مش من الدرج)",
                     }),
                     o.jsx("strong", {
                       className: "text-[#00A3FF] text-sm",
