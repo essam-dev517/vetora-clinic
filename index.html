@@ -536,7 +536,7 @@ function __animalsIndex({clients:CL=[],onOpenClient,onReceipt,onCollectRest}){
       (c.pets||[]).forEach(p=>{
         const nm=String(p.name||"").trim();
         if(!nm)return;
-        const vs=(c.visits||[]).filter(v=>String(v.petName||"").trim()===nm);
+        const vs=(c.visits||[]).filter(v=>{const __pid=v&&v.petId?String(v.petId):"";return __pid?__pid===String(p.id||""):String(v.petName||"").trim()===nm});
         const sv=vs.slice().sort((x,y)=>(String(y.date||"")+String(y.time||"")).localeCompare(String(x.date||"")+String(x.time||"")));
         out.push({c:c,p:p,nm:nm,vs:sv,last:sv[0]||null,
           charged:sv.reduce((s,v)=>s+__aCost(v),0),
@@ -656,7 +656,8 @@ function __animalsIndex({clients:CL=[],onOpenClient,onReceipt,onCollectRest}){
           return o.jsxs("div",{className:"bg-[#041129] rounded-xl p-3 border border-[#1E498A]/60 space-y-1.5",children:[
             o.jsxs("div",{className:"flex items-center justify-between gap-2 flex-wrap",children:[
               o.jsxs("span",{className:"font-extrabold text-[#00A3FF] text-xs",children:[v.date," • ",v.time||""," • ",v.visitType||"زيارة"]}),
-              v.doctor?o.jsx("span",{className:"px-1.5 py-0.5 rounded bg-white/10 text-white font-bold text-[10px]",children:v.doctor}):null
+              v.doctor?o.jsx("span",{className:"px-1.5 py-0.5 rounded bg-white/10 text-white font-bold text-[10px]",children:v.doctor}):null,
+              o.jsx("button",{type:"button",onClick:()=>{try{window.__vetoraEditVisit&&window.__vetoraEditVisit(cur.c.id,v.id)}catch(e){}},className:"text-[10px] font-bold text-[#94B8E8] underline",children:"تعديل الزيارة"})
             ]}),
             o.jsxs("div",{className:"flex flex-wrap gap-1",children:[
               TL.map(x=>o.jsxs("span",{className:"px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 font-bold text-[10px]",children:[x.nm,x.price>0?" "+R(x.price):""]},x.nm)),
@@ -687,7 +688,7 @@ function __animalsIndex({clients:CL=[],onOpenClient,onReceipt,onCollectRest}){
   ]});
 }
 
-function _b({clients:t,setClients:e,setSales:r,inventory:INV=[],setInventory:setINV,salesCount:n,setShift:s,shift:__csh,addAuditLog:i,showToast:a,todayStr:l}){const[u,c]=E.useState(""),[d,h]=E.useState(""),[m,g]=E.useState(!1),[y,b]=E.useState({name:"",phone:"",petName:"",petType:"قط",petBreed:"",petAge:""}),[w,x]=E.useState({petName:"",visitType:"كشف بيطري",diagnosis:"",treatment:"",nextVaccineDate:"",serviceCost:"",paidNow:"",paymentMethod:"كاش",temp:"",weight:"",ageText:"",notes:"",xray:!1,sono:!1,labs:!1,doctor:"",txray:"",tsono:"",tlabs:"",typePrice:"200",vacc:[]}),[p,f]=E.useState(null),[v,j]=E.useState(""),[k,N]=E.useState("كاش"),[rc,setRc]=E.useState(null),T=E.useMemo(()=>t.find(P=>P.id===d)||null,[t,d]),$=E.useMemo(()=>{if(!u.trim())return t;const P=u.trim();return t.filter(C=>C.name&&C.name.includes(P)||C.phone&&C.phone.includes(P)||(C.pets||[]).some(B=>B.name&&B.name.includes(P)))},[t,u]),H=P=>{if(P.preventDefault(),!y.name.trim()||!y.petName.trim())return;const C=`cl-${Date.now()}`,B={id:C,name:y.name.trim(),phone:y.phone.trim(),balanceDue:0,pets:[{id:`pet-${Date.now()}`,name:y.petName.trim(),type:y.petType,breed:y.petBreed.trim(),age:y.petAge.trim()}],visits:[]};e(V=>[B,...V]),h(C),x(V=>({...V,petName:y.petName.trim()})),b({name:"",phone:"",petName:"",petType:"قط",petBreed:"",petAge:""}),g(!1),i("إضافة عميل وحيوان",B.name,`الحيوان: ${B.pets[0].name} (${B.pets[0].type})`,"info"),a("تم تسجيل العميل وملف الحيوان بنجاح")},ne=P=>{var L,M;if(P.preventDefault(),!T)return;const C=Math.max(0,__vt(w)),B=w.paidNow===""?C:Math.min(C,Math.max(0,Number(w.paidNow)||0)),V=Math.max(0,Number((C-B).toFixed(2))),X=w.petName||((M=(L=T.pets)==null?void 0:L[0])==null?void 0:M.name)||"حيوان أليف",O={id:`vis-${Date.now()}`,date:l,time:wr(),petName:X,visitType:w.visitType,diagnosis:w.diagnosis.trim(),treatment:w.treatment.trim(),nextVaccineDate:w.nextVaccineDate,serviceCost:C,paidAmount:B,remainingAmount:V,paymentMethod:w.paymentMethod,temp:(w.temp||"").trim(),weight:(w.weight||"").trim(),ageText:(w.ageText||"").trim(),notes:(w.notes||"").trim(),services:{xray:!!w.xray,sono:!!w.sono,labs:!!w.labs},testPrices:{xray:Number(w.txray)||0,sono:Number(w.tsono)||0,labs:Number(w.tlabs)||0},testsPaid:!1,testsPaidMethod:"",testsSaleId:null,testsSaleNum:"",doctor:(w.doctor||"").trim(),typePrice:Number(w.typePrice)||0,vaccines:(w.vacc||[]).filter(v=>(v.pid&&v.pid!=="__free")||(v.name||"").trim()||Number(v.price)).map(v=>{const pr=v.pid&&v.pid!=="__free"?INV.find(z=>z.id===v.pid):null;return{name:pr?pr.name:((v.name||"").trim()||"تطعيم"),price:Number(v.price)||0,qty:Number(v.qty||1)||1,productId:pr?pr.id:"",cost:pr?Number(pr.buyPrice||0):((v.cost!==undefined&&v.cost!==null&&String(v.cost).trim()!=="")?Number(v.cost):null),costKnown:pr?!0:(v.cost!==undefined&&v.cost!==null&&String(v.cost).trim()!=="")}})};O.invoiceNum=r?window.VetoraInvoice.next("CLN"):"";{const need={};(O.vaccines||[]).forEach(q=>{if(q.productId)need[q.productId]=(need[q.productId]||0)+q.qty});for(const pid in need){const pr=INV.find(z=>z.id===pid);if(!pr||need[pid]>Number(pr.quantity)){a(`كمية التطعيم "${pr?pr.name:""}" أكبر من المتاح بالمخزن`,"error");return}}if(Object.keys(need).length&&setINV)setINV(pv=>pv.map(z=>need[z.id]?{...z,quantity:Math.max(0,Number((z.quantity-need[z.id]).toFixed(2)))}:z))}if(e(Z=>Z.map(te=>{if(te.id!==T.id)return te;const W=(te.pets||[]).some(Q=>Q.name===X)?te.pets:[...te.pets||[],{id:`pet-${Date.now()}`,name:X,type:"حيوان أليف",breed:"",age:""}];return{...te,pets:W,balanceDue:Number((Number(te.balanceDue||0)+V).toFixed(2)),visits:[O,...te.visits||[]]}})),r){const Z=O.invoiceNum;r(te=>[{id:`sale-cln-${Date.now()}`,invoiceNum:Z,date:l,time:wr(),clientId:T.id,clientName:T.name,visitId:O.id,cashierName:(__csh&&__csh.isOpen)?String(__csh.staffName||""):"",cashierId:(__csh&&__csh.isOpen)?String(__csh.staffId||""):"",items:__items(O).map((xi,ix)=>({id:`cln-itm-${Date.now()}-${ix}`,name:xi.name,department:"العيادة",subCategory:"العيادة",qty:xi.qty||1,unitLabel:"زيارة",price:xi.price,...(xi.productId?{productId:xi.productId,sellMode:"unit",deductKgOrUnits:xi.qty||1}:{}),...(xi.unitCost!=null?{unitCost:xi.unitCost}:{}),...(xi.costUnknown?{costUnknown:!0}:{})})),total:C,paid:B,remaining:V,paymentMethod:w.paymentMethod,payments:(B>0?[{method:w.paymentMethod,amount:Number(B)}]:[]),status:"مكتمل"},...te]);__mvAdd(__pays({paymentMethod:w.paymentMethod,paid:B,payments:(B>0?[{method:w.paymentMethod,amount:Number(B)}]:[])}).map(pp=>({type:"sale",method:pp.method,amount:pp.amount,refKind:"visit",refId:O.id,refLabel:T.name,clientId:T.id,clientName:T.name})))}__rcpt(T,O);i("تسجيل زيارة طبية",`${T.name} (${X})`,`${w.visitType} | التكلفة: ${R(C)} | المدفوع: ${R(B)} (${w.paymentMethod}) | باقي: ${R(V)}`,"info"),x({petName:X,visitType:"كشف بيطري",diagnosis:"",treatment:"",nextVaccineDate:"",serviceCost:"",paidNow:"",paymentMethod:"كاش",temp:"",weight:"",ageText:"",notes:"",xray:!1,sono:!1,labs:!1,doctor:"",txray:"",tsono:"",tlabs:"",typePrice:"200",vacc:[]}),a("تم حفظ الزيارة الطبية وتحديث الحساب والفواتير")},ve=P=>{
+function _b({clients:t,setClients:e,setSales:r,inventory:INV=[],setInventory:setINV,salesCount:n,setShift:s,shift:__csh,addAuditLog:i,showToast:a,todayStr:l}){const[u,c]=E.useState(""),[d,h]=E.useState(""),[m,g]=E.useState(!1),[y,b]=E.useState({name:"",phone:"",petName:"",petType:"قط",petBreed:"",petAge:""}),[w,x]=E.useState({petName:"",visitType:"كشف بيطري",diagnosis:"",treatment:"",nextVaccineDate:"",serviceCost:"",paidNow:"",paymentMethod:"كاش",temp:"",weight:"",ageText:"",notes:"",xray:!1,sono:!1,labs:!1,doctor:"",txray:"",tsono:"",tlabs:"",typePrice:"200",vacc:[]}),[p,f]=E.useState(null),[v,j]=E.useState(""),[k,N]=E.useState("كاش"),[rc,setRc]=E.useState(null),T=E.useMemo(()=>t.find(P=>P.id===d)||null,[t,d]),$=E.useMemo(()=>{if(!u.trim())return t;const P=u.trim();return t.filter(C=>C.name&&C.name.includes(P)||C.phone&&C.phone.includes(P)||(C.pets||[]).some(B=>B.name&&B.name.includes(P)))},[t,u]),H=P=>{if(P.preventDefault(),!y.name.trim()||!y.petName.trim())return;const __ph=String(y.phone||"").replace(/[^0-9]/g,"");if(__ph){const __dup=(t||[]).filter(c2=>c2&&String(c2.phone||"").replace(/[^0-9]/g,"")===__ph);if(__dup.length){a(`الرقم ده مسجل بالفعل للعميل: ${__dup[0].name}`,"error");return}}const C=`cl-${Date.now()}`,B={id:C,name:y.name.trim(),phone:y.phone.trim(),balanceDue:0,pets:[{id:`pet-${Date.now()}`,name:y.petName.trim(),type:y.petType,breed:y.petBreed.trim(),age:y.petAge.trim()}],visits:[]};e(V=>[B,...V]),h(C),x(V=>({...V,petName:y.petName.trim()})),b({name:"",phone:"",petName:"",petType:"قط",petBreed:"",petAge:""}),g(!1),i("إضافة عميل وحيوان",B.name,`الحيوان: ${B.pets[0].name} (${B.pets[0].type})`,"info"),a("تم تسجيل العميل وملف الحيوان بنجاح")},ne=P=>{var L,M;if(P.preventDefault(),!T)return;const C=Math.max(0,__vt(w)),B=w.paidNow===""?C:Math.min(C,Math.max(0,Number(w.paidNow)||0)),V=Math.max(0,Number((C-B).toFixed(2))),X=w.petName||((M=(L=T.pets)==null?void 0:L[0])==null?void 0:M.name)||"حيوان أليف",O={id:`vis-${Date.now()}`,date:l,time:wr(),petName:X,petId:(function(){var a=(T.pets||[]).filter(function(pp){return String(pp.name||"").trim()===String(X).trim()});return a.length===1?a[0].id:""})(),visitType:w.visitType,diagnosis:w.diagnosis.trim(),treatment:w.treatment.trim(),nextVaccineDate:w.nextVaccineDate,serviceCost:C,paidAmount:B,remainingAmount:V,paymentMethod:w.paymentMethod,temp:(w.temp||"").trim(),weight:(w.weight||"").trim(),ageText:(w.ageText||"").trim(),notes:(w.notes||"").trim(),services:{xray:!!w.xray,sono:!!w.sono,labs:!!w.labs},testPrices:{xray:Number(w.txray)||0,sono:Number(w.tsono)||0,labs:Number(w.tlabs)||0},testsPaid:!1,testsPaidMethod:"",testsSaleId:null,testsSaleNum:"",doctor:(w.doctor||"").trim(),typePrice:Number(w.typePrice)||0,vaccines:(w.vacc||[]).filter(v=>(v.pid&&v.pid!=="__free")||(v.name||"").trim()||Number(v.price)).map(v=>{const pr=v.pid&&v.pid!=="__free"?INV.find(z=>z.id===v.pid):null;return{name:pr?pr.name:((v.name||"").trim()||"تطعيم"),price:Number(v.price)||0,qty:Number(v.qty||1)||1,productId:pr?pr.id:"",cost:pr?Number(pr.buyPrice||0):((v.cost!==undefined&&v.cost!==null&&String(v.cost).trim()!=="")?Number(v.cost):null),costKnown:pr?!0:(v.cost!==undefined&&v.cost!==null&&String(v.cost).trim()!=="")}})};O.invoiceNum=r?window.VetoraInvoice.next("CLN"):"";{const need={};(O.vaccines||[]).forEach(q=>{if(q.productId)need[q.productId]=(need[q.productId]||0)+q.qty});for(const pid in need){const pr=INV.find(z=>z.id===pid);if(!pr||need[pid]>Number(pr.quantity)){a(`كمية التطعيم "${pr?pr.name:""}" أكبر من المتاح بالمخزن`,"error");return}}if(Object.keys(need).length&&setINV)setINV(pv=>pv.map(z=>need[z.id]?{...z,quantity:Math.max(0,Number((z.quantity-need[z.id]).toFixed(2)))}:z))}if(e(Z=>Z.map(te=>{if(te.id!==T.id)return te;const W=(te.pets||[]).some(Q=>Q.name===X)?te.pets:[...te.pets||[],{id:`pet-${Date.now()}`,name:X,type:"حيوان أليف",breed:"",age:""}];return{...te,pets:W,balanceDue:Number((Number(te.balanceDue||0)+V).toFixed(2)),visits:[O,...te.visits||[]]}})),r){const Z=O.invoiceNum;r(te=>[{id:`sale-cln-${Date.now()}`,invoiceNum:Z,date:l,time:wr(),clientId:T.id,clientName:T.name,visitId:O.id,cashierName:(__csh&&__csh.isOpen)?String(__csh.staffName||""):"",cashierId:(__csh&&__csh.isOpen)?String(__csh.staffId||""):"",items:__items(O).map((xi,ix)=>({id:`cln-itm-${Date.now()}-${ix}`,name:xi.name,department:"العيادة",subCategory:"العيادة",qty:xi.qty||1,unitLabel:"زيارة",price:xi.price,...(xi.productId?{productId:xi.productId,sellMode:"unit",deductKgOrUnits:xi.qty||1}:{}),...(xi.unitCost!=null?{unitCost:xi.unitCost}:{}),...(xi.costUnknown?{costUnknown:!0}:{})})),total:C,paid:B,remaining:V,paymentMethod:w.paymentMethod,payments:(B>0?[{method:w.paymentMethod,amount:Number(B)}]:[]),status:"مكتمل"},...te]);__mvAdd(__pays({paymentMethod:w.paymentMethod,paid:B,payments:(B>0?[{method:w.paymentMethod,amount:Number(B)}]:[])}).map(pp=>({type:"sale",method:pp.method,amount:pp.amount,refKind:"visit",refId:O.id,refLabel:T.name,clientId:T.id,clientName:T.name})))}__rcpt(T,O);i("تسجيل زيارة طبية",`${T.name} (${X})`,`${w.visitType} | التكلفة: ${R(C)} | المدفوع: ${R(B)} (${w.paymentMethod}) | باقي: ${R(V)}`,"info"),x({petName:X,visitType:"كشف بيطري",diagnosis:"",treatment:"",nextVaccineDate:"",serviceCost:"",paidNow:"",paymentMethod:"كاش",temp:"",weight:"",ageText:"",notes:"",xray:!1,sono:!1,labs:!1,doctor:"",txray:"",tsono:"",tlabs:"",typePrice:"200",vacc:[]}),a("تم حفظ الزيارة الطبية وتحديث الحساب والفواتير")},ve=P=>{
   if(P.preventDefault(),!p)return;
   if(k==="كاش"&&!(__csh&&__csh.isOpen)){a("افتح الوردية الأول","error");return}
   const C=Number(p.balanceDue||0),B=Math.min(C,Math.max(1,Number(v)||0));
@@ -1058,6 +1059,109 @@ function migrateVisits(){
     return {created:created,skipped:skipped};
   }catch(e){return {error:String(e&&e.message?e.message:e)}}
 }
+
+function migrateVisitPetIds(){
+  try{
+    if(localStorage.getItem("vetora_visit_petid_mig_v1"))return;
+    var cl=readJSON(LS.clients,[]);
+    if(!Array.isArray(cl)||!cl.length)return;
+    var changed=0,conf=0;
+    cl=cl.map(function(c){
+      if(!c||typeof c!=="object")return c;
+      var pets=Array.isArray(c.pets)?c.pets:[];
+      var visits=Array.isArray(c.visits)?c.visits:[];
+      var nv=visits.map(function(v){
+        if(!v||typeof v!=="object")return v;
+        if(v.petId)return v;
+        var nm=String(v.petName||"").trim();
+        if(!nm)return v;
+        var m=pets.filter(function(pp){return String(pp.name||"").trim()===nm});
+        if(m.length===1){changed++;return Object.assign({},v,{petId:m[0].id})}
+        if(m.length>1){conf++;return Object.assign({},v,{petIdConflict:true})}
+        return v;
+      });
+      return Object.assign({},c,{visits:nv});
+    });
+    localStorage.setItem(LS.clients,JSON.stringify(cl));
+    localStorage.setItem("vetora_visit_petid_mig_v1","1");
+    try{
+      var a=readJSON(LS.auditLogs,[]);if(!Array.isArray(a))a=[];
+      var d=new Date();
+      a.unshift({id:"aud-mig-petid-"+Date.now(),date:d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2),time:d.toLocaleTimeString("ar-EG"),actionType:"ربط الزيارات بالحيوان",target:"العيادة",details:"اتربطت "+changed+" زيارة بملف الحيوان"+(conf?" — "+conf+" زيارة فيها اسم حيوان مكرر ومحتاجة مراجعة يدوية":""),severity:conf?"warning":"info"});
+      localStorage.setItem(LS.auditLogs,JSON.stringify(a.slice(0,2000)));
+    }catch(e){}
+  }catch(e){}
+}
+window.VetoraVisitPetIdMigration={run:migrateVisitPetIds};
+try{migrateVisitPetIds()}catch(e){}
+
+function __vetoraEditVisit(clientId,visitId){
+  try{
+    var cl=readJSON(LS.clients,[]);
+    var c=(cl||[]).filter(function(x){return x&&x.id===clientId})[0];
+    if(!c)return;
+    var v=((c.visits)||[]).filter(function(x){return x&&x.id===visitId})[0];
+    if(!v)return;
+    var fields=[["diagnosis","التشخيص"],["treatment","الإجراء"],["notes","ملاحظات"],["weight","الوزن"],["temp","الحرارة"],["doctor","الطبيب"]];
+    var wrap=document.createElement("div");wrap.setAttribute("dir","rtl");
+    wrap.style.cssText="position:fixed;inset:0;z-index:100005;background:rgba(2,8,20,.9);display:flex;align-items:center;justify-content:center;padding:16px;font-family:system-ui,-apple-system,sans-serif";
+    var card=document.createElement("div");
+    card.style.cssText="max-width:520px;width:100%;max-height:88vh;overflow:auto;background:#061838;border:1px solid rgba(0,163,255,.4);border-radius:18px;padding:18px;color:#fff";
+    var h=document.createElement("div");h.style.cssText="font-size:16px;font-weight:900;margin-bottom:2px";h.textContent="تعديل الزيارة";
+    var sub=document.createElement("div");sub.style.cssText="font-size:11px;color:#94B8E8;margin-bottom:12px";sub.textContent="التشخيص والإجراء والملاحظات والوزن والحرارة والطبيب بس. الأسعار والبنود مش بتتعدل.";
+    card.appendChild(h);card.appendChild(sub);
+    var inputs={};
+    fields.forEach(function(f){
+      var lab=document.createElement("label");lab.style.cssText="display:block;font-size:11px;font-weight:800;color:#94B8E8;margin:8px 0 4px";lab.textContent=f[1];
+      var inp=document.createElement("input");inp.type="text";inp.value=String(v[f[0]]||"");
+      inp.style.cssText="width:100%;padding:8px 10px;border-radius:10px;border:1px solid #1E498A;background:#030D21;color:#fff;font:700 13px system-ui";
+      card.appendChild(lab);card.appendChild(inp);inputs[f[0]]=inp;
+    });
+    var row=document.createElement("div");row.style.cssText="display:flex;gap:8px;margin-top:14px";
+    var save=document.createElement("button");save.type="button";save.textContent="حفظ التعديل";
+    save.style.cssText="flex:1;background:#0077FF;color:#fff;border:0;border-radius:12px;padding:10px;font:800 13px system-ui;cursor:pointer";
+    var cancel=document.createElement("button");cancel.type="button";cancel.textContent="إلغاء";
+    cancel.style.cssText="flex:1;background:#0b2447;color:#fff;border:1px solid rgba(0,163,255,.4);border-radius:12px;padding:10px;font:800 13px system-ui;cursor:pointer";
+    row.appendChild(save);row.appendChild(cancel);card.appendChild(row);wrap.appendChild(card);document.body.appendChild(wrap);
+    cancel.onclick=function(){wrap.remove()};
+    save.onclick=async function(){
+      var changes=[];
+      fields.forEach(function(f){
+        var nv=String(inputs[f[0]].value||"").trim(),ov=String(v[f[0]]||"").trim();
+        if(nv!==ov)changes.push({field:f[1],key:f[0],from:ov,to:nv});
+      });
+      if(!changes.length){try{toast("مفيش أي تغيير")}catch(e){}wrap.remove();return}
+      var ok=false;
+      try{ok=await askPin()}catch(e){ok=false}
+      if(!ok)return;
+      var cl2=readJSON(LS.clients,[]);
+      cl2=(cl2||[]).map(function(c2){
+        if(!c2||c2.id!==clientId)return c2;
+        var nvs=(c2.visits||[]).map(function(v2){
+          if(!v2||v2.id!==visitId)return v2;
+          var o=Object.assign({},v2);
+          changes.forEach(function(ch){o[ch.key]=ch.to});
+          o.editedAt=new Date().toISOString();
+          o.editedFields=changes.map(function(ch){return ch.key});
+          return o;
+        });
+        return Object.assign({},c2,{visits:nvs});
+      });
+      try{localStorage.setItem(LS.clients,JSON.stringify(cl2))}catch(e){try{toast("مش قادرين نحفظ التعديل")}catch(_){}return}
+      try{
+        var a=readJSON(LS.auditLogs,[]);if(!Array.isArray(a))a=[];
+        var d=new Date();
+        a.unshift({id:"aud-visit-edit-"+Date.now(),date:d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2),time:d.toLocaleTimeString("ar-EG"),actionType:"تعديل زيارة",target:String(c.name||"")+" — "+String(v.date||""),details:changes.map(function(ch){return ch.field+": "+(ch.from||"—")+" ⬅ "+(ch.to||"—")}).join(" | "),severity:"warning"});
+        localStorage.setItem(LS.auditLogs,JSON.stringify(a.slice(0,2000)));
+      }catch(e){}
+      wrap.remove();
+      try{toast("تم تعديل الزيارة وتسجيل التغييرات في سجل الرقابة")}catch(e){}
+      setTimeout(function(){try{location.reload()}catch(e){}},900);
+    };
+  }catch(e){try{toast("حصلت مشكلة: "+String(e&&e.message?e.message:e))}catch(_){}}
+}
+window.__vetoraEditVisit=__vetoraEditVisit;
+
 window.VetoraVisitMigration={run:migrateVisits};
 try{window.__vetoraMigrationResult=migrateVisits()}catch(e){}
 
