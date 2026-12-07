@@ -22335,7 +22335,10 @@ function yb() {
     }),
     [P, C] = E.useState(() => ae.load(de.CLIENTS, [])),
     [B, V] = E.useState(() => ae.load(de.INVENTORY, [])),
-    [X, O] = E.useState(() => ae.load(de.PAYABLES, [])),
+    [X, O] = E.useState(() => {
+      const __pv = ae.load(de.PAYABLES, []);
+      return Array.isArray(__pv) ? __pv.map(__normPayableRow) : [];
+    }),
     [L, M] = E.useState(() => ae.load(de.SALES, [])),
     [Z, te] = E.useState(() => ae.load(de.EXPENSES, [])),
     [_, W] = E.useState(() => ae.load(de.GROOMING, [])),
@@ -22531,6 +22534,7 @@ function yb() {
         id: `aud-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         date: Ie,
         time: wr(),
+        ts: Date.now(),
         actionType: A,
         target: Ne,
         details: Ce,
@@ -25450,6 +25454,159 @@ function __stk(p) {
   return p.packagingType === "bag_kg"
     ? jl(p.quantity, p.bagWeightKg)
     : `${Number(p.quantity)} ${p.unitName || "قطعة"}`;
+}
+function __normPayableRow(v) {
+  if (!v || typeof v !== "object") return v;
+  const num = (x) => {
+    if (x === null || x === void 0 || x === "") return null;
+    const n = Number(x);
+    return isFinite(n) ? n : null;
+  };
+  const payments = Array.isArray(v.payments)
+    ? v.payments
+        .filter((p) => p && typeof p === "object")
+        .map((p) => {
+          const o2 = Object.assign({}, p);
+          o2.amount = Number(num(p.amount) || 0);
+          o2.source = String(p.source || p.method || p.paymentSource || "درج الكاش");
+          if (!o2.date && p.date) o2.date = p.date;
+          return o2;
+        })
+    : [];
+  const paySum = payments.reduce((a, p) => a + Number(p.amount || 0), 0);
+  const total =
+    num(v.totalAmount) !== null
+      ? num(v.totalAmount)
+      : num(v.total) !== null
+        ? num(v.total)
+        : num(v.amount) !== null
+          ? num(v.amount)
+          : 0;
+  const paid =
+    num(v.paidAmount) !== null
+      ? num(v.paidAmount)
+      : num(v.paid) !== null
+        ? num(v.paid)
+        : paySum;
+  const out = Object.assign({}, v);
+  out.totalAmount = Number(total.toFixed(2));
+  out.paidAmount = Number(paid.toFixed(2));
+  out.payments = payments;
+  out.supplierName = String(v.supplierName || v.supplier || v.name || "مورد غير محدد");
+  out.itemName = String(v.itemName || v.item || v.description || "حساب توريد / التزام مالي");
+  out.date = String(v.date || v.createdAt || "");
+  return out;
+}
+function __audStamp(r) {
+  const ts = Number((r && r.ts) || 0);
+  if (isFinite(ts) && ts > 0) {
+    const d = new Date(ts);
+    return {
+      date:
+        d.getFullYear() +
+        "-" +
+        String(d.getMonth() + 1).padStart(2, "0") +
+        "-" +
+        String(d.getDate()).padStart(2, "0"),
+      time: d.toLocaleTimeString("ar-EG", {
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+    };
+  }
+  return { date: (r && r.date) || "", time: (r && r.time) || "" };
+}
+function __lowQty(p) {
+  return p && p.packagingType === "bag_kg"
+    ? Math.floor(
+        (Number(p.quantity) || 0) / Math.max(0.1, Number(p.bagWeightKg) || 1),
+      )
+    : Number(p && p.quantity) || 0;
+}
+function __ReorderList({ inventory: inv = [], onPick: pick }) {
+  const rows = E.useMemo(() => {
+    return (inv || [])
+      .filter((p) => __lowQty(p) <= Number((p && p.minStock) || 0))
+      .map((p) => ({
+        id: p.id,
+        name: String(p.name || "صنف"),
+        cat: String(p.category || ""),
+        qty: __lowQty(p),
+        min: Number(p.minStock || 0),
+        stock: __stk(p),
+        supplier: String(p.supplierName || ""),
+      }))
+      .sort((a, b) => a.qty - a.min - (b.qty - b.min));
+  }, [inv]);
+  return o.jsxs("div", {
+    className: "vetora-card p-5 rounded-2xl space-y-3",
+    children: [
+      o.jsxs("div", {
+        className:
+          "flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#1E498A]/50",
+        children: [
+          o.jsx("h3", {
+            className: "text-base font-extrabold text-white",
+            children: "قائمة إعادة الطلب (كل الأقسام)",
+          }),
+          o.jsx("span", {
+            className:
+              "px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-400/30 text-amber-200 text-xs font-extrabold",
+            children: rows.length + " صنف قرب يخلص",
+          }),
+        ],
+      }),
+      rows.length === 0
+        ? o.jsx("p", {
+            className: "text-center text-sm text-[#94B8E8] py-6",
+            children: "كل الأصناف فوق الحد الأدنى ✓",
+          })
+        : o.jsx("div", {
+            className: "grid grid-cols-1 md:grid-cols-2 gap-2.5",
+            children: rows.map((r) =>
+              o.jsxs(
+                "button",
+                {
+                  onClick: () => pick && r.cat && pick(r.cat),
+                  className:
+                    "text-right p-3 rounded-xl bg-[#030D21] border border-amber-400/25 hover:border-amber-400/60 transition flex items-center justify-between gap-2",
+                  children: [
+                    o.jsxs("div", {
+                      className: "min-w-0",
+                      children: [
+                        o.jsx("span", {
+                          className:
+                            "block text-sm font-bold text-white truncate",
+                          children: r.name,
+                        }),
+                        o.jsx("span", {
+                          className: "block text-[11px] text-[#94B8E8]",
+                          children: [r.cat, r.supplier ? " • " + r.supplier : ""],
+                        }),
+                      ],
+                    }),
+                    o.jsxs("div", {
+                      className: "shrink-0 text-left",
+                      children: [
+                        o.jsx("span", {
+                          className:
+                            "block text-xs font-extrabold text-amber-200",
+                          children: r.stock,
+                        }),
+                        o.jsx("span", {
+                          className: "block text-[11px] text-[#94B8E8]",
+                          children: "الحد الأدنى: " + r.min,
+                        }),
+                      ],
+                    }),
+                  ],
+                },
+                r.id,
+              ),
+            ),
+          }),
+    ],
+  });
 }
 function __PeriodReport({
   sales: t = [],
@@ -32089,6 +32246,7 @@ function Nb({
           }),
         ],
       }),
+      o.jsx(__ReorderList, { inventory: t, onPick: (cat) => d(cat) }),
       o.jsxs("div", {
         className: "relative max-w-md",
         children: [
@@ -35674,7 +35832,10 @@ function Tb({
 }
 function Rb({ auditLogs: t }) {
   const [e, r] = E.useState("الكل"),
-    n = t.filter((s) =>
+    n = t
+      .slice()
+      .sort((__a, __b) => Number(__b.ts || 0) - Number(__a.ts || 0))
+      .filter((s) =>
       e === "تعديلات وحذف"
         ? s.severity === "warning" || s.severity === "danger"
         : !0,
@@ -35771,7 +35932,11 @@ function Rb({ auditLogs: t }) {
                         o.jsxs("div", {
                           className:
                             "text-xs font-bold text-[#94B8E8] shrink-0 bg-[#020B1C] px-3 py-1.5 rounded-lg border border-[#1E498A]/40",
-                          children: [s.date, " • ", s.time],
+                          children: [
+                            __audStamp(s).date,
+                            " • ",
+                            __audStamp(s).time,
+                          ],
                         }),
                       ],
                     },
@@ -36207,7 +36372,7 @@ function migrateVisits(){
       var a=readJSON(LS.auditLogs,[]);
       if(!Array.isArray(a))a=[];
       var d=new Date();
-      a.unshift({id:"aud-mig-"+Date.now(),date:d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2),time:d.toLocaleTimeString("ar-EG"),actionType:"ترحيل فواتير زيارات",target:"العيادة",details:"اتعمل فاتورة لـ "+created+" زيارة قديمة عليها متبقي، من غير خصم مخزون تاني",severity:"warning"});
+      a.unshift({id:"aud-mig-"+Date.now(),date:d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2),time:d.toLocaleTimeString("ar-EG"),ts:d.getTime(),actionType:"ترحيل فواتير زيارات",target:"العيادة",details:"اتعمل فاتورة لـ "+created+" زيارة قديمة عليها متبقي، من غير خصم مخزون تاني",severity:"warning"});
       localStorage.setItem(LS.auditLogs,JSON.stringify(a.slice(0,2000)));
     }catch(e){}
     return {created:created,skipped:skipped};
@@ -36241,7 +36406,7 @@ function migrateVisitPetIds(){
     try{
       var a=readJSON(LS.auditLogs,[]);if(!Array.isArray(a))a=[];
       var d=new Date();
-      a.unshift({id:"aud-mig-petid-"+Date.now(),date:d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2),time:d.toLocaleTimeString("ar-EG"),actionType:"ربط الزيارات بالحيوان",target:"العيادة",details:"اتربطت "+changed+" زيارة بملف الحيوان"+(conf?" — "+conf+" زيارة فيها اسم حيوان مكرر ومحتاجة مراجعة يدوية":""),severity:conf?"warning":"info"});
+      a.unshift({id:"aud-mig-petid-"+Date.now(),date:d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2),time:d.toLocaleTimeString("ar-EG"),ts:d.getTime(),actionType:"ربط الزيارات بالحيوان",target:"العيادة",details:"اتربطت "+changed+" زيارة بملف الحيوان"+(conf?" — "+conf+" زيارة فيها اسم حيوان مكرر ومحتاجة مراجعة يدوية":""),severity:conf?"warning":"info"});
       localStorage.setItem(LS.auditLogs,JSON.stringify(a.slice(0,2000)));
     }catch(e){}
   }catch(e){}
@@ -36307,7 +36472,7 @@ function __vetoraLinkVisitPet(clientId,visitId){
       try{
         var a=readJSON(LS.auditLogs,[]);if(!Array.isArray(a))a=[];
         var d=new Date();
-        a.unshift({id:"aud-visit-link-"+Date.now(),date:d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2),time:d.toLocaleTimeString("ar-EG"),actionType:"ربط زيارة بحيوان",target:String(c.name||"")+" — "+String(v.date||""),details:"اتربطت بالحيوان: "+String(pet?pet.name:"")+(v.petName&&String(v.petName)!==String(pet?pet.name:"")?" (الاسم في الزيارة: "+String(v.petName)+")":""),severity:"info"});
+        a.unshift({id:"aud-visit-link-"+Date.now(),date:d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2),time:d.toLocaleTimeString("ar-EG"),ts:d.getTime(),actionType:"ربط زيارة بحيوان",target:String(c.name||"")+" — "+String(v.date||""),details:"اتربطت بالحيوان: "+String(pet?pet.name:"")+(v.petName&&String(v.petName)!==String(pet?pet.name:"")?" (الاسم في الزيارة: "+String(v.petName)+")":""),severity:"info"});
         localStorage.setItem(LS.auditLogs,JSON.stringify(a.slice(0,2000)));
       }catch(e){}
       wrap.remove();
@@ -36374,7 +36539,7 @@ function __vetoraEditVisit(clientId,visitId){
       try{
         var a=readJSON(LS.auditLogs,[]);if(!Array.isArray(a))a=[];
         var d=new Date();
-        a.unshift({id:"aud-visit-edit-"+Date.now(),date:d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2),time:d.toLocaleTimeString("ar-EG"),actionType:"تعديل زيارة",target:String(c.name||"")+" — "+String(v.date||""),details:changes.map(function(ch){return ch.field+": "+(ch.from||"—")+" ⬅ "+(ch.to||"—")}).join(" | "),severity:"warning"});
+        a.unshift({id:"aud-visit-edit-"+Date.now(),date:d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2),time:d.toLocaleTimeString("ar-EG"),ts:d.getTime(),actionType:"تعديل زيارة",target:String(c.name||"")+" — "+String(v.date||""),details:changes.map(function(ch){return ch.field+": "+(ch.from||"—")+" ⬅ "+(ch.to||"—")}).join(" | "),severity:"warning"});
         localStorage.setItem(LS.auditLogs,JSON.stringify(a.slice(0,2000)));
       }catch(e){}
       wrap.remove();
