@@ -22361,7 +22361,14 @@ function yb() {
       let __a = !0;
       window.VetoraPin.load()
         .then((__r) => {
-          __a && (l(__r), __r || __setPinSetup(!0));
+          if (!__a) return;
+          l(__r);
+          if (__r) return;
+          let __sk = !1;
+          try {
+            __sk = localStorage.getItem("vetora_pin_skip_v1") === "1";
+          } catch (__e) {}
+          __sk || __setPinSetup(!0);
         })
         .catch(() => {});
     }, []),
@@ -22532,6 +22539,15 @@ function yb() {
       S((yt) => [sr, ...yt]);
     },
     Xr = (A, Ne, Ce) => {
+      if (!a) {
+        if (String(A || "").indexOf("المزامنة السحابية والأمان") >= 0) {
+          return void (Ce && Ce());
+        }
+        __setPinSetup(!0);
+        return void Be(
+          "اظبط كلمة مرور الإدارة الأول — وبعدها اضغط على العملية تاني",
+        );
+      }
       ve({ isOpen: !0, title: A, subtitle: Ne, onSuccess: Ce });
     },
     Ru = (A) => {
@@ -22539,8 +22555,8 @@ function yb() {
         (v(!1), e(A));
         return;
       }
-      if (f) {
-        e("sales");
+      if (f || !a) {
+        (v(!0), e("sales"));
         return;
       }
       Xr(
@@ -23074,6 +23090,7 @@ function yb() {
               addAuditLog: Bt,
               showToast: Be,
               todayStr: Ie,
+              noPin: !a,
             }),
           t === "pos" &&
             o.jsx(bb, {
@@ -23108,7 +23125,8 @@ function yb() {
               shift: Q,
               setShift: ie,
               instapayPurchases: N,
-              salesUnlocked: f,
+              salesUnlocked: f || !a,
+              noPin: !a,
               onLockSales: () => {
                 (v(!1),
                   e("dashboard"),
@@ -23217,7 +23235,21 @@ function yb() {
           onDone: (A) => {
             (l(A),
               __setPinSetup(!1),
+              (() => {
+                try {
+                  localStorage.removeItem("vetora_pin_skip_v1");
+                } catch (__e) {}
+              })(),
               Be("تم حفظ كلمة مرور الإدارة على الجهاز"));
+          },
+          onSkip: () => {
+            try {
+              localStorage.setItem("vetora_pin_skip_v1", "1");
+            } catch (__e) {}
+            (__setPinSetup(!1),
+              Be(
+                "ماشي — الجهاز شغال من غير كلمة مرور إدارة، وتقدر تظبطها من الإعدادات في أي وقت",
+              ));
           },
         }),
       w &&
@@ -23331,6 +23363,7 @@ function vb({
   addAuditLog: i,
   showToast: a,
   todayStr: l,
+  noPin: __noPin = !1,
 }) {
   const [u, c] = E.useState(""),
     [d, h] = E.useState(""),
@@ -23479,6 +23512,12 @@ function vb({
   return o.jsxs("div", {
     className: "space-y-6",
     children: [
+      __noPin && o.jsx("div", {
+        className:
+          "p-3 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs font-bold leading-relaxed",
+        children:
+          "الجهاز ده من غير كلمة مرور إدارة — أرقام المبيعات والأرباح ظاهرة لأي حد يفتح الجهاز. اظبط كلمة مرور من الإعدادات لما تحب.",
+      }),
       o.jsxs("div", {
         className:
           "vetora-card p-6 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4",
@@ -25672,6 +25711,7 @@ function wb({
   onPrintReceipt: g,
   showToast: y,
   todayStr: b,
+  noPin: __noPin = !1,
 }) {
   const [w, x] = E.useState("today"),
     [p, f] = E.useState(b.slice(0, 7) + "-01"),
@@ -26160,6 +26200,12 @@ function wb({
   return o.jsxs("div", {
     className: "space-y-6",
     children: [
+      __noPin && o.jsx("div", {
+        className:
+          "p-3 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs font-bold leading-relaxed",
+        children:
+          "الجهاز ده من غير كلمة مرور إدارة — أرقام المبيعات والأرباح ظاهرة لأي حد يفتح الجهاز. اظبط كلمة مرور من الإعدادات لما تحب.",
+      }),
       o.jsxs("div", {
         className: "vetora-card p-5 rounded-2xl border-[#00A3FF]/50 space-y-4",
         children: [
@@ -34421,7 +34467,7 @@ function Eb({
     }),
   });
 }
-function VetoraPinSetup({ onDone: __d }) {
+function VetoraPinSetup({ onDone: __d, onSkip: __skip }) {
   const [p1, __s1] = E.useState(""),
     [p2, __s2] = E.useState(""),
     [__err, __se] = E.useState(""),
@@ -34472,7 +34518,7 @@ function VetoraPinSetup({ onDone: __d }) {
             o.jsx("p", {
               className: "text-xs text-[#94B8E8] leading-relaxed",
               children:
-                "أول تشغيل على الجهاز ده. اختار كلمة مرور الإدارة (4 أرقام على الأقل). بتتحفظ على الجهاز ده كهاش ومش بتتزامن مع السحابة.",
+                "أول تشغيل على الجهاز ده. اختار كلمة مرور الإدارة (4 أرقام على الأقل). بتتحفظ على الجهاز ده كهاش ومش بتتزامن مع السحابة. لو مش عايزها دلوقتي اضغط «كمّل من غير كلمة مرور».",
             }),
             o.jsxs("div", {
               children: [
@@ -34524,6 +34570,15 @@ function VetoraPinSetup({ onDone: __d }) {
               className:
                 "w-full py-2.5 rounded-xl vetora-btn-primary text-white font-bold text-xs",
               children: "حفظ وبدء",
+            }),
+            o.jsx("button", {
+              type: "button",
+              onClick: () => {
+                if (typeof __skip === "function") __skip();
+              },
+              className:
+                "w-full py-2.5 rounded-xl bg-[#0A224A] border border-[#1E498A] text-[#94B8E8] font-bold text-xs",
+              children: "كمّل من غير كلمة مرور",
             }),
           ],
         }),
