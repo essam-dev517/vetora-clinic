@@ -192,6 +192,17 @@
       saveMeta();
       for (var ci = 0; ci < ARRAYS.length; ci++) writeJSON(LS[ARRAYS[ci]], Array.isArray(p[ARRAYS[ci]]) ? p[ARRAYS[ci]] : []);
       for (var oj = 0; oj < OBJS.length; oj++) writeJSON(LS[OBJS[oj]], p[OBJS[oj]] == null ? null : p[OBJS[oj]]);
+      // the app already mounted with its own state and does not watch storage, so a device that
+      // just adopted the cloud copy would keep showing an empty clinic until someone reloaded.
+      // reload once, guarded so it cannot loop.
+      try {
+        var key = 'vetora_adopt_reload_at';
+        var last = Number(sessionStorage.getItem(key) || 0);
+        if (Date.now() - last > 20000 && document.body && document.body.innerText.length > 40) {
+          sessionStorage.setItem(key, String(Date.now()));
+          setTimeout(function () { location.reload(); }, 400);
+        }
+      } catch (e) {}
     } catch (e) {}
   }
 
