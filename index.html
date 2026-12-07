@@ -657,7 +657,8 @@ function __animalsIndex({clients:CL=[],onOpenClient,onReceipt,onCollectRest}){
             o.jsxs("div",{className:"flex items-center justify-between gap-2 flex-wrap",children:[
               o.jsxs("span",{className:"font-extrabold text-[#00A3FF] text-xs",children:[v.date," • ",v.time||""," • ",v.visitType||"زيارة"]}),
               v.doctor?o.jsx("span",{className:"px-1.5 py-0.5 rounded bg-white/10 text-white font-bold text-[10px]",children:v.doctor}):null,
-              o.jsx("button",{type:"button",onClick:()=>{try{window.__vetoraEditVisit&&window.__vetoraEditVisit(cur.c.id,v.id)}catch(e){}},className:"text-[10px] font-bold text-[#94B8E8] underline",children:"تعديل الزيارة"})
+              o.jsx("button",{type:"button",onClick:()=>{try{window.__vetoraEditVisit&&window.__vetoraEditVisit(cur.c.id,v.id)}catch(e){}},className:"text-[10px] font-bold text-[#94B8E8] underline",children:"تعديل الزيارة"}),
+              v.petIdConflict?o.jsx("button",{type:"button",onClick:()=>{try{window.__vetoraLinkVisitPet&&window.__vetoraLinkVisitPet(cur.c.id,v.id)}catch(e){}},className:"text-[10px] font-bold text-amber-300 underline",children:"ربط بالحيوان"}):null
             ]}),
             o.jsxs("div",{className:"flex flex-wrap gap-1",children:[
               TL.map(x=>o.jsxs("span",{className:"px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 font-bold text-[10px]",children:[x.nm,x.price>0?" "+R(x.price):""]},x.nm)),
@@ -1094,6 +1095,75 @@ function migrateVisitPetIds(){
 }
 window.VetoraVisitPetIdMigration={run:migrateVisitPetIds};
 try{migrateVisitPetIds()}catch(e){}
+
+
+function __vetoraLinkVisitPet(clientId,visitId){
+  try{
+    var cl=readJSON(LS.clients,[]);
+    var c=(cl||[]).filter(function(x){return x&&x.id===clientId})[0];
+    if(!c)return;
+    var v=((c.visits)||[]).filter(function(x){return x&&x.id===visitId})[0];
+    if(!v)return;
+    var pets=Array.isArray(c.pets)?c.pets:[];
+    if(!pets.length){try{toast("مفيش حيوانات مسجلة للعميل ده")}catch(e){}return}
+    var wrap=document.createElement("div");wrap.setAttribute("dir","rtl");
+    wrap.style.cssText="position:fixed;inset:0;z-index:100005;background:rgba(2,8,20,.9);display:flex;align-items:center;justify-content:center;padding:16px;font-family:system-ui,-apple-system,sans-serif";
+    var card=document.createElement("div");
+    card.style.cssText="max-width:480px;width:100%;max-height:88vh;overflow:auto;background:#061838;border:1px solid rgba(0,163,255,.4);border-radius:18px;padding:18px;color:#fff";
+    var h=document.createElement("div");h.style.cssText="font-size:16px;font-weight:900;margin-bottom:2px";h.textContent="ربط الزيارة بالحيوان";
+    var sub=document.createElement("div");sub.style.cssText="font-size:11px;color:#94B8E8;margin-bottom:12px";
+    sub.textContent="الزيارة دي مربوطة بالاسم بس، وفيه أكتر من حيوان بنفس الاسم. اختار الحيوان الصح.";
+    card.appendChild(h);card.appendChild(sub);
+    var info=document.createElement("div");info.style.cssText="font-size:12px;color:#fff;margin-bottom:10px";
+    info.textContent="الزيارة: "+String(v.date||"")+" • "+(v.visitType||"زيارة")+" • الاسم: "+String(v.petName||"");
+    card.appendChild(info);
+    var sel=document.createElement("select");
+    sel.style.cssText="width:100%;padding:9px 10px;border-radius:10px;border:1px solid #1E498A;background:#030D21;color:#fff;font:700 13px system-ui";
+    pets.forEach(function(pp){
+      var op=document.createElement("option");op.value=String(pp.id||"");op.textContent=String(pp.name||"")+(pp.type?" — "+String(pp.type):"")+(pp.breed?" — "+String(pp.breed):"");
+      sel.appendChild(op);
+    });
+    card.appendChild(sel);
+    var row=document.createElement("div");row.style.cssText="display:flex;gap:8px;margin-top:14px";
+    var save=document.createElement("button");save.type="button";save.textContent="ربط";
+    save.style.cssText="flex:1;background:#0077FF;color:#fff;border:0;border-radius:12px;padding:10px;font:800 13px system-ui;cursor:pointer";
+    var cancel=document.createElement("button");cancel.type="button";cancel.textContent="إلغاء";
+    cancel.style.cssText="flex:1;background:#0b2447;color:#fff;border:1px solid rgba(0,163,255,.4);border-radius:12px;padding:10px;font:800 13px system-ui;cursor:pointer";
+    row.appendChild(save);row.appendChild(cancel);card.appendChild(row);wrap.appendChild(card);document.body.appendChild(wrap);
+    cancel.onclick=function(){wrap.remove()};
+    save.onclick=async function(){
+      var pid=String(sel.value||"");
+      if(!pid)return;
+      var ok=false;
+      try{ok=await askPin()}catch(e){ok=false}
+      if(!ok)return;
+      var pet=pets.filter(function(pp){return String(pp.id||"")===pid})[0]||null;
+      var cl2=readJSON(LS.clients,[]);
+      cl2=(cl2||[]).map(function(c2){
+        if(!c2||c2.id!==clientId)return c2;
+        var nvs=(c2.visits||[]).map(function(v2){
+          if(!v2||v2.id!==visitId)return v2;
+          var o=Object.assign({},v2);
+          o.petId=pid;
+          delete o.petIdConflict;
+          return o;
+        });
+        return Object.assign({},c2,{visits:nvs});
+      });
+      try{localStorage.setItem(LS.clients,JSON.stringify(cl2))}catch(e){try{toast("مش قادرين نحفظ")}catch(_){}return}
+      try{
+        var a=readJSON(LS.auditLogs,[]);if(!Array.isArray(a))a=[];
+        var d=new Date();
+        a.unshift({id:"aud-visit-link-"+Date.now(),date:d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2),time:d.toLocaleTimeString("ar-EG"),actionType:"ربط زيارة بحيوان",target:String(c.name||"")+" — "+String(v.date||""),details:"اتربطت بالحيوان: "+String(pet?pet.name:"")+(v.petName&&String(v.petName)!==String(pet?pet.name:"")?" (الاسم في الزيارة: "+String(v.petName)+")":""),severity:"info"});
+        localStorage.setItem(LS.auditLogs,JSON.stringify(a.slice(0,2000)));
+      }catch(e){}
+      wrap.remove();
+      try{toast("اتربطت الزيارة بالحيوان")}catch(e){}
+      setTimeout(function(){try{location.reload()}catch(e){}},900);
+    };
+  }catch(e){try{toast("حصلت مشكلة: "+String(e&&e.message?e.message:e))}catch(_){}}
+}
+window.__vetoraLinkVisitPet=__vetoraLinkVisitPet;
 
 function __vetoraEditVisit(clientId,visitId){
   try{
