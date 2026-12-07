@@ -26833,10 +26833,10 @@ function wb({
                       }),
                       o.jsx("span", {
                         className: owed.length
-                          ? "text-[11px] font-bold text-rose-300"
+                          ? "text-[11px] font-bold text-amber-300"
                           : "text-[11px] font-bold text-emerald-300",
                         children: owed.length
-                          ? `لسه مخدش فلوسه كاملة: ${owed.length} مورد`
+                          ? `فاضل حسابات: ${owed.length} مورد`
                           : "كل الموردين في السجل خدوا فلوسهم ✓",
                       }),
                     ],
@@ -26907,9 +26907,12 @@ function wb({
                                       r.st.remaining > 0
                                         ? o.jsxs("span", {
                                             className:
-                                              "px-2 py-0.5 rounded-lg bg-rose-500/20 text-rose-300 font-extrabold whitespace-nowrap",
+                                              "px-2 py-0.5 rounded-lg bg-amber-500/15 text-amber-300 font-extrabold whitespace-nowrap",
                                             children: [
-                                              "لسه مخدش فلوسه — فاضل ",
+                                              r.st.visa
+                                                ? "فيزا: " + R(r.st.visa) + " • "
+                                                : "",
+                                              "فاضل ",
                                               R(r.st.remaining),
                                             ],
                                           })
@@ -27013,9 +27016,12 @@ function wb({
                                     return st.remaining > 0
                                       ? o.jsxs("span", {
                                           className:
-                                            "px-2 py-0.5 rounded-lg bg-rose-500/20 text-rose-300 font-extrabold whitespace-nowrap",
+                                            "px-2 py-0.5 rounded-lg bg-amber-500/15 text-amber-300 font-extrabold whitespace-nowrap",
                                           children: [
-                                            "لسه مخدش فلوسه — فاضل ",
+                                            st.visa
+                                              ? "فيزا: " + R(st.visa) + " • "
+                                              : "",
+                                            "فاضل ",
                                             R(st.remaining),
                                           ],
                                         })
