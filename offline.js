@@ -15,7 +15,7 @@
   var META_KEY = 'vetora_offline_sync_v1';
   var DEV_KEY = 'vetora_offline_dev_v1';
   var BRANCH = 'main';
-  var ARRAYS = ['clients', 'inventory', 'payables', 'sales', 'expenses', 'grooming', 'auditLogs', 'wasteLogs', 'staffList', 'instapayPurchases'];
+  var ARRAYS = ['clients', 'inventory', 'payables', 'sales', 'expenses', 'grooming', 'auditLogs', 'wasteLogs', 'staffList', 'instapayPurchases', 'movements'];
   var OBJS = ['shift', 'clinicProfile'];
   var LS = {
     clients: 'vetora_clients_v5',
@@ -29,7 +29,8 @@
     wasteLogs: 'vetora_waste_log_v5',
     staffList: 'vetora_staff_v5',
     instapayPurchases: 'vetora_instapay_purchases_v5',
-    clinicProfile: 'vetora_clinic_profile_v5'
+    clinicProfile: 'vetora_clinic_profile_v5',
+    movements: 'vetora_movements_v1'
   };
   var WS_KEY = 'vetora_workspace_code';
   var AUTH_KEY = 'vetora_auth_session_v1';
@@ -150,6 +151,36 @@
     return true;
   }
 
+  /* when both devices changed the same row, the newer edit wins; a row with no timestamp counts as oldest */
+  function rowTs(it) {
+    if (!it) return 0;
+    var keys = ['updatedAt', 'editedAt', 'updated_at'];
+    for (var i = 0; i < keys.length; i++) {
+      var raw = it[keys[i]];
+      if (raw) { var t = Date.parse(String(raw)); if (isFinite(t)) return t; }
+    }
+    var m = /-(\d{13})(?:-|$)/.exec(String(it.id || ''));
+    if (m) return Number(m[1]);
+    if (it.date) { var d = Date.parse(String(it.date) + 'T' + String(it.time || '00:00')); if (isFinite(d)) return d; }
+    return 0;
+  }
+
+  /* a different workspace code means the local copy belongs to another workspace: never push it into this one */
+  function guardWorkspace() {
+    var ws = workspaceId();
+    if (!meta.ws) { meta.ws = ws; saveMeta(); return false; }
+    if (meta.ws !== ws) {
+      meta.ws = ws;
+      meta.base = { a: {}, o: {}, q: {} };
+      delete meta.cache;
+      meta.foreign = true;
+      meta.dirty = true;
+      saveMeta();
+      return true;
+    }
+    return false;
+  }
+
   /* ---------- merge ---------- */
   // base = what we last knew the server had. Only rows this device actually changed
   // (vs base) are allowed to overwrite the server copy.
@@ -182,13 +213,14 @@
         if (b[rit.id] && !lmap[rit.id]) continue;          // deleted on this device since base
         if (changed[rit.id]) {
           var lrow = lmap[rit.id], nf = NUM[c];
+          var useRemote = rowTs(rit) > rowTs(lrow);
+          var pick = Object.assign({}, useRemote ? rit : lrow);
           if (nf && b[rit.id] && b[rit.id] !== hash(rit) && bq[c] && bq[c][rit.id] !== undefined &&
               isFinite(Number(rit[nf])) && isFinite(Number(lrow[nf])) && isFinite(Number(bq[c][rit.id]))) {
-            lrow = Object.assign({}, lrow);
-            lrow[nf] = Math.max(0, Number((Number(rit[nf]) + Number(lrow[nf]) - Number(bq[c][rit.id])).toFixed(2)));
+            pick[nf] = Math.max(0, Number((Number(rit[nf]) + Number(lrow[nf]) - Number(bq[c][rit.id])).toFixed(2)));
             stats.adjusted++;
           }
-          res.push(lrow); stats.localKept++; seen[rit.id] = 1; continue;
+          res.push(pick); stats.localKept++; seen[rit.id] = 1; continue;
         }
         res.push(rit);
         seen[rit.id] = 1;
@@ -226,6 +258,29 @@
         out[o] = rv != null ? rv : lv;
       }
     }
+
+    /* only one shift can be open: the newer opening wins and the clash goes to the audit log */
+    try {
+      var sv = out.shift, rsh = remote.shift;
+      if (sv && rsh && sv.isOpen && rsh.isOpen && Number(sv.openedAtMs || 0) !== Number(rsh.openedAtMs || 0)) {
+        var newer = Number(sv.openedAtMs || 0) > Number(rsh.openedAtMs || 0) ? sv : rsh;
+        var older = newer === sv ? rsh : sv;
+        out.shift = newer;
+        stats.shiftClash = 1;
+        var al = Array.isArray(out.auditLogs) ? out.auditLogs.slice() : [];
+        var nd = new Date();
+        al.unshift({
+          id: 'aud-shift-clash-' + Date.now(),
+          date: nd.getFullYear() + '-' + ('0' + (nd.getMonth() + 1)).slice(-2) + '-' + ('0' + nd.getDate()).slice(-2),
+          time: nd.toLocaleTimeString('ar-EG'),
+          actionType: 'تعارض وردية',
+          target: 'الوردية',
+          details: 'اتفتحت ورديتين في نفس الوقت من جهازين — اتعتمدت اللي فتحت أحدث (' + String(newer.staffName || '') + ') واتسابت التانية في سجل التقفيل',
+          severity: 'warning'
+        });
+        out.auditLogs = al;
+      }
+    } catch (e) {}
     return { payload: out, stats: stats };
   }
 
@@ -256,40 +311,105 @@
   }
   function wsQuery() {
     var ws = workspaceId();
-    return '?select=payload,updated_at&workspace_id=eq.' + encodeURIComponent(ws) + '&branch_id=eq.' + encodeURIComponent(BRANCH) + '&limit=1';
+    var cols = meta.hasVer === false ? 'payload,updated_at' : 'payload,updated_at,version';
+    return '?select=' + cols + '&workspace_id=eq.' + encodeURIComponent(ws) + '&branch_id=eq.' + encodeURIComponent(BRANCH) + '&limit=1';
   }
   async function fetchRemote() {
     var tok = await token();
     if (!tok) throw new Error('مفيش جلسة دخول');
     var res = await origFetch(tableUrl(wsQuery()), { headers: headers({ Accept: 'application/json' }, tok), cache: 'no-store' });
-    if (!res.ok) throw new Error('read ' + res.status);
+    if (!res.ok) {
+      // the version column is missing until the SQL migration is run: fall back and remember it
+      if (res.status === 400 && meta.hasVer !== false) { meta.hasVer = false; saveMeta(); return fetchRemote(); }
+      throw new Error('read ' + res.status);
+    }
     var rows = await res.json();
     var row = Array.isArray(rows) ? rows[0] : rows;
+    if (row && typeof row.version !== 'undefined' && meta.hasVer !== true) { meta.hasVer = true; saveMeta(); }
     return row || null;
   }
   // the app ignores realtime echoes of its own writes (same updated_by) and, worse, pauses its
   // own saving for a moment when it applies a foreign one, so push under the app's own id
   var appOwner = null;
-  async function putRemote(payload, owner) {
+  async function putRemote(payload, owner, expectVer) {
     var tok = await token();
     if (!tok) throw new Error('مفيش جلسة دخول');
-    var res = await origFetch(tableUrl('?on_conflict=workspace_id,branch_id'), {
+    var stamp = new Date().toISOString();
+    var who = owner || appOwner || PUSH_OWNER;
+    if (meta.hasVer && expectVer !== null && expectVer !== undefined) {
+      // write only if the row is still the version this device read; no match means another device won
+      var q = '?workspace_id=eq.' + encodeURIComponent(workspaceId()) + '&branch_id=eq.' + encodeURIComponent(BRANCH) + '&version=eq.' + encodeURIComponent(String(expectVer));
+      var res = await origFetch(tableUrl(q), {
+        method: 'PATCH',
+        headers: headers({ Prefer: 'return=representation' }, tok),
+        body: JSON.stringify({ payload: payload, updated_at: stamp, updated_by: who, version: Number(expectVer) + 1 })
+      });
+      if (!res.ok) {
+        var t = '';
+        try { t = await res.text(); } catch (e) {}
+        throw new Error('write ' + res.status + ' ' + t.slice(0, 160));
+      }
+      var rows = await res.json();
+      if (!Array.isArray(rows) || !rows.length) { var err = new Error('conflict'); err.conflict = true; throw err; }
+      return rows;
+    }
+    if (meta.hasVer) {
+      // first write for this workspace: create the row at version 0
+      var r1 = await origFetch(tableUrl('?on_conflict=workspace_id,branch_id'), {
+        method: 'POST',
+        headers: headers({ Prefer: 'resolution=merge-duplicates,return=minimal' }, tok),
+        body: JSON.stringify({ workspace_id: workspaceId(), branch_id: BRANCH, version: 0, payload: payload, updated_at: stamp, updated_by: who })
+      });
+      if (!r1.ok) {
+        var t1 = '';
+        try { t1 = await r1.text(); } catch (e) {}
+        throw new Error('write ' + r1.status + ' ' + t1.slice(0, 160));
+      }
+      return true;
+    }
+    var res2 = await origFetch(tableUrl('?on_conflict=workspace_id,branch_id'), {
       method: 'POST',
       headers: headers({ Prefer: 'resolution=merge-duplicates,return=minimal' }, tok),
-      body: JSON.stringify({
-        workspace_id: workspaceId(),
-        branch_id: BRANCH,
-        payload: payload,
-        updated_at: new Date().toISOString(),
-        updated_by: owner || appOwner || PUSH_OWNER
-      })
+      body: JSON.stringify({ workspace_id: workspaceId(), branch_id: BRANCH, payload: payload, updated_at: stamp, updated_by: who })
     });
-    if (!res.ok) {
-      var t = '';
-      try { t = await res.text(); } catch (e) {}
-      throw new Error('write ' + res.status + ' ' + t.slice(0, 160));
+    if (!res2.ok) {
+      var t2 = '';
+      try { t2 = await res2.text(); } catch (e) {}
+      throw new Error('write ' + res2.status + ' ' + t2.slice(0, 160));
     }
     return true;
+  }
+
+  /* read, merge, write only against the version we just read; on a clash re-read and merge again */
+  async function pushWithRetry(source) {
+    var lastErr = null;
+    for (var attempt = 0; attempt < 4; attempt++) {
+      var row = await fetchRemote();
+      var m = merge(row ? row.payload : null, source, meta.base);
+      var merged = m.payload;
+      var remoteH = row && row.payload ? hash(row.payload) : null;
+      if (hash(merged) !== remoteH) {
+        var owner = hash(merged) !== hash(source) ? PUSH_OWNER : null;
+        try {
+          await putRemote(merged, owner, row ? row.version : null);
+        } catch (e) {
+          if (e && e.conflict) { lastErr = e; continue; }
+          throw e;
+        }
+      }
+      // the base has to describe what this device actually sent, not the merged result:
+      // a row another device added is not in this device's local state, and recording it in
+      // the base would make the next merge read it as "deleted here". It also must not be a
+      // fresh read of localStorage: anything the app saved while the write was in flight
+      // would then count as already synced and never get pushed.
+      meta.base = baseOf(source);
+      cacheSet(merged);
+      saveMeta();
+      return m;
+    }
+    var err2 = new Error('تعارض في المزامنة — جرّب تاني');
+    err2.conflict = true;
+    throw lastErr || err2;
   }
 
   /* ---------- state / badge ---------- */
@@ -382,30 +502,15 @@
     busy = true;
     setState('syncing');
     try {
+      if (guardWorkspace()) { meta.dirty = false; saveMeta(); setState('live'); return; }
       var local = localPayload();
-      var row = await fetchRemote();
-      var m = merge(row ? row.payload : null, local, meta.base);
-      var merged = m.payload;
-      var mergedH = hash(merged);
-      var remoteH = row && row.payload ? hash(row.payload) : null;
-      cacheSet(merged);
-      if (mergedH !== remoteH) {
-        await putRemote(merged, hash(merged) !== hash(local) ? PUSH_OWNER : null);
-        lastSync = new Date().toISOString();
-        meta.lastSync = lastSync;
-        meta.base = baseOf(merged);
-        meta.dirty = false;
-        remoteOnlyPending = m.stats.remoteOnly || 0;
-        saveMeta();
-        setState('live');
-      } else {
-        meta.base = baseOf(merged);
-        meta.dirty = false;
-        meta.lastSync = lastSync = meta.lastSync || new Date().toISOString();
-        remoteOnlyPending = 0;
-        saveMeta();
-        setState('live');
-      }
+      var m = await pushWithRetry(local);
+      lastSync = new Date().toISOString();
+      meta.lastSync = lastSync;
+      meta.dirty = false;
+      remoteOnlyPending = m.stats.remoteOnly || 0;
+      saveMeta();
+      setState('live');
       lastError = '';
     } catch (e) {
       lastError = String(e && e.message ? e.message : e);
@@ -440,6 +545,17 @@
     // Online: read the server row, but never let it overwrite work done on this
     // device while it was offline - merge first, then hand the app the merged row.
     try {
+      if (guardWorkspace()) {
+        var r0 = await fetchRemote();
+        var p0 = (r0 && r0.payload) || {};
+        // new workspace: this device holds nothing for it yet, so the base starts empty
+        meta.base = { a: {}, o: {}, q: {} };
+        meta.foreign = false;
+        saveMeta();
+        setState('live');
+        return new Response(JSON.stringify({ payload: p0, updated_at: (r0 && r0.updated_at) || new Date().toISOString() }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
       var local = localPayload();
       var row = await fetchRemote();
       var base = meta.base;
@@ -456,7 +572,10 @@
       var changed = hash(merged) !== (row && row.payload ? hash(row.payload) : hash({}));
       if (merged) {
         cacheSet(merged);
-        if (!changed) meta.base = baseOf(merged);
+        // the app is handed the merged row and adopts it as its state, so the base has to
+        // become the merged state: leaving the old base here makes the app's next save look
+        // like a fresh change and counts the other device's sale a second time
+        meta.base = baseOf(merged);
         saveMeta();
       }
       if (changed) {
@@ -487,14 +606,16 @@
     try { var body = init && init.body; if (typeof body === 'string') { var pj = JSON.parse(body); payload = pj.payload; if (pj.updated_by) appOwner = pj.updated_by; } } catch (e) {}
     if (!payload) return origFetch(input, init);
     if (!online()) { meta.dirty = true; saveMeta(); setState('pending'); return fakeOk(); }
+    if (guardWorkspace() || meta.foreign) { meta.dirty = true; saveMeta(); return fakeOk(); }
+    var baseHasRows = false;
+    try { for (var bk in (meta.base && meta.base.a) || {}) { if (Object.keys(meta.base.a[bk] || {}).length) { baseHasRows = true; break; } } } catch (e) {}
+    if (emptyPayload(payload) && baseHasRows) {
+      // the app saved before it finished loading — never let that empty payload wipe the cloud
+      meta.dirty = true; saveMeta(); setState(online() ? 'pending' : 'offline');
+      return fakeOk();
+    }
     try {
-      var row = await fetchRemote();
-      var m = merge(row ? row.payload : null, payload, meta.base);
-      var merged = m.payload;
-      var remoteH = row && row.payload ? hash(row.payload) : null;
-      if (hash(merged) !== remoteH) await putRemote(merged, hash(merged) !== hash(payload) ? PUSH_OWNER : null);
-      meta.base = baseOf(merged);
-      cacheSet(merged);
+      var m = await pushWithRetry(payload);
       meta.dirty = false;
       lastSync = new Date().toISOString();
       meta.lastSync = lastSync;
@@ -543,7 +664,7 @@
       for (var k = 0; k < ARRAYS.length; k++) writeJSON(LS[ARRAYS[k]], next[ARRAYS[k]]);
       for (var m = 0; m < OBJS.length; m++) writeJSON(LS[OBJS[m]], next[OBJS[m]]);
       try {
-        await putRemote(next, PUSH_OWNER);
+        await putRemote(next, PUSH_OWNER, row ? row.version : null);
       } catch (e) {
         restoring = false;
         lastError = 'الاستعادة محلياً بس: ' + String(e && e.message ? e.message : e);
