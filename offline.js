@@ -284,6 +284,21 @@
     return { payload: out, stats: stats };
   }
 
+  /* the merge base may only list rows this device actually had: a row another device added
+   * is not in the local payload, so recording it in the base would make a later save - built
+   * from an older in-memory state - look like "deleted here" and drop it from the cloud */
+  function baseOfLocal(merged, local) {
+    var b = baseOf(merged);
+    for (var i = 0; i < ARRAYS.length; i++) {
+      var c = ARRAYS[i], keep = {}, l = Array.isArray(local && local[c]) ? local[c] : [];
+      for (var j = 0; j < l.length; j++) { var it = l[j]; if (it && it.id != null) keep[it.id] = 1; }
+      var a = b.a[c] || {}, q = b.q[c] || {}, na = {}, nq = {};
+      for (var id in a) { if (keep[id]) { na[id] = a[id]; if (q[id] !== undefined) nq[id] = q[id]; } }
+      b.a[c] = na; b.q[c] = nq;
+    }
+    return b;
+  }
+
   function baseOf(p) {
     var base = { a: {}, o: {}, q: {} };
     for (var i = 0; i < ARRAYS.length; i++) {
@@ -535,7 +550,10 @@
       var url = typeof input === 'string' ? input : (input && input.url) || '';
       var method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
       if (!isStateUrl(url)) return origFetch(input, init);
-      if (method === 'GET') return handleRead(input, init);
+      // reads go through the same queue as writes: a read that resolved while a sale was
+      // being saved used to hand the app a state without that sale, and the next save then
+      // pushed that gap to the cloud
+      if (method === 'GET') return serial(function () { return handleRead(input, init); });
       if (method === 'POST' || method === 'PATCH' || method === 'PUT') return serial(function () { return handleWrite(input, init); });
       return origFetch(input, init);
     };
@@ -556,8 +574,10 @@
         return new Response(JSON.stringify({ payload: p0, updated_at: (r0 && r0.updated_at) || new Date().toISOString() }),
           { status: 200, headers: { 'Content-Type': 'application/json' } });
       }
-      var local = localPayload();
       var row = await fetchRemote();
+      // read the local state after the network round trip, not before: anything saved
+      // while the read was in flight has to be part of the merge
+      var local = localPayload();
       var base = meta.base;
       var localH = hash(local);
       var merged, stats;
@@ -574,8 +594,19 @@
         cacheSet(merged);
         // the app is handed the merged row and adopts it as its state, so the base has to
         // become the merged state: leaving the old base here makes the app's next save look
-        // like a fresh change and counts the other device's sale a second time
-        meta.base = baseOf(merged);
+        // like a fresh change and counts the other device's sale a second time.
+        meta.base = baseOfLocal(merged, local);
+        // and local storage has to hold that same state: a row another device added sits in
+        // the base now, so if it were missing from local storage the next merge would read
+        // it as "deleted on this device" and drop it from the cloud
+        if (!emptyPayload(merged)) {
+          for (var ci = 0; ci < ARRAYS.length; ci++) {
+            writeJSON(LS[ARRAYS[ci]], Array.isArray(merged[ARRAYS[ci]]) ? merged[ARRAYS[ci]] : []);
+          }
+          for (var oj = 0; oj < OBJS.length; oj++) {
+            writeJSON(LS[OBJS[oj]], merged[OBJS[oj]] == null ? null : merged[OBJS[oj]]);
+          }
+        }
         saveMeta();
       }
       if (changed) {
