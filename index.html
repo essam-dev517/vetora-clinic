@@ -25451,6 +25451,216 @@ function __stk(p) {
     ? jl(p.quantity, p.bagWeightKg)
     : `${Number(p.quantity)} ${p.unitName || "قطعة"}`;
 }
+function __PeriodReport({
+  sales: t = [],
+  expenses: ex = [],
+  payables: pb = [],
+  wasteLogs: wl = [],
+  instaPurchases: ip = [],
+  shift: sh = {},
+  todayStr: td,
+  fmt,
+}) {
+  const [mode, setMode] = E.useState("shift");
+  const opts = [
+    { id: "shift", label: "الوردية الحالية" },
+    { id: "week", label: "الأسبوع ده" },
+    { id: "lastweek", label: "الأسبوع اللي فات" },
+    { id: "month", label: "الشهر ده" },
+    { id: "lastmonth", label: "الشهر اللي فات" },
+  ];
+  const win = E.useMemo(() => {
+    const iso = (d) =>
+      d.getFullYear() +
+      "-" +
+      String(d.getMonth() + 1).padStart(2, "0") +
+      "-" +
+      String(d.getDate()).padStart(2, "0");
+    const now = new Date(td + "T00:00:00");
+    const back = (now.getDay() + 1) % 7;
+    const sat = new Date(now.getFullYear(), now.getMonth(), now.getDate() - back);
+    if (mode === "week")
+      return { from: iso(sat), to: iso(now), label: "الأسبوع ده" };
+    if (mode === "lastweek") {
+      const a = new Date(sat.getFullYear(), sat.getMonth(), sat.getDate() - 7);
+      const b2 = new Date(sat.getFullYear(), sat.getMonth(), sat.getDate() - 1);
+      return { from: iso(a), to: iso(b2), label: "الأسبوع اللي فات" };
+    }
+    if (mode === "month")
+      return {
+        from: iso(new Date(now.getFullYear(), now.getMonth(), 1)),
+        to: iso(now),
+        label: "الشهر ده",
+      };
+    if (mode === "lastmonth")
+      return {
+        from: iso(new Date(now.getFullYear(), now.getMonth() - 1, 1)),
+        to: iso(new Date(now.getFullYear(), now.getMonth(), 0)),
+        label: "الشهر اللي فات",
+      };
+    return { from: iso(now), to: iso(now), label: "الوردية الحالية" };
+  }, [mode, td]);
+  const inR = (d, ts) => {
+    if (mode === "shift") {
+      if (sh && sh.isOpen && Number(sh.openedAtMs) > 0) {
+        const ms = Number(ts);
+        return isFinite(ms)
+          ? ms >= Number(sh.openedAtMs)
+          : String(d || "") >= String(sh.date || td);
+      }
+      return d === td;
+    }
+    return !!d && d >= win.from && d <= win.to;
+  };
+  const data = E.useMemo(() => {
+    const live = (t || []).filter((s) => s.status !== "مرتجع");
+    const inS = live.filter((s) => inR(s.date, __recMs(s)));
+    const cash = __paySum(inS, "كاش"),
+      visa = __paySum(inS, "فيزا"),
+      insta = __paySum(inS, "إنستاباي");
+    const salesTotal = inS.reduce((a, s) => a + Number(s.total || 0), 0);
+    const ret = (t || []).filter(
+      (s) => s.status === "مرتجع" && inR(s.returnDate || s.date, __recMs(s)),
+    );
+    const retTotal = ret.reduce((a, s) => a + Number(s.total || 0), 0);
+    const expIn = (ex || []).filter((e) => inR(e.date));
+    const expTotal = expIn.reduce((a, e) => a + Number(e.amount || 0), 0);
+    const expDrawer = expIn
+      .filter((e) => e.source === "درج الكاش")
+      .reduce((a, e) => a + Number(e.amount || 0), 0);
+    const waste = (wl || [])
+      .filter((w) => inR(w.date))
+      .reduce((a, w) => a + Number(w.totalLoss || 0), 0);
+    let purchases = 0,
+      drawerSup = 0;
+    (pb || []).forEach((p) =>
+      (p.payments || []).forEach((pm) => {
+        if (!inR(pm.date)) return;
+        const amt = Number(pm.amount || 0);
+        purchases += amt;
+        if (pm.source === "درج الكاش") drawerSup += amt;
+      }),
+    );
+    (ip || []).forEach((x) => {
+      if (String(x.id || "").startsWith("ip-pay-")) return;
+      if (inR(x.date)) purchases += Number(x.amount || 0);
+    });
+    let gp = 0,
+      unkRev = 0;
+    inS.forEach((s) =>
+      (s.items || []).forEach((it) => {
+        const x = __lc(it),
+          rev = Number(it.price) * Number(it.qty);
+        if (x.k) gp += rev - x.c;
+        else unkRev += rev;
+      }),
+    );
+    return {
+      salesTotal,
+      cash,
+      visa,
+      insta,
+      count: inS.length,
+      retCount: ret.length,
+      retTotal,
+      expTotal,
+      expDrawer,
+      waste,
+      purchases,
+      gp: Number(gp.toFixed(2)),
+      unkRev: Number(unkRev.toFixed(2)),
+      net: Number((gp - expTotal - waste).toFixed(2)),
+      drawerNet: Number((cash - expDrawer - drawerSup).toFixed(2)),
+    };
+  }, [t, ex, pb, wl, ip, mode, win.from, win.to, td, sh]);
+  const card = (label, value, tone) =>
+    o.jsxs("div", {
+      className: "vetora-card p-4 rounded-2xl",
+      children: [
+        o.jsx("span", {
+          className: "block text-xs font-bold text-[#94B8E8]",
+          children: label,
+        }),
+        o.jsx("span", {
+          className: "block text-xl font-black mt-1 " + (tone || "text-white"),
+          children: value,
+        }),
+      ],
+    });
+  return o.jsxs("section", {
+    className:
+      "space-y-4 rounded-3xl border border-[#1E498A]/60 bg-[#041129]/45 p-5 sm:p-6",
+    children: [
+      o.jsxs("div", {
+        className:
+          "flex items-center justify-between pb-3 border-b border-[#1E498A]/50",
+        children: [
+          o.jsx("h3", {
+            className: "text-base font-black text-white",
+            children: "تقرير الفترة (مبيعات، مشتريات، مصاريف، هالك، ربح، درج)",
+          }),
+          o.jsx("span", {
+            className:
+              "text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#0077FF]/15 text-[#00A3FF]",
+            children: win.label,
+          }),
+        ],
+      }),
+      o.jsx("div", {
+        className: "flex flex-wrap gap-2",
+        children: opts.map((op) =>
+          o.jsx(
+            "button",
+            {
+              onClick: () => setMode(op.id),
+              className:
+                "px-3.5 py-2 rounded-xl text-xs font-extrabold transition " +
+                (mode === op.id
+                  ? "vetora-btn-primary text-white"
+                  : "bg-[#030D21] text-[#94B8E8] border border-[#1E498A]/60 hover:text-white"),
+              children: op.label,
+            },
+            op.id,
+          ),
+        ),
+      }),
+      o.jsxs("div", {
+        className: "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5",
+        style: { gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))" },
+        children: [
+          card("مبيعات الفترة", fmt(data.salesTotal), "text-white"),
+          card("عدد الفواتير", String(data.count), "text-white"),
+          card(
+            "المرتجعات",
+            fmt(data.retTotal) + (data.retCount ? " (" + data.retCount + ")" : ""),
+            "text-rose-300",
+          ),
+          card("المشتريات (مدفوع للموردين)", fmt(data.purchases), "text-white"),
+          card("المصروفات", fmt(data.expTotal), "text-rose-300"),
+          card("الهالك", fmt(data.waste), "text-amber-300"),
+          card("الربح الإجمالي", fmt(data.gp), "text-emerald-400"),
+          card(
+            "صافي الربح (بعد المصاريف والهالك)",
+            fmt(data.net),
+            "text-emerald-400",
+          ),
+          card("كاش", fmt(data.cash), "text-white"),
+          card("فيزا", fmt(data.visa), "text-white"),
+          card("إنستاباي", fmt(data.insta), "text-white"),
+          card("صافي الدرج في الفترة", fmt(data.drawerNet), "text-white"),
+        ],
+      }),
+      data.unkRev > 0 &&
+        o.jsx("p", {
+          className: "text-[11px] text-[#5D82B5]",
+          children:
+            "فيه " +
+            fmt(data.unkRev) +
+            " مبيعات من أصناف تكلفتها غير معروفة: محسوبة في الإيراد ومش محسوبة في الربح.",
+        }),
+    ],
+  });
+}
 function __DaysArchive({
   sales: t = [],
   expenses: ex = [],
@@ -26476,6 +26686,16 @@ function wb({
           }),
         ],
       }),
+      (k === "all" || k === "overview") &&
+        o.jsx(__PeriodReport, {
+          sales: t,
+          expenses: r,
+          payables: __pay,
+          wasteLogs: __wst,
+          shift: s,
+          todayStr: b,
+          fmt: R,
+        }),
       k === "days" &&
         o.jsx(__DaysArchive, {
           sales: t,
