@@ -15,7 +15,7 @@
   var META_KEY = 'vetora_offline_sync_v1';
   var DEV_KEY = 'vetora_offline_dev_v1';
   var BRANCH = 'main';
-  var ARRAYS = ['clients', 'inventory', 'payables', 'sales', 'expenses', 'grooming', 'auditLogs', 'wasteLogs', 'staffList', 'instapayPurchases', 'movements'];
+  var ARRAYS = ['clients', 'inventory', 'payables', 'sales', 'expenses', 'grooming', 'auditLogs', 'wasteLogs', 'staffList', 'instapayPurchases', 'movements', 'backups'];
   var OBJS = ['shift', 'clinicProfile'];
   var LS = {
     clients: 'vetora_clients_v5',
@@ -30,7 +30,8 @@
     staffList: 'vetora_staff_v5',
     instapayPurchases: 'vetora_instapay_purchases_v5',
     clinicProfile: 'vetora_clinic_profile_v5',
-    movements: 'vetora_movements_v1'
+    movements: 'vetora_movements_v1',
+    backups: 'vetora_backups_v1'
   };
   var WS_KEY = 'vetora_workspace_code';
   var AUTH_KEY = 'vetora_auth_session_v1';
@@ -478,12 +479,12 @@
       }
       var st = (state === 'pending' && navigator.onLine === false) ? 'offline' : state;
       var conf = {
-        live: { t: 'متصل بالسحابة', bg: 'rgba(16,185,129,.16)', bd: 'rgba(16,185,129,.5)', fg: '#6ee7b7', dot: '#10b981' },
-        syncing: { t: 'بيزامن...', bg: 'rgba(59,130,246,.16)', bd: 'rgba(59,130,246,.5)', fg: '#93c5fd', dot: '#3b82f6' },
-        offline: { t: 'أوفلاين — شغال محلياً', bg: 'rgba(245,158,11,.16)', bd: 'rgba(245,158,11,.5)', fg: '#fcd34d', dot: '#f59e0b' },
-        pending: { t: 'فيه تغييرات مستنية المزامنة', bg: 'rgba(245,158,11,.16)', bd: 'rgba(245,158,11,.5)', fg: '#fcd34d', dot: '#f59e0b' },
-        error: { t: 'مشكلة في المزامنة', bg: 'rgba(244,63,94,.16)', bd: 'rgba(244,63,94,.5)', fg: '#fda4af', dot: '#f43f5e' },
-        idle: { t: 'محلي', bg: 'rgba(148,163,184,.14)', bd: 'rgba(148,163,184,.45)', fg: '#cbd5e1', dot: '#94a3b8' }
+        live: { t: 'كله متزامن', bg: 'rgba(16,185,129,.16)', bd: 'rgba(16,185,129,.5)', fg: '#6ee7b7', dot: '#10b981' },
+        syncing: { t: 'بيزامن — استنى لحظة', bg: 'rgba(59,130,246,.16)', bd: 'rgba(59,130,246,.5)', fg: '#93c5fd', dot: '#3b82f6' },
+        offline: { t: 'أوفلاين — فيه حاجة لسه ما اترفعتش', bg: 'rgba(245,158,11,.16)', bd: 'rgba(245,158,11,.5)', fg: '#fcd34d', dot: '#f59e0b' },
+        pending: { t: 'فيه حاجة لسه ما اترفعتش', bg: 'rgba(245,158,11,.16)', bd: 'rgba(245,158,11,.5)', fg: '#fcd34d', dot: '#f59e0b' },
+        error: { t: 'فيه حاجة لسه ما اترفعتش — المزامنة فيها مشكلة', bg: 'rgba(244,63,94,.16)', bd: 'rgba(244,63,94,.5)', fg: '#fda4af', dot: '#f43f5e' },
+        idle: { t: 'لسه بيبدأ', bg: 'rgba(148,163,184,.14)', bd: 'rgba(148,163,184,.45)', fg: '#cbd5e1', dot: '#94a3b8' }
       }[st] || null;
       if (!conf) return;
       badgeEl.style.background = conf.bg;
@@ -752,7 +753,9 @@
   function boot() {
     setState(online() ? 'idle' : 'offline');
     ui();
-    setTimeout(function () { if (meta.dirty) syncNow('boot'); }, 2500);
+    // always pull once on boot: a device whose storage was cleared, or that never synced,
+    // must adopt the cloud copy instead of showing an empty app
+    setTimeout(function () { syncNow('boot'); }, 1200);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();

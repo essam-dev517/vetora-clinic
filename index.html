@@ -35617,6 +35617,41 @@ function readJSON(k,d){try{var v=localStorage.getItem(k);return v==null?d:JSON.p
 function mvInject(p){try{if(p&&typeof p==="object"&&!Object.prototype.hasOwnProperty.call(p,"movements")){var a=JSON.parse(localStorage.getItem("vetora_movements_v1")||"[]");p.movements=Array.isArray(a)?a:[]}}catch(e){}return p}
 function mvApply(p){try{if(!p||typeof p!=="object")return;if(!Object.prototype.hasOwnProperty.call(p,"movements"))return;var a=p.movements;if(!Array.isArray(a))return;localStorage.setItem("vetora_movements_v1",JSON.stringify(a))}catch(e){}}
 try{window.__mvRestoreOpt=mvApply}catch(e){}
+/* daily backup: one snapshot per day, kept on this device AND in the cloud so a wiped
+   device can still be recovered from a device that synced that day */
+function cloudBackupsRead(){try{var a=JSON.parse(localStorage.getItem("vetora_backups_v1")||"[]");return Array.isArray(a)?a:[]}catch(e){return[]}}
+function cloudBackupsWrite(a){try{localStorage.setItem("vetora_backups_v1",JSON.stringify(a));return true}catch(e){return false}}
+function syncBackupsToLocal(){
+  try{
+    var cb=cloudBackupsRead(); if(!cb.length)return;
+    var loc=snapsRead(), ids={}, added=false;
+    for(var i=0;i<loc.length;i++){ if(loc[i]&&loc[i].id) ids[loc[i].id]=1 }
+    for(var j=0;j<cb.length;j++){ var s2=cb[j]; if(s2&&s2.id&&!ids[s2.id]){ loc.push(s2); ids[s2.id]=1; added=true } }
+    if(added){ loc.sort(function(a,b){return String((b&&b.at)||"").localeCompare(String((a&&a.at)||""))}); while(loc.length>30)loc.pop(); snapsWrite(loc) }
+  }catch(e){}
+}
+function snapDailyCloud(p){
+  try{
+    var d=new Date(), today=d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);
+    var cb=cloudBackupsRead();
+    for(var i=0;i<cb.length;i++){ if(cb[i]&&cb[i].day===today) return }
+    var snap={id:"bk-"+today,at:d.toISOString(),day:today,reason:"نسخة سحابية يومية",payload:p};
+    cb.unshift(snap);
+    while(cb.length>5)cb.pop();
+    if(cloudBackupsWrite(cb)){
+      try{ if(window.__vetoraOffline){ window.__vetoraOffline.setDirty(); window.__vetoraOffline.syncNow("daily-backup") } }catch(e){}
+    }
+  }catch(e){}
+}
+setTimeout(function(){
+  try{ syncBackupsToLocal() }catch(e){}
+  try{
+    var p=currentPayload(), n=0, k;
+    for(k in p){ if(Object.prototype.hasOwnProperty.call(p,k)&&Array.isArray(p[k])) n+=p[k].length }
+    if(n>0){ snapDaily(); snapDailyCloud(p) }
+  }catch(e){}
+}, 6000);
+
 
 function currentPayload(){
   try{ if(window.__vetoraOffline&&window.__vetoraOffline.localPayload){var p=window.__vetoraOffline.localPayload();if(p&&typeof p==="object")return mvInject(p)} }catch(e){}
