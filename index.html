@@ -33848,6 +33848,7 @@ function Eb({
   try {
     window.__vetoraDoRestore = m;
   } catch (__e) {}
+  const [__so, __setSo] = E.useState(!1);
   const [g, y] = E.useState(""),
     [__old, __setOld] = E.useState(""),
     [__perr, __setPerr] = E.useState(""),
@@ -34356,6 +34357,60 @@ function Eb({
                 }),
               ],
             }),
+          ],
+        }),
+        o.jsxs("div", {
+          className:
+            "p-4 rounded-xl bg-[#030D21] border border-rose-500/30 space-y-3",
+          children: [
+            o.jsx("span", {
+              className: "block text-xs font-extrabold text-white",
+              children: "الحساب على الجهاز ده",
+            }),
+            o.jsx("p", {
+              className: "text-[11px] text-[#94B8E8] leading-relaxed",
+              children:
+                "تسجيل الخروج بيقفل الحساب على الجهاز ده بس ويرجعك لشاشة الدخول. البيانات اللي على الجهاز مش هتتمسح، وبترجع تدخل بنفس الإيميل وكلمة المرور.",
+            }),
+            __so
+              ? o.jsxs("div", {
+                  className: "grid grid-cols-2 gap-2.5",
+                  children: [
+                    o.jsx("button", {
+                      type: "button",
+                      onClick: () => __setSo(!1),
+                      className:
+                        "py-2.5 rounded-xl bg-[#030D21] border border-[#1E498A] text-[#94B8E8] text-xs font-bold",
+                      children: "إلغاء",
+                    }),
+                    o.jsx("button", {
+                      type: "button",
+                      onClick: () => {
+                        try {
+                          localStorage.removeItem("vetora_auth_session_v1");
+                        } catch (e) {}
+                        try {
+                          window.dispatchEvent(
+                            new CustomEvent("vetora-auth-expired"),
+                          );
+                        } catch (e) {}
+                        try {
+                          location.reload();
+                        } catch (e) {}
+                      },
+                      className:
+                        "py-2.5 rounded-xl bg-rose-500/25 border border-rose-500/50 text-rose-200 text-xs font-extrabold",
+                      children: "أيوه، خروج",
+                    }),
+                  ],
+                })
+              : o.jsx("button", {
+                  type: "button",
+                  onClick: () => __setSo(!0),
+                  className:
+                    "w-full py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 text-xs font-bold",
+                  children: "تسجيل الخروج",
+                }),
           ],
         }),
       ],
@@ -35339,6 +35394,19 @@ function saveSess(d){try{var u=(d.user&&d.user.email)||"";var s={access_token:d.
 window.addEventListener("vetora-auth-expired",function(){try{localStorage.removeItem(AUTH_KEY)}catch(e){};try{location.reload()}catch(e){}});
 setInterval(function(){try{var o=window.__vetoraOffline;if(o&&o.token)o.token()}catch(e){}},300000);
 if(sess())return;
+function wsCode(){try{var raw=localStorage.getItem("vetora_workspace_code"),c="";try{c=raw?JSON.parse(raw):""}catch(e){c=raw||""}return String(c||"").trim()}catch(e){return ""}}
+if(!wsCode()){
+  var w=document.createElement("div");w.setAttribute("dir","rtl");w.id="vt-wscode";
+  w.style.cssText="position:fixed;inset:0;z-index:100000;background:#020814;display:flex;align-items:center;justify-content:center;font-family:system-ui,-apple-system,sans-serif;padding:20px";
+  w.innerHTML='<div style="max-width:430px;width:100%;background:#061838;border:1px solid rgba(0,163,255,.4);border-radius:18px;padding:26px;text-align:center;color:#fff;box-shadow:0 0 50px rgba(0,119,255,.25)"><div style="font-size:24px;font-weight:900;margin-bottom:4px">Vet<span style="color:#00A3FF">ora</span></div><div style="font-size:13px;color:#94B8E8;line-height:1.7;margin:10px 0 18px">الجهاز ده محتاج كود مساحة العمل الأول.<br>الكود بيتدخل مرة واحدة على كل جهاز وبيتحفظ عليه، وبعد كده تدخل بالإيميل وكلمة المرور.</div><input id="vw-input" placeholder="كود مساحة العمل" autocomplete="off" style="width:100%;box-sizing:border-box;padding:12px;border-radius:12px;border:1px solid #1E498A;background:#041129;color:#fff;font-size:15px;text-align:center;letter-spacing:1px;outline:none"><div id="vw-err" style="color:#fb7185;font-size:12px;min-height:18px;margin-top:8px;line-height:1.5"></div><button id="vw-go" style="width:100%;padding:13px;border-radius:12px;border:0;background:#0077FF;color:#fff;font-weight:800;font-size:15px;cursor:pointer">حفظ الكود وكمّل</button><div style="font-size:11px;color:#5b7ba6;margin-top:14px;line-height:1.7">لو مش معاك الكود، كلّم اللي ظبطلك النظام.</div></div>';
+  document.body.appendChild(w);
+  var wi=document.getElementById("vw-input"),wgo=document.getElementById("vw-go"),werr=document.getElementById("vw-err");
+  var goCode=function(){var v=(wi.value||"").trim();if(!v){werr.style.color="#fb7185";werr.textContent="اكتب كود مساحة العمل الأول";return}try{localStorage.setItem("vetora_workspace_code",JSON.stringify(v))}catch(e){}location.reload()};
+  wgo.onclick=goCode;
+  wi.addEventListener("keydown",function(e){if(e.key==="Enter")goCode()});
+  wi.focus();
+  return;
+}
 var d=document.createElement("div");d.setAttribute("dir","rtl");d.id="vt-login";
 d.style.cssText="position:fixed;inset:0;z-index:99999;background:#020814;display:flex;align-items:center;justify-content:center;font-family:system-ui,-apple-system,sans-serif;padding:20px";
 d.innerHTML='<div style="max-width:430px;width:100%;background:#061838;border:1px solid rgba(0,163,255,.4);border-radius:18px;padding:26px;text-align:center;color:#fff;box-shadow:0 0 50px rgba(0,119,255,.25)"><div style="font-size:24px;font-weight:900;margin-bottom:4px">Vet<span style="color:#00A3FF">ora</span></div><div id="vt-hint" style="font-size:13px;color:#94B8E8;line-height:1.7;margin:10px 0 18px">ادخل بإيميلك وكلمة المرور بتاعتك</div><input id="vt-email" type="email" inputmode="email" autocomplete="username" placeholder="الإيميل" style="width:100%;box-sizing:border-box;padding:12px;border-radius:12px;border:1px solid #1E498A;background:#041129;color:#fff;font-size:15px;text-align:center;outline:none;margin-bottom:10px"><input id="vt-pass" type="password" autocomplete="current-password" placeholder="كلمة المرور" style="width:100%;box-sizing:border-box;padding:12px;border-radius:12px;border:1px solid #1E498A;background:#041129;color:#fff;font-size:15px;text-align:center;outline:none"><div id="vt-err" style="color:#fb7185;font-size:12px;min-height:18px;margin-top:8px;line-height:1.5"></div><div id="vt-resend" style="display:none;margin-top:8px"><span id="vt-resend-link" style="color:#00A3FF;cursor:pointer;font-weight:700;font-size:12px">ابعت رسالة التفعيل تاني</span></div><button id="vt-go" style="width:100%;padding:13px;border-radius:12px;border:0;background:#0077FF;color:#fff;font-weight:800;font-size:15px;cursor:pointer">دخول</button><div style="font-size:11px;color:#5b7ba6;margin-top:14px;line-height:1.7">لو أول مرة، اعمل حساب من <span id="vt-signup" style="color:#00A3FF;cursor:pointer;font-weight:700">هنا</span></div></div>';
@@ -35358,6 +35426,7 @@ function msgFor(txt,code){
   if(/already registered|already been registered/i.test(t))return "الإيميل ده متسجل قبل كده، ادخل بيه";
   if(c==="weak_password"||/Password should be at least/i.test(t))return "كلمة المرور قصيرة، 6 حروف على الأقل";
   if(c==="over_email_send_rate_limit"||/rate limit|too many/i.test(t))return "محاولات كتير، استنى شوية وجرّب تاني";
+  if(/workspace code required/i.test(t))return "محتاج كود مساحة العمل الأول — اعمل تحديث للصفحة واكتب الكود";
   if(/Failed to fetch|NetworkError|network/i.test(t))return "مفيش نت — اتأكد من الاتصال وجرّب تاني";
   return "حصلت مشكلة: "+(t.slice(0,140)||"خطأ غير معروف");
 }
