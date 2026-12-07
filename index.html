@@ -24178,6 +24178,7 @@ function bb({
     [H, ne] = E.useState("العيادة"),
     [ve, P] = E.useState(""),
     [C, B] = E.useState(null),
+    [__dupAsk, __setDupAsk] = E.useState(null),
     [V, X] = E.useState("kg"),
     [O, L] = E.useState("1"),
     [__svc, __setSvc] = E.useState(null),
@@ -24326,6 +24327,38 @@ function bb({
     Q = (S) => {
       (S.preventDefault(), !(!T || !ve) && (W(T, H, Number(ve)), $(""), P("")));
     },
+    __dupFind = () => {
+      try {
+        const __sig = (arr) =>
+          Array.isArray(arr)
+            ? arr
+                .map(
+                  (l) =>
+                    String((l && l.name) || "") +
+                    "\u00d7" +
+                    Number((l && l.qty) || 0),
+                )
+                .sort()
+                .join("|")
+            : "";
+        const __mine = __sig(t);
+        if (!__mine) return null;
+        const __now = Date.now();
+        const __list = Array.isArray(u) ? u : [];
+        for (let __i = 0; __i < __list.length; __i++) {
+          const __s = __list[__i];
+          if (!__s || !Array.isArray(__s.items)) continue;
+          if (__s.status && __s.status !== "\u0645\u0643\u062a\u0645\u0644")
+            continue;
+          const __ms = Number(String(__s.id || "").replace(/^sale-/, ""));
+          if (!isFinite(__ms)) continue;
+          const __age = __now - __ms;
+          if (__age < 0 || __age > 120000) continue;
+          if (__sig(__s.items) === __mine) return __s;
+        }
+      } catch (__e) {}
+      return null;
+    },
     __issueCore = (__ov) => {
       if (t.length === 0) return;
       const S = v === "" ? M : Math.min(M, Math.max(0, Number(v))),
@@ -24431,6 +24464,15 @@ function bb({
         m("المبلغ التاني أكبر من المدفوع", "error");
         return;
       }
+      const __dupS = __dupFind();
+      if (__dupS) {
+        (__setDupAsk(__dupS),
+          m("فيه فاتورة زيها لسه مسجلة — راجع التنبيه قبل الإصدار", "error"));
+        return;
+      }
+      __issueFinish();
+    },
+    __issueFinish = () => {
       const __sh2 = __shortages();
       if (__sh2.length) {
         const __msg = __shortMsg(__sh2);
@@ -24455,6 +24497,117 @@ function bb({
   return o.jsxs("div", {
     className: "space-y-6",
     children: [
+      __dupAsk &&
+        o.jsx("div", {
+          dir: "rtl",
+          style: {
+            position: "fixed",
+            inset: 0,
+            zIndex: 100050,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            background: "rgba(2,8,20,.84)",
+            padding: 16,
+            fontFamily: "system-ui,-apple-system,sans-serif",
+          },
+          children: o.jsxs("div", {
+            style: {
+              width: "100%",
+              maxWidth: 440,
+              background: "#061838",
+              border: "1px solid rgba(245,158,11,.6)",
+              borderRadius: 18,
+              padding: 20,
+              color: "#fff",
+              boxShadow: "0 20px 50px rgba(0,0,0,.6)",
+            },
+            children: [
+              o.jsx("div", {
+                style: {
+                  fontSize: 16,
+                  fontWeight: 900,
+                  color: "#fcd34d",
+                  marginBottom: 6,
+                },
+                children: "فيه فاتورة زيها لسه مسجلة",
+              }),
+              o.jsxs("div", {
+                style: {
+                  fontSize: 14,
+                  fontWeight: 800,
+                  color: "#fff",
+                  lineHeight: 1.7,
+                },
+                children: [
+                  "فاتورة ",
+                  o.jsx("span", {
+                    style: { color: "#00A3FF" },
+                    children: String((__dupAsk && __dupAsk.invoiceNum) || ""),
+                  }),
+                  " الساعة ",
+                  o.jsx("span", {
+                    style: { color: "#00A3FF" },
+                    children: String((__dupAsk && __dupAsk.time) || ""),
+                  }),
+                ],
+              }),
+              o.jsx("div", {
+                style: {
+                  fontSize: 12,
+                  fontWeight: 700,
+                  color: "#94B8E8",
+                  lineHeight: 1.8,
+                  marginTop: 8,
+                },
+                children:
+                  "لو دي فاتورة تانية فعلاً اضغط كمّل، ولو دي نفس الفاتورة اتسجلت مرتين اضغط إلغاء.",
+              }),
+              o.jsxs("div", {
+                style: { display: "flex", gap: 8, marginTop: 14 },
+                children: [
+                  o.jsx("button", {
+                    type: "button",
+                    onClick: () => {
+                      (__setDupAsk(null), __issueFinish());
+                    },
+                    style: {
+                      flex: 1,
+                      padding: "12px 10px",
+                      borderRadius: 12,
+                      background: "#f59e0b",
+                      color: "#061838",
+                      border: 0,
+                      fontWeight: 900,
+                      fontSize: 13,
+                      cursor: "pointer",
+                    },
+                    children: "كمّل وأصدر الفاتورة",
+                  }),
+                  o.jsx("button", {
+                    type: "button",
+                    onClick: () => {
+                      (__setDupAsk(null),
+                        m("اتلغى الإصدار — راجع الفواتير قبل ما تصدر"));
+                    },
+                    style: {
+                      flex: 1,
+                      padding: "12px 10px",
+                      borderRadius: 12,
+                      background: "#0B2450",
+                      color: "#fff",
+                      border: "1px solid #1E498A",
+                      fontWeight: 900,
+                      fontSize: 13,
+                      cursor: "pointer",
+                    },
+                    children: "إلغاء",
+                  }),
+                ],
+              }),
+            ],
+          }),
+        }),
       o.jsxs("div", {
         className: "grid grid-cols-1 lg:grid-cols-12 gap-6",
         children: [
