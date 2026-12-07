@@ -693,7 +693,7 @@ function _b({clients:t,setClients:e,setSales:r,inventory:INV=[],setInventory:set
   const C=Number(p.balanceDue||0),B=Math.min(C,Math.max(1,Number(v)||0));
   let ALL=[];try{ALL=JSON.parse(localStorage.getItem("vetora_sales_v5")||"[]")||[]}catch(__e){ALL=[]}
   const Z={},VZ={};let LEFT=B;
-  [...ALL].sort((le,xe)=>String(le.date||"").localeCompare(String(xe.date||""))).forEach(le=>{
+  const __tmin=t2=>{const s2=String(t2||"").replace(/[\u0660-\u0669]/g,ch=>String("\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669".indexOf(ch)));const m2=s2.match(/(\d{1,2}):(\d{2})/);if(!m2)return -1;let h2=Number(m2[1])%12;if(s2.indexOf("\u0645")>=0)h2+=12;return h2*60+Number(m2[2])};[...ALL].sort((le,xe)=>String(le.date||"").localeCompare(String(xe.date||""))||(__tmin(le.time)-__tmin(xe.time))||String(le.id||"").localeCompare(String(xe.id||""))).forEach(le=>{
     if(!(LEFT>0))return;
     if(le.clientId!==p.id||le.status==="مرتجع")return;
     const REM=Number(le.remaining||0);
