@@ -181,6 +181,19 @@
     return false;
   }
 
+  /* a device that starts empty adopts the cloud copy instead of pushing its emptiness */
+  function adoptRemote(p) {
+    try {
+      if (!p) return;
+      cacheSet(p);
+      meta.base = baseOf(p);
+      meta.dirty = false;
+      saveMeta();
+      for (var ci = 0; ci < ARRAYS.length; ci++) writeJSON(LS[ARRAYS[ci]], Array.isArray(p[ARRAYS[ci]]) ? p[ARRAYS[ci]] : []);
+      for (var oj = 0; oj < OBJS.length; oj++) writeJSON(LS[OBJS[oj]], p[OBJS[oj]] == null ? null : p[OBJS[oj]]);
+    } catch (e) {}
+  }
+
   /* ---------- merge ---------- */
   // base = what we last knew the server had. Only rows this device actually changed
   // (vs base) are allowed to overwrite the server copy.
@@ -210,7 +223,11 @@
       for (var ri = 0; ri < r.length; ri++) {
         var rit = r[ri];
         if (!rit || rit.id == null) { res.push(rit); continue; }
-        if (b[rit.id] && !lmap[rit.id]) continue;          // deleted on this device since base
+        // a device whose copy of this list is empty cannot be trusted to report deletions:
+        // an app that mounted before the first pull, or a device whose storage was cleared,
+        // would otherwise drop every row the cloud holds. Only a device that still has rows
+        // of this list may delete rows from it.
+        if (b[rit.id] && !lmap[rit.id] && l.length > 0) continue;          // deleted on this device since base
         if (changed[rit.id]) {
           var lrow = lmap[rit.id], nf = NUM[c];
           var useRemote = rowTs(rit) > rowTs(lrow);
@@ -238,6 +255,8 @@
         var x = res[w];
         if (x && x.id != null && !localIds[x.id] && !(ba[c] && ba[c][x.id])) stats.remoteOnly++;
       }
+      // last line of defence: an empty result never replaces a populated cloud list
+      if (!res.length && r.length) { res = r.slice(); stats.keptRemote = (stats.keptRemote || 0) + 1; }
       out[c] = res;
     }
 
@@ -400,6 +419,11 @@
     var lastErr = null;
     for (var attempt = 0; attempt < 4; attempt++) {
       var row = await fetchRemote();
+      // a device that holds nothing must never push over a populated cloud row: adopt the cloud copy
+      if (emptyPayload(source) && row && !emptyPayload(row.payload)) {
+        adoptRemote(row.payload);
+        return { payload: row.payload, stats: { adoptedRemote: 1 } };
+      }
       var m = merge(row ? row.payload : null, source, meta.base);
       var merged = m.payload;
       var remoteH = row && row.payload ? hash(row.payload) : null;
