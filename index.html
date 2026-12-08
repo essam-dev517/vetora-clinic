@@ -23542,6 +23542,9 @@ function vb({
           cashSales: t.shiftCashSales,
           supplierCash: t.shiftCashSupplier,
           refunds: Number(e.refundsCash || 0),
+          refundCount: (function () { try { return __mvAll().filter(function (m) { return m && m.type === "refund" && Number(m.ts) >= Number(e.openedAtMs || 0) && Number(m.ts) <= Date.now() }).length } catch (err) { return 0 } })(),
+          refundTotal: (function () { try { return Number(__mvAll().filter(function (m) { return m && m.type === "refund" && Number(m.ts) >= Number(e.openedAtMs || 0) && Number(m.ts) <= Date.now() }).reduce(function (n, m) { return n + Number(m.amount || 0) }, 0).toFixed(2)) } catch (err) { return 0 } })(),
+          refundList: (function () { try { return __mvAll().filter(function (m) { return m && m.type === "refund" && Number(m.ts) >= Number(e.openedAtMs || 0) && Number(m.ts) <= Date.now() }).map(function (m) { return { num: String(m.refLabel || m.refId || ""), amount: Number(m.amount || 0), method: String(m.method || ""), time: String(m.time || "") } }) } catch (err) { return [] } })(),
           debtCollections: Number(e.debtCollectionsCash || 0),
           collectionsVisa: __mvFor(
             "collection",
@@ -23916,6 +23919,28 @@ function vb({
                                       R(p.actualCash),
                                     ],
                                   }),
+                                  Number(p.refundCount || 0) > 0
+                                    ? o.jsxs("p", {
+                                        className: "text-[#94B8E8] mt-0.5",
+                                        children: [
+                                          "مرتجعات: ",
+                                          String(p.refundCount),
+                                          " فاتورة بإجمالي ",
+                                          R(p.refundTotal || 0),
+                                          " — ",
+                                          (p.refundList || [])
+                                            .map(function (x) {
+                                              return (
+                                                String(x.num || "") +
+                                                " (" +
+                                                R(x.amount) +
+                                                ")"
+                                              );
+                                            })
+                                            .join("، "),
+                                        ],
+                                      })
+                                    : null,
                                   Number(p.collectionsVisa || 0) +
                                     Number(p.collectionsInstapay || 0) >
                                   0
@@ -23933,12 +23958,11 @@ function vb({
                               }),
                               o.jsx("span", {
                                 className: `px-2.5 py-1 rounded-lg font-extrabold ${p.diff === 0 ? "bg-emerald-500/20 text-emerald-300" : p.diff > 0 ? "bg-[#0077FF]/20 text-[#00A3FF]" : "bg-rose-500/20 text-rose-300"}`,
-                                children:
-                                  p.diff === 0
-                                    ? "مظبوط ✓"
-                                    : p.diff > 0
-                                      ? `زيادة +${p.diff}`
-                                      : `عجز ${p.diff}`,
+                                children: (function () {
+                                  var __df = Number(p.diff || 0);
+                                  if (__df === 0) return "مظبوط ✓";
+                                  return (__df > 0 ? "زيادة +" : "عجز ") + R(__df);
+                                })(),
                               }),
                             ],
                           },
