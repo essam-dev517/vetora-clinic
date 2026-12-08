@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ar" dir="rtl"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><title>Vetora</title><link rel="icon" type="image/svg+xml" href="favicon.svg"/><link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png"/><link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png"/><meta name="theme-color" content="#059669"/><script src="offline.js"></script><script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js",{scope:"./"}).catch(function(e){console.warn("SW register failed",e);});});}</script>  <script>
+<html lang="ar" dir="rtl"><head><script>window.__vetoraRole=(function(){var K="vetora_role_v1";function get(){try{return localStorage.getItem(K)==="employee"?"employee":"owner"}catch(e){return "owner"}}return {key:K,get:get,set:function(r){try{localStorage.setItem(K,r==="employee"?"employee":"owner")}catch(e){}},isEmployee:function(){return get()==="employee"}}})();</script><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><title>Vetora</title><link rel="icon" type="image/svg+xml" href="favicon.svg"/><link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png"/><link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png"/><meta name="theme-color" content="#059669"/><script src="offline.js"></script><script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js",{scope:"./"}).catch(function(e){console.warn("SW register failed",e);});});}</script>  <script>
 (function(){
 "use strict";
 /* Vetora PIN storage: salted hash only (SHA-256 via crypto.subtle PBKDF2).
@@ -22390,7 +22390,7 @@ function yb() {
           try {
             __sk = localStorage.getItem("vetora_pin_skip_v1") === "1";
           } catch (__e) {}
-          __sk || __setPinSetup(!0);
+          if (!__sk && !(window.__vetoraRole && window.__vetoraRole.isEmployee())) __setPinSetup(!0);
         })
         .catch(() => {});
     }, []),
@@ -22563,6 +22563,9 @@ function yb() {
     },
     Xr = (A, Ne, Ce) => {
       if (!a) {
+        if (window.__vetoraRole && window.__vetoraRole.isEmployee()) {
+          return void Be("مفيش كلمة مرور إدارة على الجهاز ده — المالك لازم يظبطها الأول");
+        }
         if (String(A || "").indexOf("المزامنة السحابية والأمان") >= 0) {
           return void (Ce && Ce());
         }
@@ -22601,6 +22604,10 @@ function yb() {
       );
     },
     Ru = (A) => {
+      if (window.__vetoraRole && window.__vetoraRole.isEmployee() && ["inventory","payables","staff","expenses","audit"].indexOf(A) >= 0) {
+        try { Be("الشاشة دي للمالك بس — كلمة مرور الإدارة مطلوبة", "info"); } catch (e) {}
+        return;
+      }
       if ((n(!1), A !== "sales")) {
         (v(!1), e(A));
         return;
@@ -23062,7 +23069,7 @@ function yb() {
           }),
           o.jsx("nav", {
             className: "flex-1 px-3 py-4 space-y-1 overflow-y-auto",
-            children: Fp.map((A) => {
+            children: Fp.filter(function(A){try{return !(window.__vetoraRole&&window.__vetoraRole.isEmployee())||["dashboard","pos","clinic","sales"].indexOf(A.id)>=0}catch(e){return true}}).map((A) => {
               const Ne = A.icon,
                 Ce = t === A.id;
               return o.jsxs(
@@ -23175,7 +23182,7 @@ function yb() {
               shift: Q,
               setShift: ie,
               instapayPurchases: N,
-              salesUnlocked: f || !a,
+              salesUnlocked: window.__vetoraRole && window.__vetoraRole.isEmployee() ? f : (f || !a),
               noPin: !a,
               onLockSales: () => {
                 (v(!1),
@@ -35244,6 +35251,56 @@ function Eb({
           children: [
             o.jsx("span", {
               className: "block text-xs font-extrabold text-white",
+              children: "دور الجهاز ده",
+            }),
+            o.jsx("p", {
+              className: "text-[11px] text-[#94B8E8] leading-relaxed",
+              children:
+                "الدور بيحدد الشاشات اللي الجهاز ده يشوفها. «مالك» بيفتح كل حاجة. «موظف» بيفتح الكاشير والوردية والعملاء بس، والمبيعات والتقارير ورا كلمة مرور الإدارة. ظبط كلمة مرور الإدارة الأول — من غيرها الجهاز مايقدرش يرجع مالك تاني.",
+            }),
+            o.jsxs("div", {
+              className: "flex flex-wrap gap-2",
+              children: [
+                o.jsx("button", {
+                  onClick: function () {
+                    try { localStorage.setItem("vetora_role_v1", "owner"); } catch (e) {}
+                    location.reload();
+                  },
+                  className:
+                    "px-3 py-2 rounded-xl bg-[#0077FF]/20 hover:bg-[#0077FF]/30 border border-[#0099FF]/40 text-[#00A3FF] text-xs font-extrabold",
+                  children: "مالك — كل الشاشات",
+                }),
+                o.jsx("button", {
+                  onClick: function () {
+                    try { localStorage.setItem("vetora_role_v1", "employee"); } catch (e) {}
+                    location.reload();
+                  },
+                  className:
+                    "px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-200 text-xs font-extrabold",
+                  children: "موظف — كاشير",
+                }),
+              ],
+            }),
+            o.jsx("p", {
+              className: "text-[11px] text-amber-200/90 leading-relaxed",
+              children:
+                "دور الجهاز دلوقتي: " +
+                (function () {
+                  try {
+                    return localStorage.getItem("vetora_role_v1") === "employee" ? "موظف" : "مالك";
+                  } catch (e) {
+                    return "مالك";
+                  }
+                })(),
+            }),
+          ],
+        }),
+        o.jsxs("div", {
+          className:
+            "p-4 rounded-xl bg-[#030D21] border border-[#1E498A] space-y-3",
+          children: [
+            o.jsx("span", {
+              className: "block text-xs font-extrabold text-white",
               children: "الأجهزة اللي داخلة على الورشة",
             }),
             o.jsx("p", {
@@ -36626,6 +36683,30 @@ function allowTxt(txt){for(var i=0;i<ALLOWTXT.length;i++){if(txt.indexOf(ALLOWTX
 document.addEventListener("click",function(e){if(!on)return;var el=e.target.closest("button,a,[role=button],label");if(!el)return;if(el.closest("#ro-banner"))return;if(el.closest("aside,nav"))return;var txt=((el.innerText||el.textContent||"")+"").trim();if(allowTxt(txt))return;if(hits(txt)){block(e);return}if(!tabOK()){block(e);return}if(!txt&&el.querySelector("svg")){block(e);return}},true);
 document.addEventListener("submit",function(e){if(!on)return;var s=e.submitter;if(s){var t=((s.innerText||s.textContent||"")+"").trim();if(allowTxt(t))return;if(hits(t)){block(e);return}if(!tabOK()){block(e);return}return}var f=e.target;var b=f?f.querySelector('button[type=submit]'):null;var bt=b?((b.innerText||b.textContent||"")+"").trim():"";if(hits(bt)){block(e);return}if(!tabOK()){block(e)}},true);
 if(on){document.addEventListener("DOMContentLoaded",banner);if(document.readyState!=="loading")banner()}else{if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",toggleBtn);else toggleBtn()}
+}catch(e){}})();</script><script>(function(){try{
+if(!(window.__vetoraRole&&window.__vetoraRole.isEmployee()))return;
+var MONEY=["مرتجع","مسح","اعتماد","سداد","تحصيل","هالك","مصروف","استعادة","تحميل نسخة","المزامنة","ربط الكود","كلمة مرور","حذف","تعديل","تغيير","فتح التعديل"];
+var ALLOW=["فتح وردية","فتح الوردية","تأكيد فتح الوردية","تأكيد ودخول","نهاية اليوم","تقفيل الدرج","تأكيد تقفيل اليوم","تأكيد التقفيل","المزامنة السحابية والأمان","المبيعات والتقارير"];
+function pinRec(){try{return JSON.parse(localStorage.getItem("vetora_admin_pin_v6")||"null")}catch(e){return null}}
+function toast(msg){var t=document.createElement("div");t.style.cssText="position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#7f1d1d;color:#fff;padding:12px 18px;border-radius:12px;font:700 13px system-ui;z-index:100000;box-shadow:0 8px 30px rgba(0,0,0,.5)";t.textContent=msg;document.body.appendChild(t);setTimeout(function(){t.remove()},2600)}
+function askPin(cb){var v=window.prompt("ادخل كلمة مرور الإدارة");if(v===null)return;var rec=pinRec();if(!rec){toast("مفيش كلمة مرور إدارة متظبطة — المالك لازم يظبطها الأول");return}if(!window.VetoraPin||!window.VetoraPin.verify){toast("مش قادر أتحقق من كلمة المرور");return}window.VetoraPin.verify(rec,v).then(function(ok){if(ok)cb();else toast("كلمة المرور غلط")},function(){toast("كلمة المرور غلط")})}
+function hits(txt){for(var i=0;i<MONEY.length;i++){if(txt.indexOf(MONEY[i])>=0)return true}return false}
+function allow(txt){for(var i=0;i<ALLOW.length;i++){if(txt.indexOf(ALLOW[i])>=0)return true}return false}
+var bypass=null;
+document.addEventListener("click",function(e){
+  try{
+    var el=e.target&&e.target.closest?e.target.closest("button,a,[role=button],label"):null; if(!el)return;
+    if(el===bypass){bypass=null;return}
+    if(el.closest&&el.closest("#ro-banner"))return;
+    var txt=((el.innerText||el.textContent||"")+"").trim();
+    if(allow(txt))return;
+    if(!hits(txt))return;
+    e.preventDefault();e.stopPropagation();
+    askPin(function(){bypass=el;setTimeout(function(){try{el.click()}catch(_){}},40)});
+  }catch(_){}
+},true);
+function chip(){if(document.getElementById("role-chip"))return;var b=document.createElement("div");b.id="role-chip";b.setAttribute("dir","rtl");b.style.cssText="position:fixed;bottom:14px;right:14px;z-index:99996;background:#0b2447;color:#fbbf24;border:1px solid #b45309;border-radius:10px;padding:7px 11px;font:800 11px system-ui;opacity:.9";b.textContent="جهاز موظف — الشاشات المالية بكلمة مرور الإدارة";document.body.appendChild(b)}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",chip);else chip();
 }catch(e){}})();</script><script>
 (function(){
 "use strict";
