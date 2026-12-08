@@ -23590,6 +23590,30 @@ function vb({
         children:
           "الجهاز ده من غير كلمة مرور إدارة — أرقام المبيعات والأرباح ظاهرة لأي حد يفتح الجهاز. اظبط كلمة مرور من الإعدادات لما تحب.",
       }),
+      (function () {
+        try {
+          if (!e || !e.isOpen) return null;
+          var __sd = String(e.date || "");
+          var __now = new Date();
+          var __td =
+            __now.getFullYear() +
+            "-" +
+            ("0" + (__now.getMonth() + 1)).slice(-2) +
+            "-" +
+            ("0" + __now.getDate()).slice(-2);
+          if (!__sd || __sd === __td) return null;
+          return o.jsx("div", {
+            className:
+              "p-3 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs font-bold leading-relaxed",
+            children:
+              "الوردية لسه مفتوحة من يوم " +
+              __sd +
+              " — اقفلها الأول (نهاية اليوم / تقفيل الدرج) عشان أرقام النهاردة تطلع مظبوطة.",
+          });
+        } catch (__e) {
+          return null;
+        }
+      })(),
       o.jsxs("div", {
         className:
           "vetora-card p-6 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4",
@@ -24504,6 +24528,20 @@ function bb({
         status: "مكتمل",
         ...(__ov ? { stockOverride: !0 } : {}),
       };
+      /* two tabs on the same device can compute the same number before either saves:
+         re-check against the sales this tab has and take the next free one */
+      try {
+        var __takenN = {};
+        for (var __ti = 0; __ti < u.length; __ti++) {
+          var __tn = String((u[__ti] && u[__ti].invoiceNum) || "");
+          if (__tn) __takenN[__tn] = 1;
+        }
+        var __triesN = 0;
+        while (__takenN[le.invoiceNum] && __triesN < 50) {
+          le.invoiceNum = window.VetoraInvoice.next("VET");
+          __triesN++;
+        }
+      } catch (__e) {}
       (i((xe) =>
         xe.map((ue) => {
           const Jr = t.filter((rr) => rr.productId === ue.id);
@@ -24539,7 +24577,7 @@ function bb({
         c((xe) => [le, ...xe]),
         e([]),
         n(""),
-        m(`تم إصدار الفاتورة ${Y} وتحديث المخزن تلقائياً`),
+        m(`تم إصدار الفاتورة ${le.invoiceNum} وتحديث المخزن تلقائياً`),
         h && h(le));
     },
     ie = () => {
