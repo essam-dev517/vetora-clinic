@@ -22350,6 +22350,11 @@ function yb() {
     [Jr, Tt] = E.useState("");
   (E.useEffect(() => {
     try {
+      const __wok = sessionStorage.getItem("vetora_wipe_ok");
+      if (__wok) {
+        sessionStorage.removeItem("vetora_wipe_ok");
+        Be("اتمسحت البيانات التجريبية — الجهاز جاهز للبداية من جديد", "success");
+      }
       const __f = sessionStorage.getItem("vetora_restore_ok");
       if (__f) {
         sessionStorage.removeItem("vetora_restore_ok");
@@ -23309,6 +23314,51 @@ function yb() {
                 !0
               );
             }),
+          onWipeData: () => {
+            Xr(
+              "مسح البيانات التجريبية",
+              "هيتم أخذ نسخة احتياطية كاملة الأول، وبعدها تتمسح كل البيانات الحالية من الجهاز ومن السحابة. لو النسخة فشلت المسح مش هيكمل. الخطوة دي مش بترجع.",
+              () => {
+                const __w =
+                  window.__vetoraWipe && window.__vetoraWipe.run
+                    ? window.__vetoraWipe
+                    : null;
+                if (!__w) {
+                  Be("المسح محتاج الصفحة تتحدّث الأول — اعمل تحديث وكرّر", "error");
+                  return;
+                }
+                Be("باخد نسخة احتياطية...", "info");
+                __w
+                  .run()
+                  .then(
+                    (R2) => {
+                      if (!R2 || !R2.ok) {
+                        Be(
+                          String((R2 && R2.error) || "المسح اتوقف"),
+                          "error",
+                        );
+                        return;
+                      }
+                      Bt(
+                        "مسح البيانات التجريبية",
+                        "قاعدة البيانات",
+                        `نسخة احتياطية ${String(R2.cloudBackup || R2.localBackup || "")} — واتمسح ${String(R2.rows || 0)} صف`,
+                        "warning",
+                      );
+                      try {
+                        sessionStorage.setItem("vetora_wipe_ok", "1");
+                      } catch (__e) {}
+                      setTimeout(() => {
+                        try {
+                          location.reload();
+                        } catch (__e) {}
+                      }, 700);
+                    },
+                    (R2) => Be(String(R2 && R2.message ? R2.message : R2), "error"),
+                  );
+              },
+            );
+          },
           onRestoreBackup: (A) => {
             const __rp =
               window.__vetoraOffline && window.__vetoraOffline.replaceAll;
@@ -31383,6 +31433,7 @@ function kb({
           packageName: a.packageName,
           size: a.size,
           price: Number(a.price) || 0,
+          date: Eu(0),
           time: wr(),
           billed: !1,
           notes: a.notes,
@@ -31399,6 +31450,18 @@ function kb({
         }),
         i("تم تسجيل جلسة الجرومينج بنجاح"));
     };
+  const [__gdate, __setGdate] = E.useState("");
+  const __gdays = E.useMemo(() => {
+    const __m = {};
+    (t || []).forEach((__x) => {
+      const __dd = String((__x && __x.date) || "");
+      if (__dd) __m[__dd] = 1;
+    });
+    return Object.keys(__m).sort().reverse();
+  }, [t]);
+  const __rows = __gdate
+    ? (t || []).filter((__x) => String((__x && __x.date) || "") === __gdate)
+    : t || [];
   return o.jsxs("div", {
     className: "space-y-6",
     children: [
@@ -31621,8 +31684,42 @@ function kb({
           }),
           o.jsx("div", {
             className: "lg:col-span-7 space-y-3",
-            children:
-              t.length === 0
+            children: [
+              o.jsxs("div", {
+                className:
+                  "vetora-card p-3 rounded-2xl flex flex-wrap items-center gap-2",
+                children: [
+                  o.jsx("span", {
+                    className: "text-xs font-bold text-[#94B8E8]",
+                    children: "فلتر بالتاريخ:",
+                  }),
+                  o.jsx("select", {
+                    value: __gdate,
+                    onChange: (e2) => __setGdate(e2.target.value),
+                    className:
+                      "px-3 py-2 rounded-xl vetora-input text-xs font-bold",
+                    children: [
+                      o.jsx("option", {
+                        value: "",
+                        className: "bg-[#041129]",
+                        children: "كل الأيام",
+                      }),
+                      __gdays.map((dd) =>
+                        o.jsx(
+                          "option",
+                          { value: dd, className: "bg-[#041129]", children: dd },
+                          dd,
+                        ),
+                      ),
+                    ],
+                  }),
+                  o.jsx("span", {
+                    className: "text-[11px] text-[#94B8E8]",
+                    children: __rows.length + " جلسة",
+                  }),
+                ],
+              }),
+              (__rows.length === 0
                 ? o.jsxs("div", {
                     className: "vetora-card p-12 rounded-2xl text-center",
                     children: [
@@ -31635,7 +31732,7 @@ function kb({
                       }),
                     ],
                   })
-                : t.map((d) =>
+                : __rows.map((d) =>
                     o.jsxs(
                       "div",
                       {
@@ -31666,7 +31763,7 @@ function kb({
                                     }),
                                   o.jsxs("span", {
                                     className: "text-xs text-[#94B8E8]",
-                                    children: ["• ", d.time],
+                                    children: ["• ", d.date ? d.date + " • " : "", d.time],
                                   }),
                                 ],
                               }),
@@ -31704,7 +31801,8 @@ function kb({
                       },
                       d.id,
                     ),
-                  ),
+                  )),
+            ],
           }),
         ],
       }),
@@ -34425,6 +34523,7 @@ function Eb({
   onClose: d,
   onSavePin: h,
   onRestoreBackup: m,
+  onWipeData: __wipe,
 }) {
   try {
     window.__vetoraDoRestore = m;
@@ -34937,6 +35036,28 @@ function Eb({
                   ],
                 }),
               ],
+            }),
+          ],
+        }),
+        o.jsxs("div", {
+          className:
+            "p-4 rounded-xl bg-[#030D21] border border-rose-500/40 space-y-3",
+          children: [
+            o.jsx("span", {
+              className: "block text-xs font-extrabold text-rose-300",
+              children: "مسح البيانات التجريبية",
+            }),
+            o.jsx("p", {
+              className: "text-[11px] text-[#94B8E8] leading-relaxed",
+              children:
+                "بيمسح كل البيانات الحالية (مبيعات، مخزن، عملاء، مصاريف، جرومينج، موردين، حركات) من الجهاز ومن السحابة، وتبدأ من جديد. بياخد نسخة احتياطية كاملة الأول، ولو النسخة فشلت المسح مش هيكمل. الخطوة دي مش بترجع.",
+            }),
+            o.jsx("button", {
+              type: "button",
+              onClick: __wipe,
+              className:
+                "w-full py-2.5 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/50 text-rose-200 text-xs font-bold",
+              children: "مسح البيانات التجريبية",
             }),
           ],
         }),
@@ -36168,6 +36289,78 @@ function syncBackupsToLocal(){
     if(added){ loc.sort(function(a,b){return String((b&&b.at)||"").localeCompare(String((a&&a.at)||""))}); while(loc.length>30)loc.pop(); snapsWrite(loc) }
   }catch(e){}
 }
+/* wipe: full backup first (device snapshot + a cloud copy inside the payload), verify it,
+   then replace everything with an empty working set. Refuses when the backup fails. */
+window.__vetoraWipe = {
+  run: function () {
+    var out = { ok: false, step: 'start' };
+    return Promise.resolve().then(function () {
+      var off = window.__vetoraOffline;
+      if (!off || typeof off.replaceAll !== 'function' || typeof off.readRemote !== 'function') {
+        out.error = 'المزامنة السحابية مش جاهزة على الجهاز ده — اعمل تحديث للصفحة وجرب تاني';
+        return out;
+      }
+      var p = currentPayload();
+      var n = 0, k;
+      for (k in p) { if (Object.prototype.hasOwnProperty.call(p, k) && Array.isArray(p[k])) n += p[k].length }
+      if (n === 0) { out.error = 'مفيش بيانات على الجهاز أصلاً'; return out }
+      out.rows = n;
+
+      out.step = 'snapshot';
+      var sid = snapTake('قبل مسح البيانات التجريبية');
+      if (!sid) { out.error = 'مش قادر أعمل نسخة احتياطية على الجهاز — المسح اتوقف'; return out }
+      var loc = snapsRead(), okL = false;
+      for (var i = 0; i < loc.length; i++) { if (loc[i] && loc[i].id === sid) okL = true }
+      if (!okL) { out.error = 'النسخة الاحتياطية مش موجودة بعد الحفظ — المسح اتوقف'; return out }
+      out.localBackup = sid;
+
+      out.step = 'cloudBackup';
+      var d = new Date();
+      var day = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+      var stamp = day + '-' + ('0' + d.getHours()).slice(-2) + ('0' + d.getMinutes()).slice(-2) + ('0' + d.getSeconds()).slice(-2);
+      var bid = 'bk-' + stamp;
+      var cb = cloudBackupsRead();
+      cb.unshift({ id: bid, at: d.toISOString(), day: day, reason: 'نسخة قبل مسح البيانات التجريبية', payload: p });
+      while (cb.length > 8) cb.pop();
+      if (!cloudBackupsWrite(cb)) { out.error = 'مش قادر أحفظ نسخة السحابة — المسح اتوقف'; return out }
+      var cb2 = cloudBackupsRead(), okC = false;
+      for (var j = 0; j < cb2.length; j++) { if (cb2[j] && cb2[j].id === bid) okC = true }
+      if (!okC) { out.error = 'نسخة السحابة مش موجودة بعد الحفظ — المسح اتوقف'; return out }
+      out.cloudBackup = bid;
+
+      out.step = 'clear';
+      var cleared = {};
+      for (var a = 0; a < ARR.length; a++) cleared[ARR[a][0]] = [];
+      cleared.backups = cb2;
+      cleared.movements = [];
+      cleared.shift = { isOpen: false, date: '', openedAt: '', openedAtMs: 0, openingCash: 0, debtCollectionsCash: 0, refundsCash: 0, history: [] };
+      var cp = null;
+      try { cp = JSON.parse(localStorage.getItem('vetora_clinic_profile_v5') || 'null') } catch (e) { cp = null }
+      cleared.clinicProfile = (cp && typeof cp === 'object' && !Array.isArray(cp)) ? cp : null;
+
+      return off.replaceAll(cleared).then(function () {
+        out.step = 'verify';
+        return off.readRemote().then(function (row) {
+          var rp = (row && row.payload) || {};
+          var hasBk = false, list = rp.backups;
+          if (Array.isArray(list)) { for (var q = 0; q < list.length; q++) { if (list[q] && list[q].id === bid) hasBk = true } }
+          var left = 0;
+          var work = ['sales', 'inventory', 'clients', 'expenses', 'payables', 'grooming', 'movements', 'wasteLogs', 'staffList', 'instapayPurchases'];
+          for (var w = 0; w < work.length; w++) { left += Array.isArray(rp[work[w]]) ? rp[work[w]].length : 0 }
+          out.cloudBackupOnCloud = hasBk;
+          out.cloudRowsLeft = left;
+          if (!hasBk) { out.error = 'النسخة الاحتياطية اتأكدت على الجهاز لكن مش ظاهرة في السحابة — راجع الإعدادات قبل ما تكمل'; return out }
+          if (left > 0) { out.error = 'السحابة لسه فيها ' + left + ' صف — المسح محتاج يتكرر بعد ما النت يستقر'; return out }
+          out.ok = true;
+          return out;
+        });
+      });
+    }).catch(function (e) {
+      out.error = String((e && e.message) ? e.message : e);
+      return out;
+    });
+  }
+};
 function snapDailyCloud(p){
   try{
     var d=new Date(), today=d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);

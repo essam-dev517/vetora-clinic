@@ -782,6 +782,7 @@
     localPayload: localPayload,
     meta: function () { return meta; },
     state: function () { return state; },
-    setDirty: function () { meta.dirty = true; saveMeta(); }
+    setDirty: function () { meta.dirty = true; saveMeta(); },
+    readRemote: function () { return fetchRemote(); }
   };
 })();
