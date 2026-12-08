@@ -34655,8 +34655,22 @@ function Eb({
           return [];
         }
       })();
-      const $ = new Blob(
-          [JSON.stringify(Object.assign({}, c, { movements: __mv }), null, 2)],
+      const __aa = (function () {
+          try {
+            var v = JSON.parse(localStorage.getItem("vetora_audit_archive_v1") || "[]");
+            return Array.isArray(v) ? v : [];
+          } catch (e) {
+            return [];
+          }
+        })(),
+        $ = new Blob(
+          [
+            JSON.stringify(
+              Object.assign({}, c, { movements: __mv, auditArchive: __aa }),
+              null,
+              2,
+            ),
+          ],
           { type: "application/json" },
         ),
         H = URL.createObjectURL($),

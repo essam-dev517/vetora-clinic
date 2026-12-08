@@ -788,6 +788,13 @@
       delete meta.cache;
       meta.dirty = true;
       saveMeta();
+      // the on-device audit archive is not part of the synced payload (it would add
+      // hundreds of KB to every push), so it rides in the backup file and comes back here
+      try {
+        if (Array.isArray(payload.auditArchive)) {
+          localStorage.setItem('vetora_audit_archive_v1', JSON.stringify(payload.auditArchive));
+        }
+      } catch (e) {}
       // write locally first: if the push fails the device still shows the restored data
       for (var k = 0; k < ARRAYS.length; k++) writeJSON(LS[ARRAYS[k]], next[ARRAYS[k]]);
       for (var m = 0; m < OBJS.length; m++) writeJSON(LS[OBJS[m]], next[OBJS[m]]);
