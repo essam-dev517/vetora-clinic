@@ -36705,8 +36705,20 @@ document.addEventListener("click",function(e){
     askPin(function(){bypass=el;setTimeout(function(){try{el.click()}catch(_){}},40)});
   }catch(_){}
 },true);
+function hidePayables(){
+  try{
+    var bs=document.querySelectorAll("button,[role=button]");
+    for(var i=0;i<bs.length;i++){
+      var el=bs[i];
+      if(el.closest&&el.closest("aside,nav"))continue;
+      var tx=((el.innerText||el.textContent||"")+"").replace(/\s+/g," ").trim();
+      if(tx.indexOf("الفلوس اللي علينا")===0){el.style.display="none"}
+    }
+  }catch(e){}
+}
 function chip(){if(document.getElementById("role-chip"))return;var b=document.createElement("div");b.id="role-chip";b.setAttribute("dir","rtl");b.style.cssText="position:fixed;bottom:14px;right:14px;z-index:99996;background:#0b2447;color:#fbbf24;border:1px solid #b45309;border-radius:10px;padding:7px 11px;font:800 11px system-ui;opacity:.9";b.textContent="جهاز موظف — الشاشات المالية بكلمة مرور الإدارة";document.body.appendChild(b)}
-if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",chip);else chip();
+function boot(){chip();hidePayables();setInterval(hidePayables,800);try{new MutationObserver(function(){hidePayables()}).observe(document.body,{childList:true,subtree:true})}catch(e){}}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",boot);else boot();
 }catch(e){}})();</script><script>
 (function(){
 "use strict";
