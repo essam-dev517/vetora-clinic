@@ -22562,6 +22562,9 @@ function yb() {
       S((yt) => [sr, ...yt]);
     },
     Xr = (A, Ne, Ce) => {
+      if (window.__vetoraRole && window.__vetoraRole.isEmployee() && (String(A || "").indexOf("بداية اليوم") >= 0 || String(A || "").indexOf("نهاية اليوم") >= 0)) {
+        return void (Ce && Ce());
+      }
       if (!a) {
         if (window.__vetoraRole && window.__vetoraRole.isEmployee()) {
           return void Be("مفيش كلمة مرور إدارة على الجهاز ده — المالك لازم يظبطها الأول");
@@ -35256,7 +35259,7 @@ function Eb({
             o.jsx("p", {
               className: "text-[11px] text-[#94B8E8] leading-relaxed",
               children:
-                "الدور بيحدد الشاشات اللي الجهاز ده يشوفها. «مالك» بيفتح كل حاجة. «موظف» بيفتح الكاشير والوردية والعملاء بس، والمبيعات والتقارير ورا كلمة مرور الإدارة. ظبط كلمة مرور الإدارة الأول — من غيرها الجهاز مايقدرش يرجع مالك تاني.",
+                "«مالك» يفتح كل الشاشات. «موظف» يفتح الكاشير والوردية والعملاء، والباقي بكلمة مرور الإدارة. ظبط كلمة المرور الأول.",
             }),
             o.jsxs("div", {
               className: "flex flex-wrap gap-2",
@@ -35268,7 +35271,7 @@ function Eb({
                   },
                   className:
                     "px-3 py-2 rounded-xl bg-[#0077FF]/20 hover:bg-[#0077FF]/30 border border-[#0099FF]/40 text-[#00A3FF] text-xs font-extrabold",
-                  children: "مالك — كل الشاشات",
+                  children: "مالك",
                 }),
                 o.jsx("button", {
                   onClick: function () {
@@ -35277,7 +35280,7 @@ function Eb({
                   },
                   className:
                     "px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-200 text-xs font-extrabold",
-                  children: "موظف — كاشير",
+                  children: "موظف",
                 }),
               ],
             }),
@@ -36716,7 +36719,7 @@ function hidePayables(){
     }
   }catch(e){}
 }
-function chip(){if(document.getElementById("role-chip"))return;var b=document.createElement("div");b.id="role-chip";b.setAttribute("dir","rtl");b.style.cssText="position:fixed;bottom:14px;right:14px;z-index:99996;background:#0b2447;color:#fbbf24;border:1px solid #b45309;border-radius:10px;padding:7px 11px;font:800 11px system-ui;opacity:.9";b.textContent="جهاز موظف — الشاشات المالية بكلمة مرور الإدارة";document.body.appendChild(b)}
+function chip(){if(document.getElementById("role-chip"))return;var b=document.createElement("div");b.id="role-chip";b.setAttribute("dir","rtl");b.style.cssText="position:fixed;bottom:14px;right:14px;z-index:99996;background:#0b2447;color:#fbbf24;border:1px solid #b45309;border-radius:10px;padding:7px 11px;font:800 11px system-ui;opacity:.9";b.textContent="جهاز موظف";document.body.appendChild(b)}
 function boot(){chip();hidePayables();setInterval(hidePayables,800);try{new MutationObserver(function(){hidePayables()}).observe(document.body,{childList:true,subtree:true})}catch(e){}}
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",boot);else boot();
 }catch(e){}})();</script><script>
