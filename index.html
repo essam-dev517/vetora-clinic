@@ -21931,6 +21931,20 @@ fb() &&
   console.warn(
     "⚠️  Node.js 20 and below are deprecated and will no longer be supported in future versions of @supabase/supabase-js. Please upgrade to Node.js 22 or later. For more information, visit: https://github.com/orgs/supabase/discussions/45715",
   );
+function __vtAgo(iso) {
+  var t = 0;
+  try { t = Date.parse(String(iso || "")); } catch (e) { t = 0; }
+  if (!t) return "لسه ما ظهرش";
+  var m = Math.floor((Date.now() - t) / 60000);
+  if (m < 2) return "دلوقتي";
+  if (m < 60) return "من " + String(m) + " دقيقة";
+  var h = Math.floor(m / 60);
+  if (h < 24) return "من " + String(h) + " ساعة";
+  var d = Math.floor(h / 24);
+  if (d === 1) return "امبارح";
+  if (d < 30) return "من " + String(d) + " يوم";
+  return "من فترة طويلة";
+}
 const pb = {
     BASE_URL: "./",
     DEV: !1,
@@ -22558,6 +22572,33 @@ function yb() {
         );
       }
       ve({ isOpen: !0, title: A, subtitle: Ne, onSuccess: Ce });
+    },
+    __signOutOthers = () => {
+      const __o = window.__vetoraOffline;
+      let __others = [];
+      try {
+        __others = (__o && __o.devices ? __o.devices() : []).filter(
+          (x) => x && !x.isMe,
+        );
+      } catch (e) {
+        __others = [];
+      }
+      if (!__others.length)
+        return void Be("مفيش أجهزة تانية داخلة على الورشة", "info");
+      Xr(
+        "تسجيل خروج الأجهزة التانية 🔒",
+        "عشان محدش يفضل داخل على بيانات الورشة من جهاز مش بتاعك",
+        () => {
+          try {
+            if (!__o || !__o.signOutOthers)
+              throw new Error("no layer");
+            __o.signOutOthers();
+            Be("تم — الأجهزة التانية هتقفل في خلال دقيقة");
+          } catch (e) {
+            Be("مقدرتش أسجّل خروجهم — جرّب تاني", "info");
+          }
+        },
+      );
     },
     Ru = (A) => {
       if ((n(!1), A !== "sales")) {
@@ -23276,6 +23317,7 @@ function yb() {
               Be("تم حفظ إعدادات السحابة"));
           },
           workspaceCode: m,
+          onSignOutOthers: __signOutOthers,
           clinicProfile: $,
           onSaveClinicProfile: (A) => {
             (H(A), Be("تم حفظ بيانات العيادة والفرع بنجاح"));
@@ -34601,12 +34643,33 @@ function Eb({
   onSavePin: h,
   onRestoreBackup: m,
   onWipeData: __wipe,
+  onSignOutOthers: __signOutOthers,
 }) {
   try {
     window.__vetoraDoRestore = m;
   } catch (__e) {}
   const [__so, __setSo] = E.useState(!1);
   const [__lbTick, __setLbTick] = E.useState(0);
+  const [__devTick, __setDevTick] = E.useState(0);
+  const [__so2, __setSo2] = E.useState(!1);
+  const [__soPin, __setSoPin] = E.useState("");
+  const [__soErr, __setSoErr] = E.useState("");
+  const [__soDone, __setSoDone] = E.useState(!1);
+  E.useEffect(() => {
+    const __onDev = () => __setDevTick((v) => v + 1);
+    window.addEventListener("vetora-devices-updated", __onDev);
+    return () => window.removeEventListener("vetora-devices-updated", __onDev);
+  }, []);
+  const __devsAll = (function () {
+    try {
+      return window.__vetoraOffline && window.__vetoraOffline.devices
+        ? window.__vetoraOffline.devices()
+        : [];
+    } catch (e) {
+      return [];
+    }
+  })();
+  const __devsOthers = __devsAll.filter((x) => x && !x.isMe);
   const [g, y] = E.useState(""),
     [__old, __setOld] = E.useState(""),
     [__perr, __setPerr] = E.useState(""),
@@ -35173,6 +35236,195 @@ function Eb({
                 }),
               ],
             }),
+          ],
+        }),
+        o.jsxs("div", {
+          className:
+            "p-4 rounded-xl bg-[#030D21] border border-[#1E498A] space-y-3",
+          children: [
+            o.jsx("span", {
+              className: "block text-xs font-extrabold text-white",
+              children: "الأجهزة اللي داخلة على الورشة",
+            }),
+            o.jsx("p", {
+              className: "text-[11px] text-[#94B8E8] leading-relaxed",
+              children:
+                "دي الأجهزة اللي فتحت بيانات الورشة. لو جهاز ضاع أو حد مش المفروض يبقى داخل، اقفل الأجهزة التانية من هنا.",
+            }),
+            o.jsx("div", {
+              className: "space-y-2",
+              children: __devsAll.length
+                ? __devsAll.map(function (d, __i) {
+                    return o.jsxs(
+                      "div",
+                      {
+                        className:
+                          "flex items-start justify-between gap-2 rounded-lg bg-[#041129] border border-[#1E498A] px-2.5 py-2",
+                        children: [
+                          o.jsxs("div", {
+                            className: "min-w-0",
+                            children: [
+                              o.jsx("div", {
+                                className:
+                                  "text-[11px] font-extrabold text-white truncate",
+                                children:
+                                  (d && d.label ? d.label : "جهاز") +
+                                  (d && d.id
+                                    ? " · " + String(d.id).slice(-4)
+                                    : ""),
+                              }),
+                              o.jsx("div", {
+                                className: "text-[10px] text-[#5b7ba6] truncate",
+                                dir: "ltr",
+                                children: (d && d.email) || "",
+                              }),
+                              o.jsx("div", {
+                                className: "text-[10px] text-[#94B8E8]",
+                                children: __vtAgo(d && d.lastSeen),
+                              }),
+                            ],
+                          }),
+                          d && d.isMe
+                            ? o.jsx("span", {
+                                className:
+                                  "shrink-0 text-[9px] font-extrabold text-emerald-300 bg-emerald-500/15 border border-emerald-500/40 rounded-md px-1.5 py-0.5",
+                                children: "الجهاز ده",
+                              })
+                            : null,
+                        ],
+                      },
+                      (d && d.id) || __i,
+                    );
+                  })
+                : o.jsx("div", {
+                    className: "text-[11px] text-[#94B8E8]",
+                    children: "لسه مفيش أجهزة تانية ظاهرة.",
+                  }),
+            }),
+            __soDone
+              ? o.jsx("div", {
+                  className:
+                    "text-[11px] text-emerald-300 font-bold leading-relaxed",
+                  children:
+                    "تم — الأجهزة التانية هتقفل في خلال دقيقة. الجهاز اللي في إيدك فضل داخل.",
+                })
+              : null,
+            __so2
+              ? o.jsxs("div", {
+                  className:
+                    "space-y-2 rounded-lg bg-rose-500/10 border border-rose-500/40 p-2.5",
+                  children: [
+                    o.jsx("div", {
+                      className: "text-[11px] font-extrabold text-rose-200",
+                      children: "هيتم تسجيل خروج:",
+                    }),
+                    o.jsx("div", {
+                      className: "text-[11px] text-rose-100 leading-relaxed",
+                      children: __devsOthers.length
+                        ? __devsOthers
+                            .map(function (d) {
+                              return (
+                                (d && d.label ? d.label : "جهاز") +
+                                (d && d.id
+                                  ? " · " + String(d.id).slice(-4)
+                                  : "")
+                              );
+                            })
+                            .join("، ")
+                        : "مفيش أجهزة تانية",
+                    }),
+                    o.jsx("div", {
+                      className: "text-[10px] text-[#94B8E8] leading-relaxed",
+                      children:
+                        "الجهاز اللي في إيدك دلوقتي هيفضل داخل — مش هيتقفل.",
+                    }),
+                    o.jsx("div", {
+                      className: "text-[10px] text-[#94B8E8] leading-relaxed",
+                      children:
+                        "الأجهزة دي هتحتاج تدخل تاني بالإيميل وكلمة المرور عشان تفتح البيانات.",
+                    }),
+                    o.jsx("div", {
+                      className: "text-[10px] text-amber-200 leading-relaxed",
+                      children:
+                        "أي تعديل على الأجهزة دي لسه ما وصلش للسحابة هيفضل محفوظ على الجهاز نفسه، ومش هيتزامن غير لما حد يسجل دخول عليه تاني.",
+                    }),
+                    o.jsx("input", {
+                      type: "password",
+                      value: __soPin,
+                      onChange: (e) => {
+                        __setSoPin(e.target.value);
+                        __setSoErr("");
+                      },
+                      placeholder: "كلمة مرور الإدارة",
+                      className:
+                        "w-full px-3 py-2.5 rounded-xl vetora-input text-center text-sm",
+                    }),
+                    __soErr
+                      ? o.jsx("div", {
+                          className:
+                            "text-[10px] text-rose-300 font-bold text-center",
+                          children: __soErr,
+                        })
+                      : null,
+                    o.jsxs("div", {
+                      className: "grid grid-cols-2 gap-2",
+                      children: [
+                        o.jsx("button", {
+                          type: "button",
+                          onClick: () => {
+                            (__setSo2(!1), __setSoPin(""), __setSoErr(""));
+                          },
+                          className:
+                            "py-2.5 rounded-xl bg-[#030D21] border border-[#1E498A] text-[#94B8E8] text-xs font-bold",
+                          children: "إلغاء",
+                        }),
+                        o.jsx("button", {
+                          type: "button",
+                          onClick: () => {
+                            let __rec = null;
+                            try {
+                              __rec = window.VetoraPin.peek();
+                            } catch (e) {
+                              __rec = null;
+                            }
+                            if (!__rec)
+                              return void __setSoErr(
+                                "مفيش كلمة مرور إدارة متظبطة على الجهاز ده",
+                              );
+                            window.VetoraPin.verify(__rec, __soPin).then(
+                              (ok) => {
+                                if (!ok)
+                                  return void __setSoErr("كلمة المرور غلط");
+                                try {
+                                  window.__vetoraOffline.signOutOthers();
+                                  (__setSo2(!1),
+                                    __setSoPin(""),
+                                    __setSoErr(""),
+                                    __setSoDone(!0));
+                                } catch (e) {
+                                  __setSoErr(
+                                    "مقدرتش أسجّل خروجهم — جرّب تاني",
+                                  );
+                                }
+                              },
+                              () => __setSoErr("كلمة المرور غلط"),
+                            );
+                          },
+                          className:
+                            "py-2.5 rounded-xl bg-rose-500/25 border border-rose-500/50 text-rose-200 text-xs font-extrabold",
+                          children: "أيوه، سجّل خروجهم",
+                        }),
+                      ],
+                    }),
+                  ],
+                })
+              : o.jsx("button", {
+                  type: "button",
+                  onClick: () => __setSo2(!0),
+                  className:
+                    "w-full py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 text-xs font-bold",
+                  children: "تسجيل خروج الأجهزة التانية",
+                }),
           ],
         }),
         o.jsxs("div", {
@@ -36637,6 +36889,24 @@ window.__vetoraBackupNotice=backupNotice;
 document.addEventListener("vetora-backup-saved",function(){try{backupNotice()}catch(e){}});
 setTimeout(function(){try{backupNotice()}catch(e){}},7000);
 setInterval(function(){try{backupNotice()}catch(e){}},60000);
+/* a phone that was signed out from another phone says so on its login screen, and says
+   plainly that its own copy of the data is still on it */
+(function(){
+  try{
+    var raw=null;
+    try{ raw=JSON.parse(localStorage.getItem("vetora_signed_out_notice_v1")||"null") }catch(e){ raw=null }
+    if(!raw||!raw.at) return;
+    try{ localStorage.removeItem("vetora_signed_out_notice_v1") }catch(e){}
+    var host=document.getElementById("vt-login");
+    if(!host) return;
+    var box=host.firstElementChild||host;
+    var n=document.createElement("div");
+    n.setAttribute("dir","rtl");
+    n.style.cssText="margin-bottom:14px;background:rgba(120,53,15,.55);border:1px solid rgba(245,158,11,.6);color:#FDE68A;border-radius:12px;padding:10px 12px;font:800 12px system-ui;line-height:1.7;text-align:center";
+    n.textContent="الجهاز ده اتسجل خروجه من جهاز تاني. البيانات اللي على الجهاز لسه موجودة زي ما هي، وبتدخل تاني بنفس الإيميل وكلمة المرور.";
+    box.insertBefore(n, box.firstChild);
+  }catch(e){}
+})();
 function mountSnapButton(){
   if(document.getElementById("vt-snaps-btn"))return;
   var b=document.createElement("button");

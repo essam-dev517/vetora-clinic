@@ -36,6 +36,10 @@
   var WS_KEY = 'vetora_workspace_code';
   var AUTH_KEY = 'vetora_auth_session_v1';
   var CLOUD_KEY = 'vetora_cloud_cfg_v5';
+  var DEVICES_KEY = 'vetora_devices_v1';
+  var SIGNOUT_KEY = 'vetora_signout_v1';
+  var SIGNOUT_ACK = 'vetora_signout_ack_v1';
+  var DEV_ADDED = 'vetora_device_added_v1';
 
   var origFetch = window.fetch ? window.fetch.bind(window) : null;
   var restoring = false; // restore in flight: drop app saves so they cannot undo it
@@ -79,7 +83,137 @@
 
   var devId = readRaw(DEV_KEY);
   if (!devId) { devId = 'off-' + Math.random().toString(36).slice(2, 10); writeJSON(DEV_KEY, devId); }
+  // the id is stored JSON-quoted; read it back clean so every load of the app agrees on it
+  devId = String(devId).replace(/^"|"$/g, '');
   var PUSH_OWNER = 'vetora-offline-' + devId;
+
+  /* ---------- the devices that have opened this workspace ----------
+     A shop needs to see which phones are inside its data and to be able to throw one out
+     without touching the phone in the owner's hand. The list lives in the synced row, but it
+     is sync plumbing rather than shop data: the app reads it through this layer, and it is
+     added to every push here, so nothing the app saves can drop it. */
+  function deviceLabel() {
+    var ua = '';
+    try { ua = String(navigator.userAgent || ''); } catch (e) {}
+    if (/iPad/i.test(ua)) return 'آيباد';
+    if (/iPhone|iPod/i.test(ua)) return 'آيفون';
+    if (/Android/i.test(ua) && /Mobile/i.test(ua)) return 'موبايل أندرويد';
+    if (/Android/i.test(ua)) return 'تابلت أندرويد';
+    if (/Macintosh/i.test(ua)) return 'ماك';
+    if (/Windows/i.test(ua)) return 'كمبيوتر ويندوز';
+    if (/Linux/i.test(ua)) return 'كمبيوتر لينكس';
+    return 'جهاز';
+  }
+  function deviceEmail() {
+    try {
+      var s = JSON.parse(localStorage.getItem(AUTH_KEY) || 'null');
+      return (s && s.email) || '';
+    } catch (e) { return ''; }
+  }
+  function devicesGet() {
+    var v = readJSON(DEVICES_KEY, []);
+    return Array.isArray(v) ? v : [];
+  }
+  /* the same device seen twice: the newer sighting wins. a device that has been quiet for
+     two months drops off, and the list never grows past twelve entries. */
+  function devicesUnion() {
+    var map = {}, lists = arguments, a, i;
+    for (a = 0; a < lists.length; a++) {
+      var arr = Array.isArray(lists[a]) ? lists[a] : [];
+      for (i = 0; i < arr.length; i++) {
+        var d = arr[i];
+        if (!d || !d.id) continue;
+        var cur = map[d.id];
+        if (!cur || String(d.lastSeen || '') > String(cur.lastSeen || '')) map[d.id] = d;
+      }
+    }
+    var out = [], cutoff = Date.now() - 60 * 86400000;
+    for (var k in map) {
+      var x = map[k], t = Date.parse(String(x.lastSeen || ''));
+      if (isFinite(t) && t < cutoff && String(k) !== String(devId)) continue;
+      out.push(x);
+    }
+    out.sort(function (p1, q1) { return String(q1.lastSeen || '').localeCompare(String(p1.lastSeen || '')); });
+    if (out.length > 12) {
+      var keep = out.slice(0, 12), me = null;
+      for (var m = 0; m < out.length; m++) if (String(out[m].id) === String(devId)) me = out[m];
+      if (me && keep.indexOf(me) < 0) keep[11] = me;
+      out = keep;
+    }
+    return out;
+  }
+  function devicesSet(list) {
+    var before = JSON.stringify(devicesGet()), after = JSON.stringify(list);
+    if (before === after) return false;
+    writeJSON(DEVICES_KEY, list);
+    try { window.dispatchEvent(new CustomEvent('vetora-devices-updated')); } catch (e) {}
+    return true;
+  }
+  function registerDevice() {
+    var now = new Date().toISOString();
+    var list = devicesGet(), mine = null, i;
+    for (i = 0; i < list.length; i++) if (list[i] && String(list[i].id) === String(devId)) mine = list[i];
+    var added = (mine && mine.addedAt) || readRaw(DEV_ADDED) || now;
+    try { if (!readRaw(DEV_ADDED)) localStorage.setItem(DEV_ADDED, added); } catch (e) {}
+    devicesSet(devicesUnion(list, [{
+      id: devId, label: deviceLabel(), email: deviceEmail(), lastSeen: now, addedAt: added
+    }]));
+  }
+  function signoutGet() {
+    var v = readJSON(SIGNOUT_KEY, null);
+    return (v && v.at) ? v : null;
+  }
+  /* an older sign-out record can never replace a newer one, whichever device it came from */
+  function signoutSet(v) {
+    if (!v || !v.at) return false;
+    var cur = signoutGet();
+    if (cur && String(cur.at) >= String(v.at)) return false;
+    writeJSON(SIGNOUT_KEY, v);
+    return true;
+  }
+  /* a sign-out record closes every device except the one that asked for it, and never a
+     device that was first opened after the record was written (so a fresh phone is not
+     pushed out by something that happened before it existed). */
+  function checkSignOut(so) {
+    try {
+      if (!so || !so.at) return;
+      var at = String(so.at);
+      if (so.except && String(so.except) === String(devId)) return;
+      var ack = readRaw(SIGNOUT_ACK) || '';
+      if (ack && ack >= at) return;
+      var added = readRaw(DEV_ADDED) || '';
+      if (added && added >= at) return;
+      try { localStorage.setItem(SIGNOUT_ACK, at); } catch (e) {}
+      try {
+        localStorage.setItem('vetora_signed_out_notice_v1', JSON.stringify({ at: at, by: String(so.byLabel || '') }));
+      } catch (e) {}
+      try { localStorage.removeItem(AUTH_KEY); } catch (e) {}
+      try { window.dispatchEvent(new CustomEvent('vetora-auth-expired')); } catch (e) {}
+    } catch (e) {}
+  }
+  /* what the cloud row says about devices and sign-outs, taken in and stripped off before the
+     app's data is merged, so the app's payload stays exactly the shop's data */
+  function absorbMeta(p) {
+    var rd = [], rs = null;
+    try {
+      if (p && typeof p === 'object') {
+        rd = Array.isArray(p.devices) ? p.devices : [];
+        rs = (p.signout && p.signout.at) ? p.signout : null;
+      }
+      devicesSet(devicesUnion(devicesGet(), rd));
+      if (rs) { signoutSet(rs); checkSignOut(rs); }
+    } catch (e) {}
+    return { devices: rd, signout: rs };
+  }
+  function metaState() { return { devices: devicesGet(), signout: signoutGet() }; }
+  function withMeta(payload) {
+    var p = {};
+    try { p = Object.assign({}, payload || {}); } catch (e) { p = payload || {}; }
+    var m = metaState();
+    p.devices = m.devices;
+    p.signout = m.signout;
+    return p;
+  }
 
   function authSession() {
     try { var s = JSON.parse(localStorage.getItem(AUTH_KEY) || 'null'); return (s && s.access_token) ? s : null; } catch (e) { return null; }
@@ -372,12 +506,19 @@
     var rows = await res.json();
     var row = Array.isArray(rows) ? rows[0] : rows;
     if (row && typeof row.version !== 'undefined' && meta.hasVer !== true) { meta.hasVer = true; saveMeta(); }
+    if (row && row.payload) {
+      row.__meta = absorbMeta(row.payload);
+      var __stripped = {};
+      for (var __k in row.payload) if (__k !== 'devices' && __k !== 'signout') __stripped[__k] = row.payload[__k];
+      row.payload = __stripped;
+    }
     return row || null;
   }
   // the app ignores realtime echoes of its own writes (same updated_by) and, worse, pauses its
   // own saving for a moment when it applies a foreign one, so push under the app's own id
   var appOwner = null;
   async function putRemote(payload, owner, expectVer) {
+    payload = withMeta(payload);
     var tok = await token();
     if (!tok) throw new Error('مفيش جلسة دخول');
     var stamp = new Date().toISOString();
@@ -474,7 +615,10 @@
       var m = merge(row ? row.payload : null, source, meta.base);
       var merged = m.payload;
       var remoteH = row && row.payload ? hash(row.payload) : null;
-      if (hash(merged) !== remoteH) {
+      var __rm = (row && row.__meta) || { devices: [], signout: null };
+      var __lm = metaState();
+      var __metaDiff = hash({ d: __lm.devices, s: __lm.signout }) !== hash({ d: __rm.devices || [], s: __rm.signout || null });
+      if (hash(merged) !== remoteH || __metaDiff) {
         var owner = hash(merged) !== hash(source) ? PUSH_OWNER : null;
         try {
           await putRemote(merged, owner, row ? row.version : null);
@@ -666,7 +810,10 @@
         merged = m.payload; stats = m.stats;
       }
       var outRow = { payload: merged || {}, updated_at: (row && row.updated_at) || new Date().toISOString() };
-      var changed = hash(merged) !== (row && row.payload ? hash(row.payload) : hash({}));
+      var __rm2 = (row && row.__meta) || { devices: [], signout: null };
+      var __lm2 = metaState();
+      var __metaDiff2 = hash({ d: __lm2.devices, s: __lm2.signout }) !== hash({ d: __rm2.devices || [], s: __rm2.signout || null });
+      var changed = hash(merged) !== (row && row.payload ? hash(row.payload) : hash({})) || __metaDiff2;
       if (merged) {
         cacheSet(merged);
         // the app is handed the merged row and adopts it as its state, so the base has to
@@ -821,6 +968,26 @@
     });
   }
 
+  /* a device that is sitting idle never reads the cloud, so a sign-out would only reach it at
+     its next save. This asks for the two small fields only (not the shop data) every 30s. */
+  async function pollMeta() {
+    if (busy || restoring || !online() || !origFetch) return;
+    try {
+      var tok = await token();
+      if (!tok) return;
+      var q = '?select=payload-%3Edevices,payload-%3Esignout&workspace_id=eq.' + encodeURIComponent(workspaceId()) +
+        '&branch_id=eq.' + encodeURIComponent(BRANCH) + '&limit=1';
+      var res = await origFetch(tableUrl(q), { headers: headers({ Accept: 'application/json' }, tok), cache: 'no-store' });
+      if (!res.ok) return;
+      var rows = await res.json();
+      var r = Array.isArray(rows) ? rows[0] : rows;
+      if (!r) return;
+      absorbMeta({ devices: r.devices, signout: r.signout });
+    } catch (e) {}
+  }
+  setInterval(function () { pollMeta(); }, 30000);
+  setInterval(function () { registerDevice(); }, 300000);
+
   /* ---------- triggers ---------- */
   window.addEventListener('online', function () { syncNow('online'); });
   window.addEventListener('offline', function () { setState('offline'); });
@@ -870,6 +1037,7 @@
     ui();
     // always pull once on boot: a device whose storage was cleared, or that never synced,
     // must adopt the cloud copy instead of showing an empty app
+    registerDevice();
     setTimeout(function () { syncNow('boot'); }, 1200);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
@@ -889,6 +1057,27 @@
     meta: function () { return meta; },
     state: function () { return state; },
     setDirty: function () { meta.dirty = true; saveMeta(); },
-    readRemote: function () { return fetchRemote(); }
+    readRemote: function () { return fetchRemote(); },
+    devices: function () {
+      var out = [], list = devicesGet(), i;
+      for (i = 0; i < list.length; i++) {
+        var d = list[i];
+        if (!d || !d.id) continue;
+        out.push({
+          id: d.id, label: d.label || 'جهاز', email: d.email || '',
+          lastSeen: d.lastSeen || '', addedAt: d.addedAt || '',
+          isMe: String(d.id) === String(devId)
+        });
+      }
+      return out;
+    },
+    deviceId: function () { return devId; },
+    signOutOthers: function () {
+      var rec = { at: new Date().toISOString(), by: devId, byLabel: deviceLabel(), except: devId };
+      signoutSet(rec);
+      registerDevice();
+      syncNow('signout');
+      return rec;
+    }
   };
 })();
