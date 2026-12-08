@@ -23339,12 +23339,25 @@ function yb() {
                         );
                         return;
                       }
-                      Bt(
-                        "مسح البيانات التجريبية",
-                        "قاعدة البيانات",
-                        `نسخة احتياطية ${String(R2.cloudBackup || R2.localBackup || "")} — واتمسح ${String(R2.rows || 0)} صف`,
-                        "warning",
-                      );
+                      try {
+                        if (
+                          window.__vetoraOffline &&
+                          window.__vetoraOffline.auditAppend
+                        ) {
+                          window.__vetoraOffline.auditAppend({
+                            idSuffix: "wipe",
+                            actionType: "مسح البيانات التجريبية",
+                            target: "قاعدة البيانات",
+                            details:
+                              "نسخة احتياطية " +
+                              String(R2.cloudBackup || R2.localBackup || "") +
+                              " — واتمسح " +
+                              String(R2.rows || 0) +
+                              " صف",
+                            severity: "warning",
+                          });
+                        }
+                      } catch (__e) {}
                       try {
                         sessionStorage.setItem("vetora_wipe_ok", "1");
                       } catch (__e) {}
@@ -23381,12 +23394,14 @@ function yb() {
                       : Q,
                   );
                 } catch (__e) {}
-                Bt(
-                  "استعادة نسخة احتياطية",
-                  "قاعدة البيانات",
-                  "استبدال كامل للبيانات من ملف النسخة الاحتياطية — أي صف مش في الملف اتشال",
-                  "warning",
-                );
+                try {
+                  if (
+                    window.__vetoraOffline &&
+                    window.__vetoraOffline.auditRestore
+                  ) {
+                    window.__vetoraOffline.auditRestore();
+                  }
+                } catch (__e) {}
                 try {
                   sessionStorage.setItem("vetora_restore_ok", "1");
                 } catch (__e) {}
@@ -36327,13 +36342,14 @@ window.__vetoraWipe = {
       for (var j = 0; j < cb2.length; j++) { if (cb2[j] && cb2[j].id === bid) okC = true }
       if (!okC) { out.error = 'نسخة السحابة مش موجودة بعد الحفظ — المسح اتوقف'; return out }
       out.cloudBackup = bid;
+      out.wipeId = 'wipe-' + d.getTime();
 
       out.step = 'clear';
       var cleared = {};
       for (var a = 0; a < ARR.length; a++) cleared[ARR[a][0]] = [];
       cleared.backups = cb2;
       cleared.movements = [];
-      cleared.shift = { isOpen: false, date: '', openedAt: '', openedAtMs: 0, openingCash: 0, debtCollectionsCash: 0, refundsCash: 0, history: [] };
+      cleared.shift = { isOpen: false, date: '', openedAt: '', openedAtMs: 0, openingCash: 0, debtCollectionsCash: 0, refundsCash: 0, history: [], wipeId: 'wipe-' + d.getTime() };
       var cp = null;
       try { cp = JSON.parse(localStorage.getItem('vetora_clinic_profile_v5') || 'null') } catch (e) { cp = null }
       cleared.clinicProfile = (cp && typeof cp === 'object' && !Array.isArray(cp)) ? cp : null;

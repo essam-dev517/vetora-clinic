@@ -426,11 +426,46 @@
     return true;
   }
 
+  /* a wipe stamps a new id on the cloud row: any device still holding the pre-wipe copy
+     must adopt the wiped state instead of pushing its own rows back */
+  function wipeIdOf(p) {
+    try {
+      var sh = p && p.shift;
+      return (sh && typeof sh === 'object' && sh.wipeId) ? String(sh.wipeId) : '';
+    } catch (e) { return ''; }
+  }
+  function adoptWipe(row) {
+    var p = (row && row.payload) || {};
+    for (var i = 0; i < ARRAYS.length; i++) writeJSON(LS[ARRAYS[i]], Array.isArray(p[ARRAYS[i]]) ? p[ARRAYS[i]] : []);
+    for (var j = 0; j < OBJS.length; j++) {
+      var v = p[OBJS[j]];
+      writeJSON(LS[OBJS[j]], (v && typeof v === 'object' && !Array.isArray(v)) ? v : null);
+    }
+    meta.base = baseOf(p);
+    meta.wipeId = wipeIdOf(p);
+    meta.dirty = false;
+    saveMeta();
+    cacheSet(p);
+    setState('live');
+    try {
+      var key = 'vetora_wipe_seen_' + meta.wipeId;
+      if (!sessionStorage.getItem(key)) {
+        sessionStorage.setItem(key, '1');
+        setTimeout(function () { try { location.reload(); } catch (e) {} }, 600);
+      }
+    } catch (e) {}
+  }
+
   /* read, merge, write only against the version we just read; on a clash re-read and merge again */
   async function pushWithRetry(source) {
     var lastErr = null;
     for (var attempt = 0; attempt < 4; attempt++) {
       var row = await fetchRemote();
+      var __wid = wipeIdOf(row && row.payload);
+      if (__wid && __wid !== meta.wipeId) {
+        adoptWipe(row);
+        return { payload: row.payload, stats: { adoptedWipe: 1 } };
+      }
       // a device that holds nothing must never push over a populated cloud row: adopt the cloud copy
       if (emptyPayload(source) && row && !emptyPayload(row.payload)) {
         adoptRemote(row.payload);
@@ -611,6 +646,12 @@
           { status: 200, headers: { 'Content-Type': 'application/json' } });
       }
       var row = await fetchRemote();
+      var __wid2 = wipeIdOf(row && row.payload);
+      if (__wid2 && __wid2 !== meta.wipeId) {
+        adoptWipe(row);
+        return new Response(JSON.stringify({ payload: (row && row.payload) || {}, updated_at: (row && row.updated_at) || new Date().toISOString() }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
       // read the local state after the network round trip, not before: anything saved
       // while the read was in flight has to be part of the merge
       var local = localPayload();
@@ -723,6 +764,26 @@
         next[OBJS[j]] = (ov && typeof ov === 'object' && !Array.isArray(ov)) ? ov : null;
       }
       var row = await fetchRemote();
+      /* a restore must not throw away the backups this device already holds: the copy taken
+       * just before a restore is the only way back from the wrong file, so the list is a
+       * union (this device's newest first, then the file's, then the cloud's), capped at 8 */
+      try {
+        var bk = [], seenB = {};
+        var takeB = function (src) {
+          if (!Array.isArray(src)) return;
+          for (var bi = 0; bi < src.length; bi++) {
+            var bb = src[bi];
+            if (bb && bb.id && !seenB[bb.id]) { seenB[bb.id] = 1; bk.push(bb) }
+          }
+        };
+        var curB = [];
+        try { curB = JSON.parse(localStorage.getItem(LS['backups']) || '[]') || [] } catch (e) { curB = [] }
+        takeB(curB);
+        takeB(next.backups);
+        takeB(row && row.payload ? row.payload.backups : null);
+        while (bk.length > 8) bk.pop();
+        next.backups = bk;
+      } catch (e) {}
       meta.base = baseOf(row && row.payload ? row.payload : {});
       delete meta.cache;
       meta.dirty = true;
@@ -761,6 +822,42 @@
   });
   setInterval(function () { if (meta.dirty || state === 'offline' || state === 'error' || state === 'pending') syncNow('tick'); }, 15000);
 
+  /* a restore is itself an audited action, and it has to be appended to the log that
+   * came back from the file. The app's audit state is the pre-restore one (empty after a
+   * wipe), so logging through the UI state would replace the restored history with one row. */
+  function auditAppend(entry) {
+    try {
+      var key = LS['auditLogs'];
+      var list = [];
+      try { list = JSON.parse(localStorage.getItem(key) || '[]') || [] } catch (e) { list = [] }
+      if (!Array.isArray(list)) list = [];
+      var d = new Date();
+      var e2 = (entry && typeof entry === 'object') ? entry : {};
+      list.unshift({
+        id: 'aud-' + String(e2.idSuffix || 'act') + '-' + d.getTime(),
+        date: d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2),
+        time: d.toLocaleTimeString('ar-EG'),
+        actionType: String(e2.actionType || 'عملية'),
+        target: String(e2.target || ''),
+        details: String(e2.details || ''),
+        severity: String(e2.severity || 'info')
+      });
+      writeJSON(key, list);
+      meta.dirty = true;
+      saveMeta();
+      return list.length;
+    } catch (e) { return -1 }
+  }
+  function auditRestore() {
+    return auditAppend({
+      idSuffix: 'restore',
+      actionType: 'استعادة نسخة احتياطية',
+      target: 'قاعدة البيانات',
+      details: 'استبدال كامل للبيانات من ملف النسخة الاحتياطية — أي صف مش في الملف اتشال',
+      severity: 'warning'
+    });
+  }
+
   function boot() {
     setState(online() ? 'idle' : 'offline');
     ui();
@@ -774,6 +871,8 @@
   window.__vetoraOffline = {
     version: 5,
     replaceAll: replaceAll,
+    auditRestore: auditRestore,
+    auditAppend: auditAppend,
     token: token,
     syncNow: syncNow,
     merge: merge,
