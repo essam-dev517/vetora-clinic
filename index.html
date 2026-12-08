@@ -34568,6 +34568,7 @@ function Eb({
     window.__vetoraDoRestore = m;
   } catch (__e) {}
   const [__so, __setSo] = E.useState(!1);
+  const [__lbTick, __setLbTick] = E.useState(0);
   const [g, y] = E.useState(""),
     [__old, __setOld] = E.useState(""),
     [__perr, __setPerr] = E.useState(""),
@@ -34587,6 +34588,26 @@ function Eb({
       sonar: (a.serviceDefaults && a.serviceDefaults.sonar) || "",
     }),
     N = () => {
+      try {
+        var __lbPrev = 0;
+        try {
+          __lbPrev = Number(
+            (JSON.parse(localStorage.getItem("vetora_last_manual_backup_v1") || "null") || {}).count || 0,
+          );
+        } catch (__e) {}
+        localStorage.setItem(
+          "vetora_last_manual_backup_v1",
+          JSON.stringify({ at: new Date().toISOString(), count: __lbPrev + 1 }),
+        );
+        try {
+          __setLbTick(function (v) {
+            return v + 1;
+          });
+        } catch (__e) {}
+        try {
+          document.dispatchEvent(new CustomEvent("vetora-backup-saved"));
+        } catch (__e) {}
+      } catch (__e) {}
       const __mv = (function () {
         try {
           return JSON.parse(
@@ -35046,6 +35067,30 @@ function Eb({
                 o.jsx(I0, { className: "w-4 h-4 text-emerald-400" }),
                 "نسخة احتياطية يدوية (ملف أمان إضافي)",
               ],
+            }),
+            o.jsx("p", {
+              className: "text-[11px] text-[#94B8E8] leading-relaxed",
+              children: (function () {
+                var __lb = null;
+                try {
+                  __lb = JSON.parse(
+                    localStorage.getItem("vetora_last_manual_backup_v1") || "null",
+                  );
+                } catch (__e) {
+                  __lb = null;
+                }
+                if (!__lb || !__lb.at) return "لسه ما نزّلتش نسخة على ملف من الجهاز ده.";
+                var __d2 = new Date(__lb.at);
+                return (
+                  "آخر نسخة نزّلتها: " +
+                  __d2.toLocaleDateString("ar-EG") +
+                  " — " +
+                  __d2.toLocaleTimeString("ar-EG") +
+                  " (نزّلتها " +
+                  Number(__lb.count || 1).toLocaleString("ar-EG") +
+                  " مرة)"
+                );
+              })(),
             }),
             o.jsxs("div", {
               className: "grid grid-cols-2 gap-2.5",
@@ -36514,6 +36559,32 @@ async function restoreFromSnap(id,wrap){
     location.reload();
   }catch(e){await info("الاستعادة ما تمتش","حصلت مشكلة: "+String(e&&e.message?e.message:e))}
 }
+/* a shop with no copy of its data off the phone is one lost phone away from losing everything.
+   This notice sits above the nav until a manual file copy exists and is younger than 7 days. */
+function backupNotice(){
+  try{
+    var id="vt-backup-note", el=document.getElementById(id);
+    var lb=null;
+    try{ lb=JSON.parse(localStorage.getItem("vetora_last_manual_backup_v1")||"null") }catch(e){ lb=null }
+    var at=(lb&&lb.at)?Date.parse(lb.at):0;
+    var days=at?Math.floor((Date.now()-at)/86400000):null;
+    if(days!==null&&days<7){ if(el&&el.parentNode) el.parentNode.removeChild(el); return }
+    if(!el){
+      el=document.createElement("div");
+      el.id=id; el.setAttribute("dir","rtl");
+      el.style.cssText="position:fixed;left:10px;right:10px;bottom:66px;z-index:100003;background:rgba(120,53,15,.95);border:1px solid rgba(245,158,11,.65);color:#FDE68A;border-radius:12px;padding:9px 12px;font:800 12px system-ui;text-align:center;box-shadow:0 6px 18px rgba(0,0,0,.35);cursor:pointer";
+      el.onclick=function(){ try{ el.style.display="none" }catch(e){} };
+      document.body.appendChild(el);
+    }
+    el.textContent = days===null
+      ? "لسه ما نزّلتش نسخة احتياطية على ملف — نزّلها من الإعدادات › المزامنة السحابية والأمان"
+      : ("بقالك "+days+" يوم من غير نسخة احتياطية على ملف — نزّل نسخة من الإعدادات");
+  }catch(e){}
+}
+window.__vetoraBackupNotice=backupNotice;
+document.addEventListener("vetora-backup-saved",function(){try{backupNotice()}catch(e){}});
+setTimeout(function(){try{backupNotice()}catch(e){}},7000);
+setInterval(function(){try{backupNotice()}catch(e){}},60000);
 function mountSnapButton(){
   if(document.getElementById("vt-snaps-btn"))return;
   var b=document.createElement("button");
