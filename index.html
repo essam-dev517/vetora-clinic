@@ -23653,14 +23653,31 @@ function vb({
             ("0" + (__now.getMonth() + 1)).slice(-2) +
             "-" +
             ("0" + __now.getDate()).slice(-2);
-          if (!__sd || __sd === __td) return null;
-          return o.jsx("div", {
-            className:
-              "p-3 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs font-bold leading-relaxed",
-            children:
+          var __oms = Number(e.openedAtMs) || 0;
+          var __hrs = __oms > 0 ? (Date.now() - __oms) / 3600000 : 0;
+          var __long = __oms > 0 && __hrs >= 12;
+          var __stale = !!__sd && __sd !== __td;
+          if (!__long && !__stale) return null;
+          var __h = Math.floor(__hrs);
+          var __msg;
+          if (__stale) {
+            __msg =
               "الوردية لسه مفتوحة من يوم " +
               __sd +
-              " — اقفلها الأول (نهاية اليوم / تقفيل الدرج) عشان أرقام النهاردة تطلع مظبوطة.",
+              (__oms > 0 ? " وبقالها " + __h + " ساعة" : "") +
+              " — اقفلها الأول (نهاية اليوم / تقفيل الدرج) عشان أرقام النهاردة تطلع مظبوطة.";
+          } else {
+            __msg =
+              "الوردية فاتحة بقالها " +
+              __h +
+              " ساعة، اقفلها (نهاية اليوم / تقفيل الدرج).";
+          }
+          var __hot = __stale || __hrs >= 24;
+          return o.jsx("div", {
+            className: __hot
+              ? "p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs font-bold leading-relaxed"
+              : "p-3 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs font-bold leading-relaxed",
+            children: __msg,
           });
         } catch (__e) {
           return null;
