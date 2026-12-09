@@ -738,6 +738,12 @@
       lastSync = new Date().toISOString();
       meta.lastSync = lastSync;
       meta.dirty = false;
+      // our own write moves the stamp too: take the new one straight away, so the watcher
+      // never mistakes our own save for another device's
+      try {
+        var __rr = await fetchRemote();
+        if (__rr) meta.stamp = String(__rr.updated_at || '') + '|' + String(__rr.version === undefined || __rr.version === null ? '' : __rr.version);
+      } catch (e) {}
       remoteOnlyPending = m.stats.remoteOnly || 0;
       saveMeta();
       setState('live');
@@ -790,6 +796,9 @@
           { status: 200, headers: { 'Content-Type': 'application/json' } });
       }
       var row = await fetchRemote();
+      // remember the stamp we just read: the watcher compares against it, so a change
+      // that lands between load and its first tick is still caught
+      try { meta.stamp = String((row && row.updated_at) || '') + '|' + String(row && row.version === undefined ? '' : row.version); saveMeta(); } catch (e) {}
       var __wid2 = wipeIdOf(row && row.payload);
       if (__wid2 && __wid2 !== meta.wipeId) {
         adoptWipe(row);
@@ -995,6 +1004,31 @@
     if (document.visibilityState === 'visible') syncNow('visible');
   });
   setInterval(function () { if (meta.dirty || state === 'offline' || state === 'error' || state === 'pending') syncNow('tick'); }, 15000);
+
+  /* ---------- someone else wrote? ---------- */
+  /* a clean, open device never used to read the row again, so a phone left on the
+   * dashboard kept yesterday's numbers until it was reloaded. This looks at the row's
+   * stamp every 20s and, when it moved under us, tells the page. It never writes. */
+  var watchBusy = false;
+  async function watchRemote() {
+    // one at a time: a slow network must never stack these up
+    if (watchBusy) return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    watchBusy = true;
+    try {
+      if (!online() || busy || restoring) return;
+      var row = await fetchRemote();
+      if (!row) return;
+      var stamp = String(row.updated_at || '') + '|' + String(row.version === undefined || row.version === null ? '' : row.version);
+      if (!meta.stamp) { meta.stamp = stamp; saveMeta(); return; }
+      if (stamp !== meta.stamp) {
+        meta.stamp = stamp;
+        saveMeta();
+        try { window.dispatchEvent(new CustomEvent('vetora-remote-change')); } catch (e) {}
+      }
+    } catch (e) {} finally { watchBusy = false; }
+  }
+  setInterval(function () { watchRemote(); }, 20000);
 
   /* a restore is itself an audited action, and it has to be appended to the log that
    * came back from the file. The app's audit state is the pre-restore one (empty after a
