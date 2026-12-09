@@ -43,6 +43,30 @@ On the device everything lives in localStorage, keyed `vetora_*_vN`:
 3. Commit, push to `main` with a token (repo scope, deleted straight after), then compare sha256 of `index.html`, `offline.js`, `sw.js` live against the repo and read the live site as the owner.
 4. QA: mock Supabase (`mock.py`, port 8791) plus puppeteer harnesses in `/downloads`; old clients from `/downloads/v47`. Two devices for anything that touches sync.
 
+## Screens, entry points and gates (read from the code, 10 Dec)
+
+- Shell: nav list `Fp` (~650k) renders `vb` dashboard, `bb` cashier, `wb` sales and reports, `Nb` inventory, `jb` payables, `_b` clinic, `kb` grooming, `Sb` staff, `Tb` expenses, `Rb` audit. Settings is `Eb`, opened from the sync badge in the sidebar, not from the nav.
+- Every money gate goes through one function, `Xr` (~641k): sales screen, settings, shift open and close, inventory edits, expense and staff deletion. It verifies `vetora_admin_pin_v6` through `window.VetoraPin` (PBKDF2, device-local, no recovery path). An employee device skips the PIN for shift open and close only.
+- Two device-level guards are injected scripts, not React: a read-only switch (`vetora_readonly_v5`) and the employee guard, both of which block clicks and submits whose button text matches a word list (تعديل, حذف, مرتجع, سداد...). The employee guard also hides the payables screen and shows a «جهاز موظف» chip.
+- Restore lives in its own injected script (`window.__vetoraRestore`): validate file, summary, PIN, safety snapshot, explicit confirm, then `replaceAll`. Snapshots: 30 on the device (`vetora_snapshots_v1`), one per day on first shift open, plus 8 cloud copies inside the row (`vetora_backups_v1`). The wipe (`window.__vetoraWipe`) takes both copies, verifies them, then replaces everything with an empty set.
+- Login gate: workspace code first (stored, unvalidated locally), then Supabase email and password. There are no per-person accounts; the only role is the device role, owner or employee.
+- Invoice numbers come from `window.VetoraInvoice`: a per-device four-character code plus a counter (`VET-XXXX-0001`), checked against the sales already on the device.
+- The receipt is a React modal (`vetora-printable-receipt`) with the clinic header, phones, items, paid and remaining, printed through `window.print()`. There is no PDF, no WhatsApp send and no thermal printer support.
+- A visit carries the clinical record: type, diagnosis, treatment, notes, weight, temperature, doctor, x-rays, sonar, labs, vaccines with cost and stock deduction, paid and remaining, next vaccine date. A PIN-gated «تعديل الزيارة» dialog (in the restore script, `window.__vetoraEditVisit`) edits only the clinical fields, never prices or items, and writes the change to the audit log. There are no attachments, no prescriptions and no dose reminders.
+- Storage is guarded: every local write is wrapped, and a write that fails (storage full or blocked) records a «فشل حفظ محلي» audit entry and fires an event instead of failing silently. The audit log is capped at 2,000 entries with an on-device archive for the overflow.
+- The drawer and every dashboard figure use one period rule: if a shift is open, records from `openedAtMs` onwards; otherwise records whose `date` equals today. Nothing auto-closes a shift.
+
 ## Known weak points
 
-See the audit notes; the big ones are the shift never auto-closing, the admin PIN having no recovery, a closed shift being resurrected by a stale device, no staff accounts, and no receipts or period locking.
+- Nothing auto-closes a shift, and the drawer sums from the shift's opening, not from midnight, so cash and sales bleed across days.
+- A closed shift can come back: `keepOpenShift` reopens a closed local copy when the open remote copy has no matching history record, and `foldShared` prefers an open shared shift over a closed local one.
+- The sidebar chip shows today's date beside «الوردية مفتوحة» even when the open shift is from an earlier day.
+- The open-shift routine has no guard for an existing open shift; it overwrites the date and opening cash and archives nothing.
+- The admin PIN has no recovery, lives only on the device, and a fresh device with the login can set its own, so it is a convenience lock, not protection.
+- No staff accounts or per-person permissions; one shared login and one shared PIN for the whole clinic.
+- Employee and read-only guards match button text, so a relabelled control or the PIN gets through.
+- No period lock: every report is recomputed from live rows, so a refund or edit rewrites a closed month.
+- No per-doctor revenue report, and no print or export of any report.
+- Restore needs the internet and the PIN, which is exactly what is missing in the moment it is needed.
+- The audit log is display-only: no export, no tamper evidence, and a restore replaces it with the file's log.
+- `foldShared` still has the documented quantity gap: an employee change to a field with no timestamp can be held back by the owner's older copy.
