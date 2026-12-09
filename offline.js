@@ -15,6 +15,11 @@
   var META_KEY = 'vetora_offline_sync_v1';
   var DEV_KEY = 'vetora_offline_dev_v1';
   var BRANCH = 'main';
+  var BRANCH_SHARED = 'shared';
+  var ROLE_KEY = 'vetora_role_v1';
+  var SHARED_KEYS = ['clients', 'inventory', 'grooming', 'sales', 'shift', 'clinicProfile'];
+  var OWNER_KEYS = ['expenses', 'payables', 'movements', 'auditLogs', 'wasteLogs', 'staffList', 'instapayPurchases', 'backups'];
+  var SALES_WINDOW_DAYS = 30;
   var ARRAYS = ['clients', 'inventory', 'payables', 'sales', 'expenses', 'grooming', 'auditLogs', 'wasteLogs', 'staffList', 'instapayPurchases', 'movements', 'backups'];
   var OBJS = ['shift', 'clinicProfile'];
   var LS = {
@@ -267,6 +272,181 @@
     return m.replace(/^vtrw-/, 'vtr-').replace(/[^a-zA-Z0-9_-]/g, '_');
   }
 
+  /* ---------- stage 2: role and the shared slice ---------- */
+  function roleLocal() {
+    // an explicit role on this device wins; otherwise an employee workspace code (vtrw-)
+    // makes the device an employee, exactly like the app's own screen guard does
+    var raw = null;
+    try { raw = localStorage.getItem(ROLE_KEY); } catch (e) { raw = null; }
+    if (raw) {
+      var v = String(raw).replace(/^"|"$/g, '');
+      if (v === 'employee') return 'employee';
+      if (v === 'owner') return 'owner';
+    }
+    try {
+      var wc = readJSON(WS_KEY, '');
+      if (typeof wc === 'string' && wc.indexOf('vtrw-') === 0) return 'employee';
+    } catch (e) {}
+    return 'owner';
+  }
+  var syncedRoles = null; // roles map from the shared row: device id -> owner | employee
+  function roleAllowedOwner() {
+    if (roleLocal() !== 'owner') return false;
+    if (meta.roleClaim === 'owner') return true;      // set only from the PIN-gated role switch
+    if (!syncedRoles) return true;                    // clinic has no roles map yet: bootstrap
+    return syncedRoles[devId] === 'owner';
+  }
+  /* stock quantity has one authority: the shared row. The owner row keeps the money fields
+   * (cost, supplier) per item but never the quantity, and every device takes the number from the
+   * shared copy by item id. One number, no delta, nothing to double count. */
+  var COST_FIELDS = ['buyPrice', 'cost', 'supplier', 'supplierId', 'supplierName'];
+  function stripQty(payload) {
+    var out = Object.assign({}, payload || {});
+    if (Array.isArray(out.inventory)) {
+      out.inventory = out.inventory.map(function (it) {
+        if (!it || typeof it !== 'object') return it;
+        var o = Object.assign({}, it);
+        delete o.quantity;
+        return o;
+      });
+    }
+    return out;
+  }
+  function attachQty(payload, sharedPayload) {
+    var out = Object.assign({}, payload || {});
+    var sp = sharedPayload || {};
+    if (!Array.isArray(sp.inventory) || !Array.isArray(out.inventory)) return out;
+    var qmap = {};
+    for (var i = 0; i < sp.inventory.length; i++) {
+      var it = sp.inventory[i];
+      if (it && it.id != null && it.quantity !== undefined) qmap[String(it.id)] = it.quantity;
+    }
+    out.inventory = out.inventory.map(function (x) {
+      if (!x || x.id == null) return x;
+      var q = qmap[String(x.id)];
+      return q === undefined ? x : Object.assign({}, x, { quantity: q });
+    });
+    return out;
+  }
+  function keepCostFields(payload, prevPayload) {
+    var out = Object.assign({}, payload || {});
+    var prev = {}, pin = (prevPayload && prevPayload.inventory) || [];
+    for (var i = 0; i < pin.length; i++) { var it = pin[i]; if (it && it.id != null) prev[String(it.id)] = it; }
+    if (!Array.isArray(out.inventory)) return out;
+    out.inventory = out.inventory.map(function (x) {
+      if (!x || x.id == null) return x;
+      var pv = prev[String(x.id)];
+      if (!pv) return x;
+      var o = Object.assign({}, x);
+      for (var f = 0; f < COST_FIELDS.length; f++) { var k = COST_FIELDS[f]; if (o[k] === undefined && pv[k] !== undefined) o[k] = pv[k]; }
+      return o;
+    });
+    return out;
+  }
+  function pickKeys(p, keys) {
+    var o = {};
+    if (!p) return o;
+    for (var i = 0; i < keys.length; i++) if (p[keys[i]] !== undefined) o[keys[i]] = p[keys[i]];
+    return o;
+  }
+  function stripOwnerFields(it) {
+    if (!it || typeof it !== 'object') return it;
+    var o = Object.assign({}, it);
+    delete o.buyPrice;
+    delete o.cost;
+    delete o.supplier;
+    delete o.supplierId;
+    delete o.supplierName;
+    return o;
+  }
+  function salesCutoff() {
+    var d = new Date(Date.now() - SALES_WINDOW_DAYS * 86400000);
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  }
+  /* what an employee device may hold, and what the owner publishes for it */
+  function sharedCopy(p) {
+    p = p || {};
+    var o = {};
+    for (var i = 0; i < SHARED_KEYS.length; i++) o[SHARED_KEYS[i]] = p[SHARED_KEYS[i]];
+    if (Array.isArray(o.inventory)) o.inventory = o.inventory.map(stripOwnerFields);
+    if (Array.isArray(o.sales)) {
+      var cut = salesCutoff();
+      o.sales = o.sales.filter(function (x) { return x && String(x.date || '') >= cut; });
+    }
+    return o;
+  }
+  function unionRows(a, b) {
+    var out = [], seen = {};
+    (Array.isArray(a) ? a : []).forEach(function (it) {
+      if (it && it.id != null) seen[String(it.id)] = out.length;
+      out.push(it);
+    });
+    (Array.isArray(b) ? b : []).forEach(function (it) {
+      if (!it || it.id == null) return;
+      var i = seen[String(it.id)];
+      if (i === undefined) { seen[String(it.id)] = out.length; out.push(it); return; }
+      var cur = out[i];
+      if (rowTs(it) > rowTs(cur)) {
+        var keep = Object.assign({}, it);
+        if (cur && cur.buyPrice !== undefined && keep.buyPrice === undefined) keep.buyPrice = cur.buyPrice;
+        out[i] = keep;
+      }
+    });
+    return out;
+  }
+  /* the owner row must carry what the employee devices wrote, or those sales never reach his screen.
+   * Rows are unioned by id and the newer copy (by row timestamp) wins; when neither copy carries a
+   * timestamp the owner's copy is kept. KNOWN GAP (open, not shipped as final): an employee's
+   * change to a field of an existing row that carries no timestamp - the stock quantity a sale took
+   * off - is therefore held back by the owner's older copy. Fixing it needs a quantity base per
+   * shared row; the two attempts tried here (three-way merge with baseS, shared-first tie-break)
+   * double-counted the quantity delta in QA, so neither is in this build. */
+  function foldShared(basePayload, srow) {
+    var out = Object.assign({}, basePayload || {});
+    if (!srow || !srow.payload) return out;
+    var sp = srow.payload;
+    for (var i = 0; i < SHARED_KEYS.length; i++) {
+      var k = SHARED_KEYS[i];
+      if (Array.isArray(sp[k])) out[k] = unionRows(out[k], sp[k]);
+      else if (sp[k] && typeof sp[k] === 'object' && !Array.isArray(sp[k]) && !out[k]) out[k] = sp[k];
+    }
+    try { out = attachQty(out, sp); } catch (e) {}
+    /* the day the employee opened, and the record he closed it with, have to show on the owner's
+     * row: a shared shift that is open beats a closed local one, and a shared shift that carries
+     * more closing records wins because those records are the day's cash reconciliation. The two
+     * histories are joined by record id so neither side loses an entry. */
+    try {
+      var ss = sp.shift, os = out.shift;
+      if (ss && typeof ss === 'object') {
+        var joinHist = function (a, b) {
+          var ids = {}, res = [];
+          var take = function (arr) {
+            for (var i2 = 0; i2 < (arr || []).length; i2++) {
+              var e2 = arr[i2];
+              if (!e2) continue;
+              var k2 = e2.id != null ? String(e2.id) : (String(e2.date || '') + '|' + String(e2.closedAt || ''));
+              if (ids[k2]) continue;
+              ids[k2] = 1;
+              res.push(e2);
+            }
+          };
+          take(b); take(a);
+          return res;
+        };
+        var shist = Array.isArray(ss.history) ? ss.history : [];
+        var ohist = Array.isArray(os && os.history) ? os.history : [];
+        if (!os) out.shift = ss;
+        else if (shist.length > ohist.length) out.shift = Object.assign({}, ss, { history: joinHist(ohist, shist) });
+        else if (ss.isOpen && !os.isOpen) out.shift = Object.assign({}, ss, { history: joinHist(ohist, shist) });
+        else if (ss.isOpen && os.isOpen) {
+          var newer = Number(ss.openedAtMs || 0) > Number(os.openedAtMs || 0) ? ss : os;
+          out.shift = Object.assign({}, newer, { history: joinHist(ohist, shist) });
+        } else if (shist.length) out.shift = Object.assign({}, os, { history: joinHist(ohist, shist) });
+      }
+    } catch (e) {}
+    return out;
+  }
+
   function localPayload() {
     var p = {};
     for (var i = 0; i < ARRAYS.length; i++) {
@@ -489,18 +669,20 @@
     var cfg = cloudCfg();
     return cfg.url + TABLE + (query || '');
   }
-  function wsQuery() {
+  function wsQuery(branch) {
     var ws = workspaceId();
     var cols = meta.hasVer === false ? 'payload,updated_at' : 'payload,updated_at,version';
-    return '?select=' + cols + '&workspace_id=eq.' + encodeURIComponent(ws) + '&branch_id=eq.' + encodeURIComponent(BRANCH) + '&limit=1';
+    return '?select=' + cols + '&workspace_id=eq.' + encodeURIComponent(ws) + '&branch_id=eq.' + encodeURIComponent(branch || BRANCH) + '&limit=1';
   }
-  async function fetchRemote() {
+  async function fetchRemote(branch) {
+    branch = branch || BRANCH;
+    if (branch !== BRANCH_SHARED && !roleAllowedOwner()) throw new Error('الجهاز ده مش مالك — مش مسموح يقرا بيانات المالك');
     var tok = await token();
     if (!tok) throw new Error('مفيش جلسة دخول');
-    var res = await origFetch(tableUrl(wsQuery()), { headers: headers({ Accept: 'application/json' }, tok), cache: 'no-store' });
+    var res = await origFetch(tableUrl(wsQuery(branch)), { headers: headers({ Accept: 'application/json' }, tok), cache: 'no-store' });
     if (!res.ok) {
       // the version column is missing until the SQL migration is run: fall back and remember it
-      if (res.status === 400 && meta.hasVer !== false) { meta.hasVer = false; saveMeta(); return fetchRemote(); }
+      if (res.status === 400 && meta.hasVer !== false) { meta.hasVer = false; saveMeta(); return fetchRemote(branch); }
       throw new Error('read ' + res.status);
     }
     var rows = await res.json();
@@ -517,7 +699,8 @@
   // the app ignores realtime echoes of its own writes (same updated_by) and, worse, pauses its
   // own saving for a moment when it applies a foreign one, so push under the app's own id
   var appOwner = null;
-  async function putRemote(payload, owner, expectVer) {
+  async function putRemote(payload, owner, expectVer, branch) {
+    branch = branch || BRANCH;
     payload = withMeta(payload);
     var tok = await token();
     if (!tok) throw new Error('مفيش جلسة دخول');
@@ -525,7 +708,7 @@
     var who = owner || appOwner || PUSH_OWNER;
     if (meta.hasVer && expectVer !== null && expectVer !== undefined) {
       // write only if the row is still the version this device read; no match means another device won
-      var q = '?workspace_id=eq.' + encodeURIComponent(workspaceId()) + '&branch_id=eq.' + encodeURIComponent(BRANCH) + '&version=eq.' + encodeURIComponent(String(expectVer));
+      var q = '?workspace_id=eq.' + encodeURIComponent(workspaceId()) + '&branch_id=eq.' + encodeURIComponent(branch) + '&version=eq.' + encodeURIComponent(String(expectVer));
       var res = await origFetch(tableUrl(q), {
         method: 'PATCH',
         headers: headers({ Prefer: 'return=representation' }, tok),
@@ -545,7 +728,7 @@
       var r1 = await origFetch(tableUrl('?on_conflict=workspace_id,branch_id'), {
         method: 'POST',
         headers: headers({ Prefer: 'resolution=merge-duplicates,return=minimal' }, tok),
-        body: JSON.stringify({ workspace_id: workspaceId(), branch_id: BRANCH, version: 0, payload: payload, updated_at: stamp, updated_by: who })
+        body: JSON.stringify({ workspace_id: workspaceId(), branch_id: branch, version: 0, payload: payload, updated_at: stamp, updated_by: who })
       });
       if (!r1.ok) {
         var t1 = '';
@@ -557,7 +740,7 @@
     var res2 = await origFetch(tableUrl('?on_conflict=workspace_id,branch_id'), {
       method: 'POST',
       headers: headers({ Prefer: 'resolution=merge-duplicates,return=minimal' }, tok),
-      body: JSON.stringify({ workspace_id: workspaceId(), branch_id: BRANCH, payload: payload, updated_at: stamp, updated_by: who })
+      body: JSON.stringify({ workspace_id: workspaceId(), branch_id: branch, payload: payload, updated_at: stamp, updated_by: who })
     });
     if (!res2.ok) {
       var t2 = '';
@@ -597,42 +780,164 @@
     } catch (e) {}
   }
 
+  /* a device whose copy of the day is stale (it was switched to employee and back, or it
+   * installed later) must not close a shift another device opened after it: the newer
+   * opening wins and the stale closed copy is dropped */
+  function keepOpenShift(merged, rowPayload) {
+    try {
+      var rs = rowPayload && rowPayload.shift;
+      var ms = merged && merged.shift;
+      if (!rs || !ms || !rs.isOpen || ms.isOpen) return merged;
+      // a real close carries the session it closed in its history; a stale copy does not
+      var hist = Array.isArray(ms.history) ? ms.history : [];
+      for (var i = 0; i < hist.length; i++) {
+        var e = hist[i];
+        if (!e) continue;
+        if (rs.openedAtMs && Number(e.openedAtMs || 0) === Number(rs.openedAtMs)) return merged;
+        if (e.openedAt && rs.openedAt && String(e.openedAt) === String(rs.openedAt)) return merged;
+      }
+      if (Number(rs.openedAtMs || 0) > Number(ms.openedAtMs || 0)) merged.shift = rs;
+    } catch (e) {}
+    return merged;
+  }
+
   /* read, merge, write only against the version we just read; on a clash re-read and merge again */
-  async function pushWithRetry(source) {
+  /* An old client (v47 and older) knows only one row: it writes its sale, and its stock
+   * number, into the owner row. The new owner device folds that sale into the shared row
+   * and takes the same lines off the shared number, so the sale is never stranded and the
+   * stock the employee sees matches. Idempotent: a sale already in the shared list is skipped. */
+  async function reconcileOrphanSales(mainPayload) {
+    if (roleLocal() === 'employee') return 0;
+    var srow = await fetchRemote(BRANCH_SHARED);
+    if (!srow || !srow.payload) return 0;
+    var sp = srow.payload;
+    var seen = {};
+    (sp.sales || []).forEach(function (x) { if (x && x.id != null) seen[String(x.id)] = 1; });
+    var orphans = (mainPayload && Array.isArray(mainPayload.sales) ? mainPayload.sales : []).filter(function (x) {
+      return x && x.id != null && !seen[String(x.id)];
+    });
+    if (!orphans.length) return 0;
+    var next = Object.assign({}, sp);
+    next.sales = (sp.sales || []).concat(orphans);
+    var inv = (sp.inventory || []).map(function (it) { return Object.assign({}, it); });
+    var idx = {};
+    inv.forEach(function (it, i) { if (it && it.id != null) idx[String(it.id)] = i; });
+    orphans.forEach(function (sale) {
+      (sale.items || []).forEach(function (line) {
+        if (!line || line.id == null) return;
+        var i = idx[String(line.id)];
+        if (i === undefined) return;
+        var qty = Number(line.qty || 0);
+        if (!qty) return;
+        inv[i].quantity = Math.max(0, Number(inv[i].quantity || 0) - qty);
+      });
+    });
+    next.inventory = inv;
+    var body = pickKeys(next, SHARED_KEYS);
+    body.roles = Object.assign({}, (sp.roles || {}), syncedRoles || {});
+    await putRemote(body, PUSH_OWNER, srow.version, BRANCH_SHARED);
+    return { count: orphans.length, payload: body };
+  }
+
+  async function pushWithRetry(source, branch) {
+    branch = branch || BRANCH;
+    var shared = branch === BRANCH_SHARED;
+    if (!meta.baseS) meta.baseS = { a: {}, o: {}, q: {} };
+    var base = shared ? meta.baseS : meta.base;
     var lastErr = null;
     for (var attempt = 0; attempt < 4; attempt++) {
-      var row = await fetchRemote();
+      var row = await fetchRemote(branch);
+      if (shared && row && row.payload && row.payload.roles) syncedRoles = row.payload.roles;
       var __wid = wipeIdOf(row && row.payload);
-      if (__wid && __wid !== meta.wipeId) {
+      if (!shared && __wid && __wid !== meta.wipeId) {
         adoptWipe(row);
         return { payload: row.payload, stats: { adoptedWipe: 1 } };
       }
       // a device that holds nothing must never push over a populated cloud row: adopt the cloud copy
-      if (emptyPayload(source) && row && !emptyPayload(row.payload)) {
+      if (!shared && emptyPayload(source) && row && !emptyPayload(row.payload)) {
         adoptRemote(row.payload);
         return { payload: row.payload, stats: { adoptedRemote: 1 } };
       }
-      var m = merge(row ? row.payload : null, source, meta.base);
+      var rowP = row ? row.payload : null;
+      var srcP = source;
+      if (shared) { rowP = stripQty(rowP); srcP = stripQty(source); }
+      var m = merge(rowP, srcP, base);
       var merged = m.payload;
-      var remoteH = row && row.payload ? hash(row.payload) : null;
+      if (shared) {
+        merged = pickKeys(merged, SHARED_KEYS);
+        var nextRoles = Object.assign({}, (row && row.payload && row.payload.roles) || syncedRoles || {});
+        nextRoles[devId] = meta.roleClaim === 'owner' || meta.roleClaim === 'employee' ? meta.roleClaim : roleLocal();
+        merged.roles = nextRoles;
+        syncedRoles = nextRoles;
+      } else {
+        try { merged = foldShared(merged, await fetchRemote(BRANCH_SHARED)); } catch (e) {}
+      }
+      merged = keepOpenShift(merged, row ? row.payload : null);
+      var toWrite = merged;
+      if (shared) {
+        // the row's number stays unless this device changed it since its last shared sync
+        try {
+          var bsQ = (meta.baseS && meta.baseS.q && meta.baseS.q.inventory) || {};
+          var rQ = {}, rinv = (row && row.payload && row.payload.inventory) || [];
+          for (var ri2 = 0; ri2 < rinv.length; ri2++) {
+            var r2 = rinv[ri2];
+            if (r2 && r2.id != null && r2.quantity !== undefined) rQ[String(r2.id)] = r2.quantity;
+          }
+          var srcQ = {}, sinv = Array.isArray(source && source.inventory) ? source.inventory : [];
+          for (var si2 = 0; si2 < sinv.length; si2++) { var s2 = sinv[si2]; if (s2 && s2.id != null && s2.quantity !== undefined) srcQ[String(s2.id)] = s2.quantity; }
+          if (Array.isArray(merged.inventory)) {
+            merged.inventory = merged.inventory.map(function (it) {
+              if (!it || it.id == null) return it;
+              var k2 = String(it.id), mineQ = srcQ[k2], rowQ = rQ[k2];
+              if (rowQ === undefined) return Object.assign({}, it, mineQ === undefined ? {} : { quantity: mineQ });
+              var b2 = bsQ[k2];
+              var localChanged = mineQ !== undefined && (b2 === undefined ? true : Number(b2) !== Number(mineQ));
+              return Object.assign({}, it, { quantity: localChanged ? mineQ : rowQ });
+            });
+          }
+        } catch (e) {}
+        toWrite = merged;
+      } else {
+        toWrite = keepCostFields(stripQty(merged), row ? row.payload : null);
+      }
+      var mine = shared ? pickKeys(toWrite, SHARED_KEYS) : toWrite;
+      var remoteH = row && row.payload ? hash(shared ? pickKeys(row.payload, SHARED_KEYS) : row.payload) : null;
       var __rm = (row && row.__meta) || { devices: [], signout: null };
       var __lm = metaState();
       var __metaDiff = hash({ d: __lm.devices, s: __lm.signout }) !== hash({ d: __rm.devices || [], s: __rm.signout || null });
-      if (hash(merged) !== remoteH || __metaDiff) {
+      if (hash(mine) !== remoteH || __metaDiff) {
         var owner = hash(merged) !== hash(source) ? PUSH_OWNER : null;
         try {
-          await putRemote(merged, owner, row ? row.version : null);
+          await putRemote(toWrite, owner, row ? row.version : null, branch);
         } catch (e) {
           if (e && e.conflict) { lastErr = e; continue; }
           throw e;
         }
       }
-      // the base has to describe what this device actually sent, not the merged result:
-      // a row another device added is not in this device's local state, and recording it in
-      // the base would make the next merge read it as "deleted here". It also must not be a
-      // fresh read of localStorage: anything the app saved while the write was in flight
-      // would then count as already synced and never get pushed.
-      meta.base = baseOf(source);
+      var newBase = baseOf(shared ? pickKeys(source, SHARED_KEYS) : source);
+      if (shared) meta.baseS = newBase; else meta.base = newBase;
+      if (shared && meta.roleClaim) { delete meta.roleClaim; }
+      if (!shared) {
+        try {
+          var rec = await reconcileOrphanSales(merged);
+          if (rec && rec.count) {
+            /* the fold landed in the shared row: rebuild this phone's copy from the two rows
+             * that now exist, so the owner's own screen shows the folded sale and the new number */
+            var mr = null;
+            try { mr = await fetchRemote(BRANCH); } catch (e) {}
+            var base2 = (mr && mr.payload) ? Object.assign({}, mr.payload) : merged;
+            merged = foldShared(base2, { payload: rec.payload });
+            try {
+              window.dispatchEvent(new CustomEvent('vetora-old-sale-folded', { detail: { count: rec.count } }));
+              var idleFor = Date.now() - Number(meta.lastInputMs || 0);
+              var focused = document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+              if (document.visibilityState !== 'hidden' && !focused && !meta.dirty && idleFor > Number(window.__vetoraIdleMs || 60000)) {
+                setTimeout(function () { try { location.reload(); } catch (e) {} }, 3000);
+              }
+            } catch (e) {}
+          }
+        } catch (e) {}
+      }
       cacheSet(merged);
       saveMeta();
       return m;
@@ -734,7 +1039,24 @@
     try {
       if (guardWorkspace()) { meta.dirty = false; saveMeta(); setState('live'); return; }
       var local = localPayload();
-      var m = await pushWithRetry(local);
+      var m;
+      if (roleLocal() === 'employee') {
+        m = await pushWithRetry(sharedCopy(local), BRANCH_SHARED);
+      } else {
+        m = await pushWithRetry(local, BRANCH);
+        if (!(m && m.stats && (m.stats.adoptedWipe || m.stats.adoptedRemote))) {
+          try { await pushWithRetry(sharedCopy(localPayload()), BRANCH_SHARED); } catch (e2) {}
+        }
+        // keep the owner-only sections on this phone in step with the row it just merged
+        // (a device that was switched to employee and back has them only in the cloud)
+        try {
+          var mp = (m && m.payload) || {};
+          for (var oi = 0; oi < OWNER_KEYS.length; oi++) {
+            var ok = OWNER_KEYS[oi];
+            if (Array.isArray(mp[ok]) && mp[ok].length) writeJSON(LS[ok], mp[ok]);
+          }
+        } catch (e3) {}
+      }
       lastSync = new Date().toISOString();
       meta.lastSync = lastSync;
       meta.dirty = false;
@@ -781,21 +1103,23 @@
   }
 
   async function handleRead(input, init) {
+    var __emp = roleLocal() === 'employee';
+    var __br = __emp ? BRANCH_SHARED : BRANCH;
     // Online: read the server row, but never let it overwrite work done on this
     // device while it was offline - merge first, then hand the app the merged row.
     try {
       if (guardWorkspace()) {
-        var r0 = await fetchRemote();
+        var r0 = await fetchRemote(__br);
         var p0 = (r0 && r0.payload) || {};
         // new workspace: this device holds nothing for it yet, so the base starts empty
         meta.base = { a: {}, o: {}, q: {} };
         meta.foreign = false;
         saveMeta();
         setState('live');
-        return new Response(JSON.stringify({ payload: p0, updated_at: (r0 && r0.updated_at) || new Date().toISOString() }),
+        return new Response(JSON.stringify({ payload: __emp ? pickKeys(p0, SHARED_KEYS) : p0, updated_at: (r0 && r0.updated_at) || new Date().toISOString() }),
           { status: 200, headers: { 'Content-Type': 'application/json' } });
       }
-      var row = await fetchRemote();
+      var row = await fetchRemote(__br);
       // remember the stamp we just read: the watcher compares against it, so a change
       // that lands between load and its first tick is still caught
       try { meta.stamp = String((row && row.updated_at) || '') + '|' + String(row && row.version === undefined ? '' : row.version); saveMeta(); } catch (e) {}
@@ -807,8 +1131,9 @@
       }
       // read the local state after the network round trip, not before: anything saved
       // while the read was in flight has to be part of the merge
-      var local = localPayload();
-      var base = meta.base;
+      var local = __emp ? sharedCopy(localPayload()) : localPayload();
+      if (__emp && !meta.baseS) meta.baseS = { a: {}, o: {}, q: {} };
+      var base = __emp ? meta.baseS : meta.base;
       var localH = hash(local);
       var merged, stats;
       if (emptyPayload(local)) {
@@ -818,7 +1143,10 @@
         var m = merge(row ? row.payload : null, local, base);
         merged = m.payload; stats = m.stats;
       }
-      var outRow = { payload: merged || {}, updated_at: (row && row.updated_at) || new Date().toISOString() };
+      if (!__emp && merged) {
+        try { merged = attachQty(merged, (await fetchRemote(BRANCH_SHARED)).payload); } catch (e) {}
+      }
+      var outRow = { payload: __emp ? pickKeys(merged || {}, SHARED_KEYS) : (merged || {}), updated_at: (row && row.updated_at) || new Date().toISOString() };
       var __rm2 = (row && row.__meta) || { devices: [], signout: null };
       var __lm2 = metaState();
       var __metaDiff2 = hash({ d: __lm2.devices, s: __lm2.signout }) !== hash({ d: __rm2.devices || [], s: __rm2.signout || null });
@@ -828,16 +1156,25 @@
         // the app is handed the merged row and adopts it as its state, so the base has to
         // become the merged state: leaving the old base here makes the app's next save look
         // like a fresh change and counts the other device's sale a second time.
-        meta.base = baseOfLocal(merged, local);
+        if (__emp) meta.baseS = baseOfLocal(merged, local); else meta.base = baseOfLocal(merged, local);
         // and local storage has to hold that same state: a row another device added sits in
         // the base now, so if it were missing from local storage the next merge would read
         // it as "deleted on this device" and drop it from the cloud
         if (!emptyPayload(merged)) {
-          for (var ci = 0; ci < ARRAYS.length; ci++) {
-            writeJSON(LS[ARRAYS[ci]], Array.isArray(merged[ARRAYS[ci]]) ? merged[ARRAYS[ci]] : []);
-          }
-          for (var oj = 0; oj < OBJS.length; oj++) {
-            writeJSON(LS[OBJS[oj]], merged[OBJS[oj]] == null ? null : merged[OBJS[oj]]);
+          if (__emp) {
+            // an employee device stores the shared slice only: the owner sections never land here
+            for (var si = 0; si < SHARED_KEYS.length; si++) {
+              var sk = SHARED_KEYS[si];
+              if (Array.isArray(merged[sk])) writeJSON(LS[sk], merged[sk]);
+              else if (merged[sk] !== undefined) writeJSON(LS[sk], merged[sk]);
+            }
+          } else {
+            for (var ci = 0; ci < ARRAYS.length; ci++) {
+              writeJSON(LS[ARRAYS[ci]], Array.isArray(merged[ARRAYS[ci]]) ? merged[ARRAYS[ci]] : []);
+            }
+            for (var oj = 0; oj < OBJS.length; oj++) {
+              writeJSON(LS[OBJS[oj]], merged[OBJS[oj]] == null ? null : merged[OBJS[oj]]);
+            }
           }
         }
         saveMeta();
@@ -866,20 +1203,24 @@
 
   async function handleWrite(input, init) {
     if (restoring) return fakeOk();
+    var __empW = roleLocal() === 'employee';
     var payload = null;
     try { var body = init && init.body; if (typeof body === 'string') { var pj = JSON.parse(body); payload = pj.payload; if (pj.updated_by) appOwner = pj.updated_by; } } catch (e) {}
     if (!payload) return origFetch(input, init);
     if (!online()) { meta.dirty = true; saveMeta(); setState('pending'); return fakeOk(); }
     if (guardWorkspace() || meta.foreign) { meta.dirty = true; saveMeta(); return fakeOk(); }
     var baseHasRows = false;
-    try { for (var bk in (meta.base && meta.base.a) || {}) { if (Object.keys(meta.base.a[bk] || {}).length) { baseHasRows = true; break; } } } catch (e) {}
+    try {
+      var __bw = (__empW ? (meta.baseS || {}) : (meta.base || {})).a || {};
+      for (var bk in __bw) { if (Object.keys(__bw[bk] || {}).length) { baseHasRows = true; break; } }
+    } catch (e) {}
     if (emptyPayload(payload) && baseHasRows) {
       // the app saved before it finished loading — never let that empty payload wipe the cloud
       meta.dirty = true; saveMeta(); setState(online() ? 'pending' : 'offline');
       return fakeOk();
     }
     try {
-      var m = await pushWithRetry(payload);
+      var m = await pushWithRetry(__empW ? sharedCopy(payload) : payload, __empW ? BRANCH_SHARED : BRANCH);
       meta.dirty = false;
       lastSync = new Date().toISOString();
       meta.lastSync = lastSync;
@@ -1077,7 +1418,52 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 
+  /* Rollback helper. The split keeps the stock number in the shared row only; an old client
+   * reads it from the owner row. Before rolling the site back, the owner opens the app with
+   * ?vetoraRestoreQty=1 and this copies the shared numbers into the owner row, so the old
+   * client shows the right stock instead of blanks. Idempotent, and it never touches money. */
+  async function restoreQuantities() {
+    if (roleLocal() === 'employee') return { ok: false, reason: 'employee-device' };
+    var srow = await fetchRemote(BRANCH_SHARED);
+    if (!srow || !srow.payload) return { ok: false, reason: 'no-shared-row' };
+    var row = await fetchRemote(BRANCH);
+    if (!row || !row.payload) return { ok: false, reason: 'no-owner-row' };
+    var qmap = {};
+    (srow.payload.inventory || []).forEach(function (it) { if (it && it.id != null && it.quantity !== undefined) qmap[String(it.id)] = it.quantity; });
+    var touched = 0;
+    var inv = (row.payload.inventory || []).map(function (it) {
+      if (!it || it.id == null || qmap[String(it.id)] === undefined) return it;
+      touched++;
+      return Object.assign({}, it, { quantity: qmap[String(it.id)] });
+    });
+    var next = Object.assign({}, row.payload, { inventory: inv });
+    await putRemote(next, PUSH_OWNER, row.version, BRANCH);
+    try { meta.base = baseOf(localPayload()); saveMeta(); } catch (e) {}
+    return { ok: true, items: touched };
+  }
+  window.__vetoraRestoreQty = restoreQuantities;
+
   window.__vetoraOffline = {
+    /* switching the device role: employee drops the owner sections from this phone and
+       only ever syncs the shared row; owner claims the role and pulls the full row again */
+    setRole: async function (r) {
+      r = r === 'employee' ? 'employee' : 'owner';
+      try { await syncNow('before-role-switch'); } catch (e) {}
+      if (r === 'employee') {
+        for (var i = 0; i < OWNER_KEYS.length; i++) { try { localStorage.removeItem(LS[OWNER_KEYS[i]]); } catch (e) {} }
+      }
+      meta.roleClaim = r;
+      meta.base = { a: {}, o: {}, q: {} };
+      meta.baseS = { a: {}, o: {}, q: {} };
+      delete meta.cache;
+      writeJSON(ROLE_KEY, r);
+      saveMeta();
+      try { await syncNow('role-switch'); } catch (e) {}
+      return r;
+    },
+    role: function () { return roleLocal(); },
+    ownerAllowed: function () { return roleAllowedOwner(); },
+    syncedRoles: function () { return syncedRoles; },
     version: 5,
     replaceAll: replaceAll,
     auditRestore: auditRestore,

@@ -35345,6 +35345,11 @@ function Eb({
               children: [
                 o.jsx("button", {
                   onClick: function () {
+                    var __o = window.__vetoraOffline;
+                    if (__o && __o.setRole) {
+                      __o.setRole("owner").then(function () { location.reload(); }, function () { location.reload(); });
+                      return;
+                    }
                     try { localStorage.setItem("vetora_role_v1", "owner"); } catch (e) {}
                     location.reload();
                   },
@@ -35354,6 +35359,11 @@ function Eb({
                 }),
                 o.jsx("button", {
                   onClick: function () {
+                    var __o = window.__vetoraOffline;
+                    if (__o && __o.setRole) {
+                      __o.setRole("employee").then(function () { location.reload(); }, function () { location.reload(); });
+                      return;
+                    }
                     try { localStorage.setItem("vetora_role_v1", "employee"); } catch (e) {}
                     location.reload();
                   },
@@ -36637,6 +36647,53 @@ function cfg(){try{var c=JSON.parse(localStorage.getItem("vetora_cloud_cfg_v5")|
 function sess(){try{var s=JSON.parse(localStorage.getItem(AUTH_KEY)||"null");return (s&&s.access_token)?s:null}catch(e){return null}}
 function saveSess(d){try{var u=(d.user&&d.user.email)||"";var s={access_token:d.access_token,refresh_token:d.refresh_token,expires_at:Date.now()+((d.expires_in||3600)*1000),email:u};localStorage.setItem(AUTH_KEY,JSON.stringify(s))}catch(e){}}
 window.addEventListener("vetora-auth-expired",function(){try{localStorage.removeItem(AUTH_KEY)}catch(e){};try{location.reload()}catch(e){}});
+/* a sale written by a device still on the old version was folded into the shared row */
+window.addEventListener('vetora-old-sale-folded', function (ev) {
+  try {
+    var n = (ev && ev.detail && ev.detail.count) || 1;
+    var bar = document.getElementById('vt-old-sale-bar');
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'vt-old-sale-bar';
+      bar.setAttribute('dir', 'rtl');
+      bar.style.cssText = 'position:fixed;left:12px;right:12px;bottom:14px;z-index:99998;background:rgba(245,158,11,.96);color:#3b2600;font:800 13px/1.7 system-ui,sans-serif;padding:11px 14px;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.35);display:flex;gap:10px;align-items:center';
+      document.body.appendChild(bar);
+    }
+    bar.textContent = 'فيه ' + n + ' عملية بيع من جهاز لسه على النسخة القديمة — اتضافت للمخزن واتخصمت من الأرقام';
+    var go = document.createElement('button');
+    go.textContent = 'تحديث';
+    go.style.cssText = 'margin-inline-start:auto;background:#3b2600;color:#ffd88a;border:0;border-radius:10px;font:800 12px system-ui;padding:7px 12px;cursor:pointer';
+    go.onclick = function () { try { location.reload(); } catch (e) {} };
+    bar.appendChild(go);
+    clearTimeout(bar.__t);
+    bar.__t = setTimeout(function () { try { bar.remove(); } catch (e) {} }, 12000);
+  } catch (e) {}
+});
+
+/* rollback helper: ?vetoraRestoreQty=1 copies the shared stock numbers into the owner row
+   so an old client reads the right stock again */
+(function(){
+  try {
+    var q = new URLSearchParams(location.search);
+    if (q.get('vetoraRestoreQty') !== '1') return;
+    window.addEventListener('load', function(){
+      setTimeout(function(){
+        try {
+          var f = window.__vetoraRestoreQty;
+          if (!f) return;
+          f().then(function(r){
+            var d = document.createElement('div');
+            d.setAttribute('dir','rtl');
+            d.style.cssText = 'position:fixed;left:12px;right:12px;bottom:14px;z-index:99999;background:#10B981;color:#04231A;font:800 14px system-ui,sans-serif;padding:12px 14px;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.35)';
+            d.textContent = (r && r.ok) ? ('تم رجوع أرقام المخزن لصف المالك — ' + r.items + ' صنف') : 'الرجوع ما اشتغلش';
+            document.body.appendChild(d);
+          });
+        } catch (e) {}
+      }, 4000);
+    });
+  } catch (e) {}
+})();
+
 /* another device changed the numbers: refresh if this phone is sitting idle, otherwise
    offer a tap. Never reloads under someone who is typing or mid-form. */
 (function(){
