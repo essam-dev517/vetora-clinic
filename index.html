@@ -25714,6 +25714,9 @@ function __ReorderList({ inventory: inv = [], onPick: pick }) {
         min: Number(p.minStock || 0),
         stock: __stk(p),
         supplier: String(p.supplierName || ""),
+        unit: (p.packagingType === "bag_kg" && Number(p.bagWeightKg) > 0)
+          ? "كيس"
+          : String(p.unitName || (p.packagingType === "bag_kg" ? "كجم" : "قطعة")),
       }))
       .sort((a, b) => a.qty - a.min - (b.qty - b.min));
   }, [inv]);
@@ -25774,7 +25777,7 @@ function __ReorderList({ inventory: inv = [], onPick: pick }) {
                         }),
                         o.jsx("span", {
                           className: "block text-[11px] text-[#94B8E8]",
-                          children: "الحد الأدنى: " + r.min,
+                          children: "الحد الأدنى: " + r.min + " " + r.unit,
                         }),
                       ],
                     }),
@@ -31959,7 +31962,7 @@ function Nb({
       name: "",
       category: "رمل قطط",
       supplierName: "",
-      packagingType: "bag_kg",
+      packagingType: "unit",
       bagCount: "5",
       bagWeightKg: "10",
       quantity: "10",
@@ -31989,13 +31992,14 @@ function Nb({
     [P, C] = E.useState("منتهي الصلاحية"),
     [__exSel, __setExSel] = E.useState(""),
     B = (_) => {
-      const W = _ === "دراي فود" || _ === "رمل قطط",
-        Q = _ === "سوفت فود وباوتشات";
+      const Q = _ === "سوفت فود وباوتشات";
       v((ie) => ({
         ...ie,
         category: _,
-        packagingType: W ? "bag_kg" : "unit",
-        unitName: Q ? "باوتش / علبة" : "قطعة",
+        unitName:
+          !ie.unitName || ie.unitName === "قطعة" || ie.unitName === "باوتش / علبة"
+            ? (Q ? "باوتش / علبة" : "قطعة")
+            : ie.unitName,
       }));
       __setExSel("");
     },
@@ -32191,7 +32195,7 @@ function Nb({
           name: "",
           category: ue.category,
           supplierName: "",
-          packagingType: W ? "bag_kg" : "unit",
+          packagingType: "unit",
           bagCount: "5",
           bagWeightKg: "10",
           quantity: "10",
@@ -33205,6 +33209,81 @@ function Nb({
                               v({ ...f, unitName: _.target.value }),
                             className:
                               "w-full px-3 py-2 rounded-xl vetora-input text-sm",
+                          }),
+                          o.jsx("div", {
+                            className: "flex flex-wrap gap-1.5 mt-1.5",
+                            children: [
+                            o.jsx("button", {
+                              type: "button",
+                              onClick: () => v({ ...f, unitName: "كيس" }),
+                              className:
+                                "px-2 py-1 rounded-lg text-[11px] font-extrabold " +
+                                (f.unitName === "كيس"
+                                  ? "bg-[#0077FF]/30 border border-[#0099FF]/60 text-white"
+                                  : "bg-[#0B1E3D] border border-[#1E498A]/60 text-[#94B8E8]"),
+                              children: "كيس",
+                            }),
+                            o.jsx("button", {
+                              type: "button",
+                              onClick: () => v({ ...f, unitName: "كيلو" }),
+                              className:
+                                "px-2 py-1 rounded-lg text-[11px] font-extrabold " +
+                                (f.unitName === "كيلو"
+                                  ? "bg-[#0077FF]/30 border border-[#0099FF]/60 text-white"
+                                  : "bg-[#0B1E3D] border border-[#1E498A]/60 text-[#94B8E8]"),
+                              children: "كيلو",
+                            }),
+                            o.jsx("button", {
+                              type: "button",
+                              onClick: () => v({ ...f, unitName: "علبة" }),
+                              className:
+                                "px-2 py-1 rounded-lg text-[11px] font-extrabold " +
+                                (f.unitName === "علبة"
+                                  ? "bg-[#0077FF]/30 border border-[#0099FF]/60 text-white"
+                                  : "bg-[#0B1E3D] border border-[#1E498A]/60 text-[#94B8E8]"),
+                              children: "علبة",
+                            }),
+                            o.jsx("button", {
+                              type: "button",
+                              onClick: () => v({ ...f, unitName: "شريط" }),
+                              className:
+                                "px-2 py-1 rounded-lg text-[11px] font-extrabold " +
+                                (f.unitName === "شريط"
+                                  ? "bg-[#0077FF]/30 border border-[#0099FF]/60 text-white"
+                                  : "bg-[#0B1E3D] border border-[#1E498A]/60 text-[#94B8E8]"),
+                              children: "شريط",
+                            }),
+                            o.jsx("button", {
+                              type: "button",
+                              onClick: () => v({ ...f, unitName: "قطعة" }),
+                              className:
+                                "px-2 py-1 rounded-lg text-[11px] font-extrabold " +
+                                (f.unitName === "قطعة"
+                                  ? "bg-[#0077FF]/30 border border-[#0099FF]/60 text-white"
+                                  : "bg-[#0B1E3D] border border-[#1E498A]/60 text-[#94B8E8]"),
+                              children: "قطعة",
+                            }),
+                            o.jsx("button", {
+                              type: "button",
+                              onClick: () => v({ ...f, unitName: "زجاجة" }),
+                              className:
+                                "px-2 py-1 rounded-lg text-[11px] font-extrabold " +
+                                (f.unitName === "زجاجة"
+                                  ? "bg-[#0077FF]/30 border border-[#0099FF]/60 text-white"
+                                  : "bg-[#0B1E3D] border border-[#1E498A]/60 text-[#94B8E8]"),
+                              children: "زجاجة",
+                            }),
+                            o.jsx("button", {
+                              type: "button",
+                              onClick: () => v({ ...f, unitName: "أمبولة" }),
+                              className:
+                                "px-2 py-1 rounded-lg text-[11px] font-extrabold " +
+                                (f.unitName === "أمبولة"
+                                  ? "bg-[#0077FF]/30 border border-[#0099FF]/60 text-white"
+                                  : "bg-[#0B1E3D] border border-[#1E498A]/60 text-[#94B8E8]"),
+                              children: "أمبولة",
+                            })
+                            ],
                           }),
                         ],
                       }),
