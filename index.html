@@ -29200,6 +29200,7 @@ function __animalsIndex({
             children: [
               o.jsxs("div", {
                 children: [
+                  o.jsx("div", { id: "vt-due-mount" }),
                   o.jsx("h3", {
                     className: "text-base font-extrabold text-white",
                     children: "كل الحيوانات في العيادة",
@@ -29387,6 +29388,13 @@ function __animalsIndex({
                                 className:
                                   "block mt-1 text-[10px] font-extrabold text-rose-300",
                                 children: ["متبقي ", R(r.rem)],
+                              })
+                            : null,
+                          r.nextVac
+                            ? o.jsxs("span", {
+                                className:
+                                  "block mt-1 text-[10px] font-extrabold text-amber-300",
+                                children: ["التطعيم الجاي: " + r.nextVac],
                               })
                             : null,
                         ],
@@ -39309,6 +39317,15 @@ function __vetoraEditVisit(clientId,visitId){
       inp.style.cssText="width:100%;padding:8px 10px;border-radius:10px;border:1px solid #1E498A;background:#030D21;color:#fff;font:700 13px system-ui";
       card.appendChild(lab);card.appendChild(inp);inputs[f[0]]=inp;
     });
+    var doseHead=document.createElement("div");doseHead.style.cssText="margin-top:14px;font-size:11px;font-weight:900;color:#66B8FF";doseHead.textContent="خطة جرعات (اختياري)";
+    card.appendChild(doseHead);
+    var dIn={};
+    [["drug","الدواء"],["perDay","كل كام ساعة"],["days","عدد الأيام"]].forEach(function(f){
+      var lab=document.createElement("label");lab.style.cssText="display:block;font-size:11px;font-weight:800;color:#94B8E8;margin:8px 0 4px";lab.textContent=f[1];
+      var inp=document.createElement("input");inp.type=f[0]==="drug"?"text":"number";inp.value="";inp.setAttribute("data-dose",f[0]);
+      inp.style.cssText="width:100%;padding:8px 10px;border-radius:10px;border:1px solid #1E498A;background:#030D21;color:#fff;font:700 13px system-ui";
+      card.appendChild(lab);card.appendChild(inp);dIn[f[0]]=inp;
+    });
     var row=document.createElement("div");row.style.cssText="display:flex;gap:8px;margin-top:14px";
     var save=document.createElement("button");save.type="button";save.textContent="حفظ التعديل";
     save.style.cssText="flex:1;background:#0077FF;color:#fff;border:0;border-radius:12px;padding:10px;font:800 13px system-ui;cursor:pointer";
@@ -39322,10 +39339,16 @@ function __vetoraEditVisit(clientId,visitId){
         var nv=String(inputs[f[0]].value||"").trim(),ov=String(v[f[0]]||"").trim();
         if(nv!==ov)changes.push({field:f[1],key:f[0],from:ov,to:nv});
       });
-      if(!changes.length){try{toast("مفيش أي تغيير")}catch(e){}wrap.remove();return}
+      var drug=String(dIn.drug.value||"").trim();
+      if(!changes.length&&!drug){try{toast("مفيش أي تغيير")}catch(e){}wrap.remove();return}
       var ok=false;
       try{ok=await askPin()}catch(e){ok=false}
       if(!ok)return;
+      var dose=null;
+      if(drug){
+        var startISO=String(v.date||"").trim()||new Date().toISOString().slice(0,10);
+        dose={id:"dose-"+Date.now(),drug:drug,perDay:Math.max(1,Number(dIn.perDay.value)||1),days:Math.max(1,Number(dIn.days.value)||1),startDate:startISO,by:String(v.doctor||""),at:new Date().toISOString()};
+      }
       var cl2=readJSON(LS.clients,[]);
       cl2=(cl2||[]).map(function(c2){
         if(!c2||c2.id!==clientId)return c2;
@@ -39337,13 +39360,22 @@ function __vetoraEditVisit(clientId,visitId){
           o.editedFields=changes.map(function(ch){return ch.key});
           return o;
         });
-        return Object.assign({},c2,{visits:nvs});
+        var np=(c2.pets||[]).map(function(pp){
+          if(!dose)return pp;
+          if(String(pp.name||"")!==String(v.petName||""))return pp;
+          var plan=Array.isArray(pp.dosePlan)?pp.dosePlan.slice():[];
+          plan.unshift(dose);
+          return Object.assign({},pp,{dosePlan:plan});
+        });
+        return Object.assign({},c2,{pets:np,visits:nvs});
       });
       try{localStorage.setItem(LS.clients,JSON.stringify(cl2))}catch(e){try{toast("مش قادرين نحفظ التعديل")}catch(_){}return}
       try{
         var a=readJSON(LS.auditLogs,[]);if(!Array.isArray(a))a=[];
         var d=new Date();
-        a.unshift({id:"aud-visit-edit-"+Date.now(),date:d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2),time:d.toLocaleTimeString("ar-EG"),ts:d.getTime(),actionType:"تعديل زيارة",target:String(c.name||"")+" — "+String(v.date||""),details:changes.map(function(ch){return ch.field+": "+(ch.from||"—")+" ⬅ "+(ch.to||"—")}).join(" | "),severity:"warning"});
+        var det=changes.map(function(ch){return ch.field+": "+(ch.from||"—")+" ⬅ "+(ch.to||"—")}).join(" | ");
+        if(dose)det=(det?det+" | ":"")+"خطة جرعات: "+dose.drug+" كل "+dose.perDay+" ساعة لمدة "+dose.days+" يوم";
+        a.unshift({id:"aud-visit-edit-"+Date.now(),date:d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2),time:d.toLocaleTimeString("ar-EG"),ts:d.getTime(),actionType:dose?"تعديل زيارة وخطة جرعات":"تعديل زيارة",target:String(c.name||"")+" — "+String(v.date||""),details:det,severity:"warning"});
         localStorage.setItem(LS.auditLogs,JSON.stringify(a.slice(0,2000)));
       }catch(e){}
       wrap.remove();
@@ -40022,6 +40054,121 @@ setInterval(bar, 15000);
   }
   setInterval(paint,2000);
   setTimeout(paint,3000);
+})();
+</script>
+
+<script>
+/* ---------- due reminders: vaccine next dates and dose plans, per animal ----------
+   Reads the same local keys the app uses (vetora_clients_v5) so it never holds a
+   second copy of the data. Vaccine due = the latest nextVaccineDate on that pet's
+   visits. Dose due = startDate + days - 1 from pet.dosePlan (written by the
+   PIN-gated visit edit dialog). */
+(function(){
+  var CL='vetora_clients_v5';
+  function rd(){try{var a=JSON.parse(localStorage.getItem(CL)||'[]');return Array.isArray(a)?a:[]}catch(e){return []}}
+  function iso(d){var p=function(n){return ('0'+n).slice(-2)};return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())}
+  function today(){return iso(new Date())}
+  function parse(s){var m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s||''));return m?new Date(Number(m[1]),Number(m[2])-1,Number(m[3])):null}
+  function addDays(s,n){var d=parse(s);if(!d)return '';d.setDate(d.getDate()+n);return iso(d)}
+  function diffDays(s){var d=parse(s);if(!d)return 99999;var t=parse(today());return Math.round((d-t)/86400000)}
+  function statusOf(n){if(n<0)return 'overdue';if(n===0)return 'today';if(n<=7)return 'week';if(n<=30)return 'month';return 'later'}
+  function items(){
+    var out=[],t=today();
+    rd().forEach(function(c){
+      if(!c||typeof c!=='object')return;
+      var pets=Array.isArray(c.pets)?c.pets:[];
+      var visits=Array.isArray(c.visits)?c.visits:[];
+      pets.forEach(function(p){
+        if(!p||!p.name)return;
+        var vac='';
+        visits.forEach(function(v){
+          if(!v||String(v.petName||'')!==String(p.name))return;
+          var d=String(v.nextVaccineDate||'').trim();
+          if(d&&d>vac)vac=d;
+        });
+        if(vac)out.push({kind:'vaccine',label:'تطعيم',pet:String(p.name),type:String(p.type||''),client:String(c.name||''),phone:String(c.phone||''),clientId:String(c.id||''),due:vac,days:diffDays(vac),status:statusOf(diffDays(vac))});
+        (Array.isArray(p.dosePlan)?p.dosePlan:[]).forEach(function(d){
+          if(!d||!d.startDate)return;
+          var end=addDays(d.startDate,Math.max(1,Number(d.days)||1)-1);
+          var n=diffDays(end);
+          out.push({kind:'dose',label:'جرعة '+(d.drug||''),pet:String(p.name),type:String(p.type||''),client:String(c.name||''),phone:String(c.phone||''),clientId:String(c.id||''),due:end,days:n,status:statusOf(n),perDay:Math.max(1,Number(d.perDay)||1),start:d.startDate});
+        });
+      });
+    });
+    out.sort(function(a,b){return a.due<b.due?-1:a.due>b.due?1:0});
+    return out;
+  }
+  var FILTERS=[['all','الكل'],['overdue','متأخر'],['today','النهارده'],['week','خلال أسبوع'],['month','خلال شهر']];
+  var filter='all';
+  function match(it,f){
+    if(f==='all')return true;
+    if(f==='overdue')return it.days<0;
+    if(f==='today')return it.days===0;
+    if(f==='week')return it.days>=0&&it.days<=7;
+    if(f==='month')return it.days>=0&&it.days<=30;
+    return true;
+  }
+  function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(m){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]})}
+  function when(it){
+    if(it.days<0)return 'متأخر '+Math.abs(it.days)+' يوم';
+    if(it.days===0)return 'النهارده';
+    if(it.days===1)return 'بكرة';
+    return 'بعد '+it.days+' يوم';
+  }
+  function colour(it){
+    if(it.days<0)return {bg:'rgba(244,63,94,.14)',fg:'#FDA4AF',bd:'rgba(244,63,94,.45)'};
+    if(it.days===0)return {bg:'rgba(251,191,36,.14)',fg:'#FCD34D',bd:'rgba(251,191,36,.45)'};
+    if(it.days<=7)return {bg:'rgba(0,163,255,.12)',fg:'#66B8FF',bd:'rgba(0,163,255,.4)'};
+    return {bg:'rgba(148,184,232,.1)',fg:'#94B8E8',bd:'rgba(148,184,232,.3)'};
+  }
+  function render(mount){
+    var all=items(),shown=all.filter(function(it){return match(it,filter)});
+    var counts={all:all.length,overdue:all.filter(function(i){return i.days<0}).length,today:all.filter(function(i){return i.days===0}).length,week:all.filter(function(i){return i.days>=0&&i.days<=7}).length,month:all.filter(function(i){return i.days>=0&&i.days<=30}).length};
+    var h='<div style="border:1px solid rgba(0,163,255,.28);background:#04122c;border-radius:14px;padding:12px;margin-bottom:12px" dir="rtl">';
+    h+='<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">';
+    h+='<div style="font:900 13px system-ui;color:#fff">المستحق: تطعيمات وجرعات</div>';
+    h+='<div style="display:flex;gap:6px;flex-wrap:wrap">';
+    FILTERS.forEach(function(f){
+      var on=f[0]===filter;
+      h+='<button type="button" data-vtdue="'+f[0]+'" style="cursor:pointer;border:1px solid '+(on?'#00A3FF':'rgba(30,73,138,.7)')+';background:'+(on?'#00A3FF':'#030D21')+';color:'+(on?'#fff':'#94B8E8')+';border-radius:9px;padding:5px 9px;font:800 11px system-ui">'+esc(f[1])+' ('+(counts[f[0]]||0)+')</button>';
+    });
+    h+='</div></div>';
+    if(!shown.length){
+      h+='<div style="margin-top:10px;border:1px dashed rgba(30,73,138,.6);border-radius:10px;padding:14px;text-align:center;font:800 11px system-ui;color:#94B8E8">مفيش حاجة مستحقة في الفلتر ده</div>';
+    }else{
+      h+='<div style="margin-top:10px;display:flex;flex-direction:column;gap:6px">';
+      shown.slice(0,40).forEach(function(it){
+        var c=colour(it);
+        h+='<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;background:'+c.bg+';border:1px solid '+c.bd+';border-radius:10px;padding:7px 10px">';
+        h+='<div style="min-width:0"><div style="font:900 12px system-ui;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(it.pet)+' <span style="font-weight:800;color:#94B8E8">• '+esc(it.client)+(it.phone?' • '+esc(it.phone):'')+'</span></div>';
+        h+='<div style="font:800 10px system-ui;color:#94B8E8;margin-top:2px">'+esc(it.label)+(it.kind==='dose'?' كل '+it.perDay+' ساعة':'')+'</div></div>';
+        h+='<div style="text-align:left;white-space:nowrap"><div style="font:900 11px system-ui;color:'+c.fg+'">'+esc(when(it))+'</div><div style="font:800 10px system-ui;color:#94B8E8">'+esc(it.due)+'</div></div>';
+        h+='</div>';
+      });
+      h+='</div>';
+    }
+    h+='</div>';
+    mount.innerHTML=h;
+    var bs=mount.querySelectorAll('[data-vtdue]');
+    for(var i=0;i<bs.length;i++){
+      bs[i].onclick=function(){filter=this.getAttribute('data-vtdue');render(mount)};
+    }
+  }
+  function sig(){
+    return filter+'|'+JSON.stringify(items().map(function(i){return [i.pet,i.kind,i.label,i.due]}));
+  }
+  var last='';
+  function tick(){
+    var m=document.getElementById('vt-due-mount');
+    if(!m)return;
+    var now=sig();
+    if(now===last)return;
+    last=now;
+    try{render(m)}catch(e){}
+  }
+  window.__vtDue={items:items,counts:function(){var a=items();return {all:a.length,overdue:a.filter(function(i){return i.days<0}).length,today:a.filter(function(i){return i.days===0}).length,week:a.filter(function(i){return i.days>=0&&i.days<=7}).length,month:a.filter(function(i){return i.days>=0&&i.days<=30}).length}},setFilter:function(f){filter=f;last='';tick()},getFilter:function(){return filter}};
+  setInterval(tick,1200);
+  setTimeout(tick,2500);
 })();
 </script>
 </body></html>
