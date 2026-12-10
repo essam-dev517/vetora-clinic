@@ -831,9 +831,15 @@
     var cfg = cloudCfg();
     return cfg.url + TABLE + (query || '');
   }
+  /* the version column may be missing on a project that has not run sql/01 yet. When a select
+   * with `version` comes back 400 we stop asking for a while, but only for a while: the old
+   * flag was one-way, so a device that once saw the 400 wrote unguarded for the rest of its
+   * life with no symptom. It now asks again on the next sync after VER_RETRY_MS. */
+  var VER_RETRY_MS = 10 * 60 * 1000;
   function wsQuery(branch) {
     var ws = workspaceId();
-    var cols = meta.hasVer === false ? 'payload,updated_at' : 'payload,updated_at,version';
+    var verOff = meta.hasVer === false && (Date.now() - Number(meta.verOffAt || 0)) < VER_RETRY_MS;
+    var cols = verOff ? 'payload,updated_at' : 'payload,updated_at,version';
     return '?select=' + cols + '&workspace_id=eq.' + encodeURIComponent(ws) + '&branch_id=eq.' + encodeURIComponent(branch || BRANCH) + '&limit=1';
   }
   async function fetchRemote(branch) {
@@ -844,12 +850,12 @@
     var res = await origFetch(tableUrl(wsQuery(branch)), { headers: headers({ Accept: 'application/json' }, tok), cache: 'no-store' });
     if (!res.ok) {
       // the version column is missing until the SQL migration is run: fall back and remember it
-      if (res.status === 400 && meta.hasVer !== false) { meta.hasVer = false; saveMeta(); return fetchRemote(branch); }
+      if (res.status === 400 && meta.hasVer !== false) { meta.hasVer = false; meta.verOffAt = Date.now(); saveMeta(); return fetchRemote(branch); }
       throw new Error('read ' + res.status);
     }
     var rows = await res.json();
     var row = Array.isArray(rows) ? rows[0] : rows;
-    if (row && typeof row.version !== 'undefined' && meta.hasVer !== true) { meta.hasVer = true; saveMeta(); }
+    if (row && typeof row.version !== 'undefined' && meta.hasVer !== true) { meta.hasVer = true; meta.verOffAt = 0; saveMeta(); }
     if (row && row.payload) {
       row.__meta = absorbMeta(row.payload);
       var __stripped = {};
