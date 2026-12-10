@@ -24665,9 +24665,9 @@ function vb({
                                     className: "text-[#94B8E8] mt-0.5",
                                     children: [
                                       "المتوقع: ",
-                                      R(p.expectedCash),
+                                      p.expectedCash === null || p.expectedCash === undefined ? "—" : R(p.expectedCash),
                                       " | الفعلي: ",
-                                      R(p.actualCash),
+                                      p.actualCash === null || p.actualCash === undefined ? "—" : R(p.actualCash),
                                     ],
                                   }),
                                   Number(p.refundCount || 0) > 0
@@ -24708,8 +24708,9 @@ function vb({
                                 ],
                               }),
                               o.jsx("span", {
-                                className: `px-2.5 py-1 rounded-lg font-extrabold ${p.diff === 0 ? "bg-emerald-500/20 text-emerald-300" : p.diff > 0 ? "bg-[#0077FF]/20 text-[#00A3FF]" : "bg-rose-500/20 text-rose-300"}`,
+                                className: `px-2.5 py-1 rounded-lg font-extrabold ${p.actualCash === null || p.actualCash === undefined ? "bg-amber-500/20 text-amber-300" : p.diff === 0 ? "bg-emerald-500/20 text-emerald-300" : p.diff > 0 ? "bg-[#0077FF]/20 text-[#00A3FF]" : "bg-rose-500/20 text-rose-300"}`,
                                 children: (function () {
+                                  if (p.actualCash === null || p.actualCash === undefined) return "من غير عدّ كاش";
                                   var __df = Number(p.diff || 0);
                                   if (__df === 0) return "مظبوط ✓";
                                   return (__df > 0 ? "زيادة +" : "عجز ") + R(__df);
@@ -27192,11 +27193,11 @@ function __DaysArchive({
                               " ← ",
                               h.closedAt,
                               " • المتوقع ",
-                              R(h.expectedCash),
+                              h.expectedCash === null || h.expectedCash === undefined ? "—" : R(h.expectedCash),
                               " • الفعلي ",
-                              R(h.actualCash),
+                              h.actualCash === null || h.actualCash === undefined ? "—" : R(h.actualCash),
                               " • الفرق ",
-                              R(h.diff),
+                              h.diff === null || h.diff === undefined ? "—" : R(h.diff),
                             ],
                           },
                           h.id,
@@ -38447,13 +38448,46 @@ function cashGate(stale){
       var hist=Array.isArray(sh.history)?sh.history.slice():[];
       if(stale){
         var closed={};for(var k in stale){if(Object.prototype.hasOwnProperty.call(stale,k))closed[k]=stale[k]}
+        /* a day closed here has to carry the same reconciliation the dashboard close writes:
+           the expected cash of the shift window, the counted cash, and the gap. Without it the
+           closing log showed «المتوقع: ٠» and «مظبوط ✓» for every day closed from this gate. */
+        var __fromMs=Number(stale.openedAtMs||0);
+        var __gTs=function(r){if(!r)return NaN;if(r.ts!=null&&isFinite(Number(r.ts)))return Number(r.ts);var m=/(\d{13})/.exec(String(r.id||""));return m?Number(m[1]):NaN};
+        var __gPays=function(x){if(!x)return [];if(Array.isArray(x.payments)&&x.payments.length)return x.payments.map(function(q){return {m:String((q&&q.method)||"كاش"),a:Number((q&&q.amount)||0)}}).filter(function(q){return q.a>0});var mm=String(x.paymentMethod||"كاش"),aa=Number(x.paid||0);return aa>0?[{m:mm,a:aa}]:[]};
+        var __gWin=function(r){var ms=__gTs(r);if(isFinite(ms))return ms>=__fromMs;return String((r&&r.date)||"")>=String(stale.date||"")};
+        var __gRd=function(k){try{var v2=JSON.parse(localStorage.getItem(k)||"[]");return Array.isArray(v2)?v2:[]}catch(e){return []}};
+        var __cs=0,__vs=0,__is=0,__de=0,__sc=0;
+        __gRd("vetora_sales_v5").forEach(function(x){if(!x||x.status==="مرتجع"||!__gWin(x))return;__gPays(x).forEach(function(q){if(q.m==="كاش")__cs+=q.a;else if(q.m==="فيزا")__vs+=q.a;else if(q.m==="إنستاباي")__is+=q.a})});
+        __gRd("vetora_expenses_v5").forEach(function(x){if(x&&x.source==="درج الكاش"&&__gWin(x))__de+=Number(x.amount||0)});
+        __gRd("vetora_payables_v5").forEach(function(x){(x&&x.payments||[]).forEach(function(q){if(q&&q.source==="درج الكاش"&&__gWin(q))__sc+=Number(q.amount||0)})});
+        var __ref=__gRd("vetora_movements_v1").filter(function(m){return m&&m.type==="refund"&&__gWin(m)});
+        var __exp=Number((Number(stale.openingCash||0)+__cs+Number(stale.debtCollectionsCash||0)-__de-__sc-Number(stale.refundsCash||0)).toFixed(2));
         closed.isOpen=false;closed.closedAt=hhmm();closed.closedAtMs=Date.now();closed.actualCash=v;closed.closedBy="gate";
+        closed.expectedCash=__exp;closed.diff=Number((Number(v)-__exp).toFixed(2));
+        closed.cashSales=Number(__cs.toFixed(2));closed.visaTotal=Number(__vs.toFixed(2));closed.instapayTotal=Number(__is.toFixed(2));
+        closed.expensesTotal=Number(__de.toFixed(2));closed.supplierCash=Number(__sc.toFixed(2));
+        closed.debtCollections=Number(Number(stale.debtCollectionsCash||0).toFixed(2));closed.refunds=Number(Number(stale.refundsCash||0).toFixed(2));
+        closed.refundCount=__ref.length;closed.refundTotal=Number(__ref.reduce(function(n,m){return n+Number(m.amount||0)},0).toFixed(2));
+        closed.refundList=__ref.map(function(m){return {num:String(m.refLabel||m.refId||""),amount:Number(m.amount||0),method:String(m.method||""),time:String(m.time||"")}});
         hist.unshift(closed);
       }
       var nm=(who&&who.name)||"";
       var nxt={isOpen:true,date:day(),openedAt:hhmm(),openedAtMs:Date.now(),openingCash:v,openingCashDiff:0,openingCashReason:"",debtCollectionsCash:0,refundsCash:0,staffName:nm,staffId:(who&&who.id)||"",history:hist};
       try{window.__vetoraRestoreHold=Date.now()+120000}catch(e){}
       wr("vetora_shift_v5",nxt);
+      /* the day that was just closed and the day that opened are money events: they belong in
+         the audit trail exactly like the dashboard open and close do */
+      try{
+        var __mkAud=function(t,tg,d,sev){return {id:"aud-"+Date.now()+"-"+Math.random().toString(36).slice(2,6),date:day(),time:hhmm(),ts:Date.now(),actionType:t,target:tg,details:d,severity:sev,by:nm}};
+        var __newAud=[];
+        if(stale&&hist[0]){
+          var __cl=hist[0];
+          __newAud.push(__mkAud("تقفيل وردية (بداية يوم جديد)","درج الكاش","المتوقع: "+String(__cl.expectedCash)+" | الفعلي: "+String(__cl.actualCash)+" | الفرق: "+(Number(__cl.diff)>=0?"+":"")+String(__cl.diff),Number(__cl.diff)<0?"danger":"warning"));
+        }
+        __newAud.push(__mkAud("فتح وردية (بداية اليوم)","درج الكاش","تم فتح اليوم برصيد افتتاحي "+String(v)+" — الموظف: "+nm,"info"));
+        var __oldAud=[];try{__oldAud=JSON.parse(localStorage.getItem("vetora_audit_log_v5")||"[]")||[]}catch(e){__oldAud=[]}
+        wr("vetora_audit_log_v5",__newAud.concat(__oldAud).slice(0,2000));
+      }catch(e){}
       /* the row is the source of truth on boot, so the opening cash has to land there too,
          not only on this device */
       var off=null;try{off=window.__vetoraOffline}catch(e){off=null}

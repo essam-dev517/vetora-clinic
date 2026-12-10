@@ -574,7 +574,10 @@
         else if (ss.isOpen && !os.isOpen) out.shift = Object.assign({}, ss, { history: joinHist(ohist, shist) });
         else if (ss.isOpen && os.isOpen) {
           var newer = Number(ss.openedAtMs || 0) > Number(os.openedAtMs || 0) ? ss : os;
-          out.shift = Object.assign({}, newer, { history: joinHist(ohist, shist) });
+          /* both rows usually mirror the same opening; only a real second opening is superseded */
+          out.shift = sameShift(ss, os)
+            ? Object.assign({}, newer, { history: joinHist(ohist, shist) })
+            : Object.assign({}, newer, { history: supersedeInto(newer, newer === ss ? os : ss).history });
         } else if (shist.length) out.shift = Object.assign({}, os, { history: joinHist(ohist, shist) });
       }
     } catch (e) {}
@@ -767,7 +770,9 @@
       if (sv && rsh && sv.isOpen && rsh.isOpen && Number(sv.openedAtMs || 0) !== Number(rsh.openedAtMs || 0)) {
         var newer = Number(sv.openedAtMs || 0) > Number(rsh.openedAtMs || 0) ? sv : rsh;
         var older = newer === sv ? rsh : sv;
-        out.shift = newer;
+        var __sup = supersedeInto(newer, older);
+        out.shift = Object.assign({}, newer, { history: __sup.history });
+        if (!__sup.added) return { payload: out, stats: stats };
         stats.shiftClash = 1;
         var al = Array.isArray(out.auditLogs) ? out.auditLogs.slice() : [];
         var nd = new Date();
@@ -969,6 +974,44 @@
     };
     take(b); take(a);
     return out;
+  }
+  /* a shift that loses the "only one shift is open" race is not thrown away: its opening cash
+   * and its window go into the closing log as a record with no counted cash (actualCash null),
+   * so the money it held is still accounted for and the log never claims a balance it never saw.
+   * closedRecordOf() ignores it on purpose, so it can never be read as a real close. */
+  function supersedeInto(winner, loser) {
+    var hist = unionShiftHistory(winner && winner.history, loser && loser.history);
+    var added = false;
+    try {
+      if (loser && loser.isOpen) {
+        var id = 'shf-superseded-' + String(Number(loser.openedAtMs || 0) || Date.now());
+        for (var i = 0; i < hist.length; i++) {
+          if (!hist[i]) continue;
+          if (String(hist[i].id) === id) return { history: hist, added: false };
+          /* that opening already has a record of its own (a real counted close, or an earlier
+           * supersede): do not write a second, uncounted one for the same day */
+          if (Number(hist[i].openedAtMs || 0) > 0 && Number(hist[i].openedAtMs || 0) === Number(loser.openedAtMs || 0)) return { history: hist, added: false };
+        }
+        var nd = new Date();
+        hist.unshift({
+          id: id,
+          date: String(loser.date || ''),
+          openedAt: String(loser.openedAt || ''),
+          openedAtMs: Number(loser.openedAtMs || 0),
+          openingCash: Number(loser.openingCash || 0),
+          closedAt: ('0' + nd.getHours()).slice(-2) + ':' + ('0' + nd.getMinutes()).slice(-2),
+          closedAtMs: nd.getTime(),
+          actualCash: null,
+          expectedCash: null,
+          diff: null,
+          superseded: true,
+          closedBy: 'clash',
+          staffName: String(loser.staffName || '')
+        });
+        added = true;
+      }
+    } catch (e) {}
+    return { history: hist, added: added };
   }
   function keepOpenShift(merged, rowPayload, localShift) {
     try {
