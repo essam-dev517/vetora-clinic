@@ -34666,14 +34666,27 @@ function Sb({
       name: "",
       role: "طبيب بيطري",
       commissionPct: "20",
+      code: "",
     }),
     l = (c) => {
       if ((c.preventDefault(), !i.name)) return;
+      /* a staff code is the person's sign-in on the shared device: four digits, unique here */
+      const __code = String(i.code || "").trim();
+      if (__code && !/^[0-9]{4}$/.test(__code)) {
+        s("الكود لازم يكون ٤ أرقام", "error");
+        return;
+      }
+      if (__code && t.some((x) => x && String(x.code || "") === __code)) {
+        s("الكود ده مستخدم بالفعل عند حد تاني", "error");
+        return;
+      }
       const d = {
         id: `stf-${Date.now()}`,
         active: !0,
         name: i.name,
         role: i.role,
+        code: __code,
+        codeSetAt: __code ? new Date().toISOString() : null,
         commissionPct: Math.min(100, Math.max(0, Number(i.commissionPct) || 0)),
       };
       (e((h) => [...h, d]),
@@ -34683,7 +34696,7 @@ function Sb({
           `الدور: ${d.role} | النسبة: ${d.commissionPct}%`,
           "info",
         ),
-        a({ name: "", role: "طبيب بيطري", commissionPct: "20" }),
+        a({ name: "", role: "طبيب بيطري", commissionPct: "20", code: "" }),
         s(`تمت إضافة ${d.name} بنجاح`));
     },
     u = E.useMemo(() => {
@@ -34826,6 +34839,36 @@ function Sb({
                           a({ ...i, commissionPct: c.target.value }),
                         className:
                           "w-full px-3.5 py-2.5 rounded-xl vetora-input text-sm font-bold",
+                      }),
+                    ],
+                  }),
+                  o.jsxs("div", {
+                    children: [
+                      o.jsx("label", {
+                        className:
+                          "block text-xs font-bold text-[#94B8E8] mb-1",
+                        children: "كود الدخول (٤ أرقام)",
+                      }),
+                      o.jsx("input", {
+                        type: "text",
+                        inputMode: "numeric",
+                        maxLength: 4,
+                        placeholder: "مثال: 4173",
+                        value: i.code,
+                        onChange: (c) =>
+                          a({
+                            ...i,
+                            code: String(c.target.value || "")
+                              .replace(/[^0-9]/g, "")
+                              .slice(0, 4),
+                          }),
+                        className:
+                          "w-full px-3.5 py-2.5 rounded-xl vetora-input text-sm font-bold tracking-[0.4em] text-center",
+                      }),
+                      o.jsx("p", {
+                        className: "text-[11px] text-[#94B8E8] mt-1",
+                        children:
+                          "بيدخل بيه على الجهاز المشترك، ومش بيفتح الإعدادات ولا التقارير.",
                       }),
                     ],
                   }),
