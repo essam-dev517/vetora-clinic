@@ -22126,6 +22126,7 @@ const pb = {
     phone1: "01005319103",
     phone2: "01286163173",
     branchName: "الفرع الرئيسي",
+    ownerName: "",
     address: "",
   },
   Nl = [
@@ -22166,6 +22167,18 @@ const pb = {
   },
   __staffWho = () => {
     try {
+      if (window.__vetoraMode && window.__vetoraMode.isOwner()) {
+        var __nm = String(window.__vetoraOwnerName || "").trim();
+        if (!__nm) {
+          try {
+            var __cp = JSON.parse(
+              localStorage.getItem("vetora_clinic_profile_v5") || "null",
+            );
+            __nm = String((__cp && __cp.ownerName) || "").trim();
+          } catch (e) {}
+        }
+        if (__nm) return { id: "owner", name: __nm };
+      }
       return (window.__vetoraStaff && window.__vetoraStaff.who()) || null;
     } catch (e) {
       return null;
@@ -22662,7 +22675,12 @@ function yb() {
     E.useEffect(() => ae.save(de.CLOUD, y), [y]),
     E.useEffect(() => ae.save("vetora_workspace_code", m), [m]),
     E.useEffect(() => ae.save("vetora_instapay_purchases_v5", N), [N]),
-    E.useEffect(() => ae.save(de.CLINIC_PROFILE, $), [$]));
+    E.useEffect(() => ae.save(de.CLINIC_PROFILE, $), [$]),
+    E.useEffect(() => {
+      try {
+        window.__vetoraOwnerName = String(($ && $.ownerName) || "").trim();
+      } catch (__e) {}
+    }, [$]));
   const __doSignIn = () => {
       const __st = window.__vetoraStaff
         ? window.__vetoraStaff.byCode(__siCode)
@@ -22679,13 +22697,14 @@ function yb() {
                 __setSiErr("الكود مش صح، أو الشخص ده مش شغال هنا. جرّب تاني أو كلّم الإدارة.");
                 return;
               }
-              window.__vetoraStaff.setSigned({ id: "owner", name: "المالك", at: new Date().toISOString() });
-              __setMe({ id: "owner", name: "المالك" });
+              const __ownNm = String(($ && $.ownerName) || "").trim() || "المالك";
+              window.__vetoraStaff.setSigned({ id: "owner", name: __ownNm, at: new Date().toISOString() });
+              __setMe({ id: "owner", name: __ownNm });
               __setSiOpen(!1);
               __setSiCode("");
               __setSiErr("");
-              Be("دخلت بكلمة مرور الإدارة — الاسم هيتسجل «المالك» على الفواتير والحركات");
-              Bt("تسجيل حضور", "المالك", "دخول بكلمة مرور الإدارة", "info");
+              Be("دخلت بكلمة مرور الإدارة — الاسم هيتسجل «" + __ownNm + "» على الفواتير والحركات");
+              Bt("تسجيل حضور", __ownNm, "دخول بكلمة مرور الإدارة", "info");
             },
             () => __setSiErr("مش قادر أتحقق من كلمة المرور"),
           );
@@ -23756,6 +23775,9 @@ function yb() {
         }),
       __pinSetup &&
         o.jsx(VetoraPinSetup, {
+          onOwnerName: (__nm) => {
+            if (String(__nm || "").trim()) H({ ...$, ownerName: String(__nm).trim() });
+          },
           onDone: (A) => {
             (l(A),
               __setPinSetup(!1),
@@ -28559,6 +28581,7 @@ function wb({
                                   children: [
                                     C.date,
                                     C.time ? " \u2022 " + C.time : "",
+                                    C.by ? " \u2022 بواسطة " + C.by : "",
                                   ],
                                 }),
                                 o.jsx("td", {
@@ -32495,16 +32518,30 @@ function kb({
         i("تم تسجيل جلسة الجرومينج بنجاح"));
     };
   const [__gstat, __setGstat] = E.useState("all");
+  const [__gdate, __setGdate] = E.useState(Eu(0));
   const __st = (x) =>
     String((x && x.status) || (x && x.billed ? "done" : "waiting"));
   const __all = t || [];
-  const __cnt = { all: __all.length, waiting: 0, progress: 0, done: 0 };
-  __all.forEach((x) => {
+  const __days = (function () {
+    const m = {};
+    __all.forEach((x) => {
+      const d = String((x && x.date) || "");
+      if (d) m[d] = 1;
+    });
+    return Object.keys(m).sort().reverse();
+  })();
+  const __byDate = __gdate
+    ? __all.filter((x) => String((x && x.date) || "") === __gdate)
+    : __all;
+  const __cnt = { all: __byDate.length, waiting: 0, progress: 0, done: 0 };
+  __byDate.forEach((x) => {
     const s = __st(x);
     if (__cnt[s] !== undefined) __cnt[s]++;
   });
   const __rows =
-    __gstat === "all" ? __all : __all.filter((x) => __st(x) === __gstat);
+    __gstat === "all"
+      ? __byDate
+      : __byDate.filter((x) => __st(x) === __gstat);
   const __move = (d, st) => {
     e((y) =>
       (y || []).map((x) =>
@@ -32788,7 +32825,35 @@ function kb({
                     ),
                   ),
                   o.jsx("span", {
-                    className: "text-[11px] text-[#94B8E8] ms-auto",
+                    className: "text-xs font-bold text-[#94B8E8] ms-auto",
+                    children: "اليوم:",
+                  }),
+                  o.jsx("select", {
+                    value: __gdate,
+                    onChange: (e2) => __setGdate(e2.target.value),
+                    className:
+                      "px-3 py-1.5 rounded-xl vetora-input text-xs font-bold",
+                    children: [
+                      o.jsx("option", {
+                        value: "",
+                        className: "bg-[#041129]",
+                        children: "كل الأيام",
+                      }),
+                      __days.map((dd) =>
+                        o.jsx(
+                          "option",
+                          {
+                            value: dd,
+                            className: "bg-[#041129]",
+                            children: dd === Eu(0) ? "اليوم (" + dd + ")" : dd,
+                          },
+                          dd,
+                        ),
+                      ),
+                    ],
+                  }),
+                  o.jsx("span", {
+                    className: "text-[11px] text-[#94B8E8]",
                     children: __rows.length + " جلسة",
                   }),
                 ],
@@ -33062,6 +33127,8 @@ function Nb({
                       },
                     ]
                   : [],
+              by: String((__staffWho() || {}).name || ""),
+              byId: String((__staffWho() || {}).id || ""),
             };
           e((Tt) =>
             Tt.map((z2) =>
@@ -33145,6 +33212,8 @@ function Nb({
           purchaseQty: oe,
           paymentSource: f.paymentSource || "درج الكاش",
           expiryDate: f.expiryDate,
+          by: String((__staffWho() || {}).name || ""),
+          byId: String((__staffWho() || {}).id || ""),
         };
       (e((Tt) => [ue, ...Tt]),
         f.paymentStatus !== "credit" &&
@@ -33185,6 +33254,8 @@ function Nb({
                 },
               ]
             : [],
+        by: String((__staffWho() || {}).name || ""),
+        byId: String((__staffWho() || {}).id || ""),
       };
       (r((Tt) => [Jr, ...Tt]),
         a(
@@ -36044,6 +36115,7 @@ function Eb({
     [f, v] = E.useState(r.anonKey || ""),
     [j, k] = E.useState({
       branchName: a.branchName || "الفرع الرئيسي",
+      ownerName: a.ownerName || "",
       address: a.address || "",
       phone1: a.phone1 || "01005319103",
       phone2: a.phone2 || "01286163173",
@@ -36158,6 +36230,24 @@ function Eb({
               o.jsxs("div", {
                 className: "grid grid-cols-2 gap-2.5",
                 children: [
+                  o.jsxs("div", {
+                    children: [
+                      o.jsx("label", {
+                        className:
+                          "block text-[11px] font-bold text-[#94B8E8] mb-1",
+                        children: "اسم الطبيب / المالك",
+                      }),
+                      o.jsx("input", {
+                        type: "text",
+                        placeholder: "مثال: د. محمد عصام",
+                        value: j.ownerName || "",
+                        onChange: ($) =>
+                          k({ ...j, ownerName: $.target.value }),
+                        className:
+                          "w-full px-3 py-2 rounded-xl vetora-input text-xs",
+                      }),
+                    ],
+                  }),
                   o.jsxs("div", {
                     children: [
                       o.jsx("label", {
@@ -36932,9 +37022,19 @@ function Eb({
     }),
   });
 }
-function VetoraPinSetup({ onDone: __d, onSkip: __skip }) {
+function VetoraPinSetup({ onDone: __d, onSkip: __skip, onOwnerName: __on }) {
   const [p1, __s1] = E.useState(""),
     [p2, __s2] = E.useState(""),
+    [__own, __setOwn] = E.useState((function () {
+      var live = String(window.__vetoraOwnerName || "").trim();
+      if (live) return live;
+      try {
+        var cp = JSON.parse(localStorage.getItem("vetora_clinic_profile_v5") || "null");
+        return String((cp && cp.ownerName) || "");
+      } catch (e) {
+        return "";
+      }
+    })()),
     [__err, __se] = E.useState(""),
     [__busy, __sb] = E.useState(!1),
     __go = (__e) => {
@@ -36944,6 +37044,8 @@ function VetoraPinSetup({ onDone: __d, onSkip: __skip }) {
       if (!/^\d{4,}$/.test(A))
         return void __se("كلمة المرور لازم تكون 4 أرقام على الأقل (أرقام بس)");
       if (A !== Ne) return void __se("الرقمين مش زي بعض");
+      if (!String(__own).trim())
+        return void __se("اكتب اسم الطبيب / المالك — الاسم ده هو اللي هيتسجل على الفواتير وحركات المخزن");
       try {
         if (
           window.__vetoraOffline &&
@@ -36961,6 +37063,9 @@ function VetoraPinSetup({ onDone: __d, onSkip: __skip }) {
             try {
               if (window.__vetoraOffline && window.__vetoraOffline.pinSet)
                 window.__vetoraOffline.pinSet(__rec);
+            } catch (__e) {}
+            try {
+              if (__on) __on(String(__own).trim());
             } catch (__e) {}
             __d(__rec);
           },
@@ -36998,6 +37103,29 @@ function VetoraPinSetup({ onDone: __d, onSkip: __skip }) {
               className: "text-xs text-[#94B8E8] leading-relaxed",
               children:
                 "اختار كلمة مرور الإدارة للعيادة (4 أرقام على الأقل). بتتحفظ كهاش ومش بترجع نص أبداً، وبتتزامن مع أجهزة العيادة عشان أي جهاز جديد يستخدم نفس الكلمة بدل ما يعمل واحدة لنفسه. لو مش عايزها دلوقتي اضغط «كمّل من غير كلمة مرور».",
+            }),
+            o.jsxs("div", {
+              children: [
+                o.jsx("label", {
+                  className: "block text-[11px] font-bold text-[#94B8E8] mb-1",
+                  children: "اسم الطبيب / المالك",
+                }),
+                o.jsx("input", {
+                  type: "text",
+                  placeholder: "مثال: د. محمد عصام",
+                  value: __own,
+                  onChange: (__e) => {
+                    (__setOwn(__e.target.value), __se(""));
+                  },
+                  className:
+                    "w-full px-4 py-3 rounded-xl vetora-input text-sm font-bold",
+                }),
+                o.jsx("p", {
+                  className: "text-[10px] text-[#94B8E8] mt-1",
+                  children:
+                    "الاسم ده بيتسجل على الفواتير وحركات المخزن والمراجعة بدل كلمة «المالك».",
+                }),
+              ],
             }),
             o.jsxs("div", {
               children: [
@@ -38126,7 +38254,8 @@ function codeGate(){
         go.disabled=false;
         if(!ok){fail("الكود مش صح، أو الشخص ده مش شغال هنا");return}
         try{window.__vetoraRestoreHold=Date.now()+120000}catch(e){}
-        S.setSigned({id:"owner",name:"المالك",at:new Date().toISOString()});
+        var __own=String(window.__vetoraOwnerName||"").trim();if(!__own){try{var __cp2=JSON.parse(localStorage.getItem("vetora_clinic_profile_v5")||"null");__own=__cp2&&String(__cp2.ownerName||"").trim()}catch(e){}}
+        S.setSigned({id:"owner",name:(__own||"المالك"),at:new Date().toISOString()});
         reload();
       },function(){go.disabled=false;fail("مش قادر أتحقق من كلمة المرور")});
     }
