@@ -1836,6 +1836,21 @@
     locksList: function () { return locksGet(); },
     /* a wiped clinic starts from a clean first day: a month lock froze figures that no longer
        exist, so it goes with them instead of making the fresh start read like the old one */
+    /* a wipe has to clear the shared row too: it carries the sales, stock, shift, roster and
+       attendance the employee devices read, and a wiped owner row alone leaves them on the old
+       clinic. The roles map stays, so the same devices keep their roles. */
+    wipeSharedRow: async function (next) {
+      var srow = null;
+      try { srow = await fetchRemote(BRANCH_SHARED); } catch (e) { srow = null; }
+      var sc = sharedCopy(next || localPayload());
+      try {
+        var roles = (srow && srow.payload && srow.payload.roles) || syncedRoles || {};
+        if (roles && Object.keys(roles).length) sc.roles = roles;
+      } catch (e) {}
+      await putRemote(sc, PUSH_OWNER, srow ? srow.version : null, BRANCH_SHARED);
+      try { syncedRoles = sc.roles || syncedRoles; } catch (e) {}
+      return true;
+    },
     locksClear: function () {
       writeJSON(LOCKS_KEY, []);
       meta.locksWipedAt = Date.now();

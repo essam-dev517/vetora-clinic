@@ -38150,6 +38150,12 @@ window.__vetoraWipe = {
       try { out.locksCleared = (off.locksClear && off.locksClear()) ? true : false } catch (__e) { out.locksCleared = false }
 
       return off.replaceAll(cleared).then(function () {
+        out.step = 'shared';
+        return Promise.resolve()
+          .then(function () { return off.wipeSharedRow ? off.wipeSharedRow(cleared) : null; })
+          .then(function () { out.sharedCleared = true; })
+          .catch(function (e) { out.sharedError = String((e && e.message) ? e.message : e); });
+      }).then(function () {
         out.step = 'verify';
         return off.readRemote().then(function (row) {
           var rp = (row && row.payload) || {};
