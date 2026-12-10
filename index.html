@@ -22169,6 +22169,11 @@ const pb = {
       }
     },
     save: (t, e) => {
+      /* a restore owns the device store until the page reloads: a screen that was open
+         before it would otherwise write its old rows back over the restored file */
+      try {
+        if (window.__vetoraRestoreHold && Date.now() < window.__vetoraRestoreHold) return;
+      } catch (__e) {}
       if (t === "vetora_audit_log_v5" && Array.isArray(e) && e.length > 2000) {
         try {
           var __ark = "vetora_audit_archive_v1",

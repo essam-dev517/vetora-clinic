@@ -1226,7 +1226,20 @@
       } else {
         m = await pushWithRetry(local, BRANCH);
         if (!(m && m.stats && (m.stats.adoptedWipe || m.stats.adoptedRemote))) {
-          try { await pushWithRetry(sharedCopy(localPayload()), BRANCH_SHARED); } catch (e2) {}
+          try {
+            var __lp = localPayload();
+            if (meta.qtyPending) {
+              var __pq = meta.qtyPending, __hit = 0;
+              __lp = Object.assign({}, __lp);
+              __lp.inventory = (Array.isArray(__lp.inventory) ? __lp.inventory : []).map(function (x) {
+                if (x && x.id != null && __pq[String(x.id)] !== undefined) { __hit++; return Object.assign({}, x, { quantity: __pq[String(x.id)] }) }
+                return x;
+              });
+              if (__hit) meta.__qtyApplied = 1;
+            }
+            await pushWithRetry(sharedCopy(__lp), BRANCH_SHARED);
+            if (meta.__qtyApplied) { delete meta.qtyPending; delete meta.__qtyApplied; saveMeta() }
+          } catch (e2) {}
         }
         // keep the owner-only sections on this phone in step with the row it just merged
         // (a device that was switched to employee and back has them only in the cloud)
@@ -1450,6 +1463,8 @@
       /* a restore has to work with no connection: that is exactly when a device is broken and
        * he needs the file back. Offline it lands on this device now, and the next sync pushes
        * it as the whole truth, because the base is set to the restored payload itself. */
+      /* nothing else may write the device store while the file is landing */
+      try { window.__vetoraRestoreHold = Date.now() + 15000 } catch (e) {}
       var __offlineRestore = !online();
       /* what a restore removes must stay removed: a screen that was open before the restore
        * still holds the old rows in memory and would write them back as "new local rows",
@@ -1528,6 +1543,17 @@
           localStorage.setItem('vetora_audit_archive_v1', JSON.stringify(payload.auditArchive));
         }
       } catch (e) {}
+      /* stock lives on the shared row, so a restore has to carry the file's numbers there too;
+       * otherwise the shared copy re-applies the old numbers over the restored ones */
+      try {
+        var __qmap = {};
+        var __finv = Array.isArray(next.inventory) ? next.inventory : [];
+        for (var qi = 0; qi < __finv.length; qi++) {
+          var qit = __finv[qi];
+          if (qit && qit.id != null && qit.quantity !== undefined) __qmap[String(qit.id)] = qit.quantity;
+        }
+        if (Object.keys(__qmap).length) meta.qtyPending = __qmap;
+      } catch (e) {}
       try { meta.tomb = __tomb; meta.seal = __seal; saveMeta() } catch (e) {}
       // write locally first: if the push fails the device still shows the restored data
       for (var k = 0; k < ARRAYS.length; k++) writeJSON(LS[ARRAYS[k]], next[ARRAYS[k]]);
@@ -1555,6 +1581,17 @@
         setState(online() ? 'error' : 'pending');
         throw new Error('اترجعت على الجهاز ده بس ومش وصلت للسحابة — جرّب تاني لما النت يرجع');
       }
+      /* the shared row carries the stock: write it now, so the reload's own pull cannot
+       * put the old numbers back over the file */
+      try {
+        if (meta.qtyPending) {
+          var __srow = null;
+          try { __srow = await fetchRemote(BRANCH_SHARED) } catch (e) { __srow = null }
+          var __sc = sharedCopy(next);
+          await putRemote(__sc, PUSH_OWNER, __srow ? __srow.version : null, BRANCH_SHARED);
+          delete meta.qtyPending;
+        }
+      } catch (e) {}
       meta.base = baseOf(next);
       cacheSet(next);
       meta.dirty = false;
