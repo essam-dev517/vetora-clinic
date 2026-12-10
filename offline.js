@@ -637,6 +637,8 @@
     var out = {}, stats = { remoteOnly: 0, localKept: 0, adjusted: 0 };
     var tomb = (meta && meta.tomb && meta.tomb.ids) || null;
     function dead(c, id) { return !!(tomb && tomb[c] && tomb[c].indexOf && tomb[c].indexOf(id) >= 0) }
+    var seal = (meta && meta.seal && meta.seal.c && (Date.now() - Number(meta.seal.at || 0) < 1800000)) ? meta.seal.c : null;
+    function sealedRow(c, id) { return (seal && seal[c] && seal[c][id] !== undefined) ? seal[c][id] : null }
 
     for (var i = 0; i < ARRAYS.length; i++) {
       var c = ARRAYS[i];
@@ -664,6 +666,11 @@
         if (b[rit.id] && !lmap[rit.id] && l.length > 0) continue;          // deleted on this device since base
         if (changed[rit.id]) {
           var lrow = lmap[rit.id], nf = NUM[c];
+          var __sealHash = sealedRow(c, rit.id);
+          if (__sealHash !== null && hash(lrow) !== __sealHash && hash(rit) === __sealHash) {
+            /* the file's version of this row is what the clinic is meant to hold now */
+            res.push(rit); seen[rit.id] = 1; stats.sealKept = (stats.sealKept || 0) + 1; continue;
+          }
           var useRemote = rowTs(rit) > rowTs(lrow);
           var pick = Object.assign({}, useRemote ? rit : lrow);
           if (nf && b[rit.id] && b[rit.id] !== hash(rit) && bq[c] && bq[c][rit.id] !== undefined &&
@@ -1239,6 +1246,9 @@
        * from coming back. Ids are unique, so an old id never returns legitimately; the list
        * is pruned by age (30 days) and capped so it cannot grow without bound. */
       try {
+        if (meta.seal && Date.now() - Number(meta.seal.at || 0) > 30000) { delete meta.seal }
+      } catch (e) {}
+      try {
         if (meta.tomb) {
           var __tAge = Date.now() - Number(meta.tomb.at || 0);
           if (__tAge > 2592000000) { delete meta.tomb }
@@ -1462,6 +1472,20 @@
           if (gone.length) __tomb.ids[tc] = gone;
         }
       }
+      /* and the file's own rows are sealed: a screen that was open during the restore can
+       * push an older copy of a row that exists in both (stock is the one that bites), so
+       * the row as the file has it wins over that stale copy until the seal expires */
+      var __seal = { at: Date.now(), c: {} };
+      for (var si = 0; si < ARRAYS.length; si++) {
+        var sc = ARRAYS[si];
+        var srows = Array.isArray(payload[sc]) ? payload[sc] : [];
+        var smap = {};
+        for (var sj = 0; sj < srows.length; sj++) {
+          var sr = srows[sj];
+          if (sr && sr.id != null) smap[sr.id] = hash(sr);
+        }
+        __seal.c[sc] = smap;
+      }
       restoring = true;
       setTimeout(function () { restoring = false; }, 20000);
       var next = {};
@@ -1504,7 +1528,7 @@
           localStorage.setItem('vetora_audit_archive_v1', JSON.stringify(payload.auditArchive));
         }
       } catch (e) {}
-      try { meta.tomb = __tomb; saveMeta() } catch (e) {}
+      try { meta.tomb = __tomb; meta.seal = __seal; saveMeta() } catch (e) {}
       // write locally first: if the push fails the device still shows the restored data
       for (var k = 0; k < ARRAYS.length; k++) writeJSON(LS[ARRAYS[k]], next[ARRAYS[k]]);
       for (var m = 0; m < OBJS.length; m++) writeJSON(LS[OBJS[m]], next[OBJS[m]]);
