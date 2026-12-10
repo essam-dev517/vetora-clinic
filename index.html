@@ -29923,6 +29923,8 @@ function _b({
           testsSaleId: null,
           testsSaleNum: "",
           doctor: (w.doctor || "").trim(),
+          by: String((__staffWho() || {}).name || ""),
+          byId: String((__staffWho() || {}).id || ""),
           typePrice: Number(w.typePrice) || 0,
           vaccines: (w.vacc || [])
             .filter(
@@ -32018,8 +32020,60 @@ function _b({
                               children: "لا توجد زيارات مسجلة لهذا العميل بعد",
                             })
                           : o.jsx("div", {
-                              className: "space-y-2.5",
-                              children: T.visits.map((P) =>
+                              className: "space-y-4",
+                              children: (function () {
+                                var __by = {},
+                                  __ord = [];
+                                (T.pets || []).forEach(function (pp) {
+                                  var k = String((pp && pp.name) || "").trim();
+                                  if (!k || __by[k]) return;
+                                  __by[k] = { name: k, visits: [] };
+                                  __ord.push(k);
+                                });
+                                (T.visits || []).forEach(function (v) {
+                                  var k =
+                                    String((v && v.petName) || "").trim() ||
+                                    "غير محدد";
+                                  if (!__by[k]) {
+                                    __by[k] = { name: k, visits: [] };
+                                    __ord.push(k);
+                                  }
+                                  __by[k].visits.push(v);
+                                });
+                                return __ord
+                                  .map(function (k) {
+                                    return __by[k];
+                                  })
+                                  .filter(function (g) {
+                                    return g.visits.length > 0;
+                                  })
+                                  .map(function (g) {
+                                    return o.jsxs(
+                                      "div",
+                                      {
+                                        className: "space-y-2",
+                                        children: [
+                                          o.jsxs("div", {
+                                            className:
+                                              "flex items-center justify-between text-xs font-extrabold text-[#7CC7FF] pt-1",
+                                            children: [
+                                              o.jsxs("span", {
+                                                children: [
+                                                  "الحيوان: ",
+                                                  g.name,
+                                                ],
+                                              }),
+                                              o.jsxs("span", {
+                                                className:
+                                                  "text-[#94B8E8] font-bold",
+                                                children: [
+                                                  g.visits.length,
+                                                  " زيارة",
+                                                ],
+                                              }),
+                                            ],
+                                          }),
+                                          g.visits.map((P) =>
                                 o.jsxs(
                                   "div",
                                   {
@@ -32060,6 +32114,14 @@ function _b({
                                                     children: ["د. ", P.doctor],
                                                   })
                                                 : null,
+                                              o.jsxs("span", {
+                                                className:
+                                                  "px-1.5 py-0.5 rounded bg-[#030D21] border border-[#1E498A]/60 text-[#94B8E8] font-bold text-[10px]",
+                                                children: [
+                                                  "بواسطة ",
+                                                  P.by || "غير مسجل",
+                                                ],
+                                              }),
                                             ],
                                           }),
                                           (P.diagnosis || P.treatment) &&
@@ -32127,7 +32189,13 @@ function _b({
                                   },
                                   P.id,
                                 ),
-                              ),
+                                          ),
+                                        ],
+                                      },
+                                      "grp-" + g.name,
+                                    );
+                                  });
+                              })(),
                             }),
                       ],
                     }),
@@ -32405,6 +32473,11 @@ function kb({
           date: Eu(0),
           time: wr(),
           billed: !1,
+          status: "waiting",
+          statusAt: new Date().toISOString(),
+          statusBy: String((__staffWho() || {}).name || ""),
+          by: String((__staffWho() || {}).name || ""),
+          byId: String((__staffWho() || {}).id || ""),
           notes: a.notes,
         };
       (e((y) => [g, ...y]),
@@ -32419,18 +32492,38 @@ function kb({
         }),
         i("تم تسجيل جلسة الجرومينج بنجاح"));
     };
-  const [__gdate, __setGdate] = E.useState("");
-  const __gdays = E.useMemo(() => {
-    const __m = {};
-    (t || []).forEach((__x) => {
-      const __dd = String((__x && __x.date) || "");
-      if (__dd) __m[__dd] = 1;
-    });
-    return Object.keys(__m).sort().reverse();
-  }, [t]);
-  const __rows = __gdate
-    ? (t || []).filter((__x) => String((__x && __x.date) || "") === __gdate)
-    : t || [];
+  const [__gstat, __setGstat] = E.useState("all");
+  const __st = (x) =>
+    String((x && x.status) || (x && x.billed ? "done" : "waiting"));
+  const __all = t || [];
+  const __cnt = { all: __all.length, waiting: 0, progress: 0, done: 0 };
+  __all.forEach((x) => {
+    const s = __st(x);
+    if (__cnt[s] !== undefined) __cnt[s]++;
+  });
+  const __rows =
+    __gstat === "all" ? __all : __all.filter((x) => __st(x) === __gstat);
+  const __move = (d, st) => {
+    e((y) =>
+      (y || []).map((x) =>
+        x && x.id === d.id
+          ? {
+              ...x,
+              status: st,
+              statusAt: new Date().toISOString(),
+              statusBy: String((__staffWho() || {}).name || ""),
+            }
+          : x,
+      ),
+    );
+    i(
+      st === "progress"
+        ? "الجلسة بقت جاري تنفيذها"
+        : st === "done"
+          ? "الجلسة خلصت"
+          : "الجلسة رجعت للانتظار",
+    );
+  };
   return o.jsxs("div", {
     className: "space-y-6",
     children: [
@@ -32660,30 +32753,40 @@ function kb({
                 children: [
                   o.jsx("span", {
                     className: "text-xs font-bold text-[#94B8E8]",
-                    children: "فلتر بالتاريخ:",
+                    children: "طابور الجرومينج:",
                   }),
-                  o.jsx("select", {
-                    value: __gdate,
-                    onChange: (e2) => __setGdate(e2.target.value),
-                    className:
-                      "px-3 py-2 rounded-xl vetora-input text-xs font-bold",
-                    children: [
-                      o.jsx("option", {
-                        value: "",
-                        className: "bg-[#041129]",
-                        children: "كل الأيام",
-                      }),
-                      __gdays.map((dd) =>
-                        o.jsx(
-                          "option",
-                          { value: dd, className: "bg-[#041129]", children: dd },
-                          dd,
-                        ),
-                      ),
-                    ],
-                  }),
+                  [
+                    ["all", "الكل"],
+                    ["waiting", "في الانتظار"],
+                    ["progress", "جاري"],
+                    ["done", "خلص"],
+                  ].map((__pair) =>
+                    o.jsxs(
+                      "button",
+                      {
+                        type: "button",
+                        onClick: () => __setGstat(__pair[0]),
+                        className:
+                          "px-3 py-1.5 rounded-xl text-xs font-extrabold border " +
+                          (__gstat === __pair[0]
+                            ? __pair[0] === "done"
+                              ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
+                              : __pair[0] === "progress"
+                                ? "bg-amber-500/20 text-amber-300 border-amber-500/40"
+                                : "bg-[#0077FF]/25 text-[#7CC7FF] border-[#0077FF]/50"
+                            : "bg-[#030D21] text-[#94B8E8] border-[#1E498A]/60"),
+                        children: [
+                          __pair[1],
+                          " (",
+                          __cnt[__pair[0]],
+                          ")",
+                        ],
+                      },
+                      __pair[0],
+                    ),
+                  ),
                   o.jsx("span", {
-                    className: "text-[11px] text-[#94B8E8]",
+                    className: "text-[11px] text-[#94B8E8] ms-auto",
                     children: __rows.length + " جلسة",
                   }),
                 ],
@@ -32724,6 +32827,21 @@ function kb({
                                       "px-2 py-0.5 rounded-md bg-purple-500/20 text-purple-300 text-xs font-bold",
                                     children: d.size,
                                   }),
+                                  o.jsx("span", {
+                                    className:
+                                      "px-2 py-0.5 rounded-md text-[11px] font-extrabold " +
+                                      (__st(d) === "waiting"
+                                        ? "bg-[#0077FF]/20 text-[#7CC7FF]"
+                                        : __st(d) === "progress"
+                                          ? "bg-amber-500/20 text-amber-300"
+                                          : "bg-emerald-500/20 text-emerald-300"),
+                                    children:
+                                      __st(d) === "waiting"
+                                        ? "في الانتظار"
+                                        : __st(d) === "progress"
+                                          ? "جاري"
+                                          : "خلص",
+                                  }),
                                   d.staffName &&
                                     o.jsx("span", {
                                       className:
@@ -32752,19 +32870,64 @@ function kb({
                               }),
                             ],
                           }),
-                          o.jsx("div", {
-                            children: d.billed
-                              ? o.jsx("span", {
-                                  className:
-                                    "px-3.5 py-2 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-bold inline-block",
-                                  children: "تم الإرسال للكاشير ✓",
-                                })
-                              : o.jsx("button", {
-                                  onClick: () => s(d),
-                                  className:
-                                    "px-4 py-2.5 rounded-xl vetora-btn-primary text-white text-xs font-bold",
-                                  children: "تحصيل في الكاشير",
-                                }),
+                          o.jsxs("div", {
+                            className:
+                              "flex flex-col items-stretch gap-2 shrink-0",
+                            children: [
+                              o.jsxs("div", {
+                                className: "flex items-center gap-1.5",
+                                children: [
+                                  __st(d) === "waiting"
+                                    ? o.jsx("button", {
+                                        type: "button",
+                                        onClick: () => __move(d, "progress"),
+                                        className:
+                                          "px-4 py-2.5 rounded-xl bg-amber-500/20 border border-amber-500/50 text-amber-300 text-xs font-extrabold",
+                                        children: "ابدأ الجلسة",
+                                      })
+                                    : null,
+                                  __st(d) === "progress"
+                                    ? o.jsx("button", {
+                                        type: "button",
+                                        onClick: () => __move(d, "done"),
+                                        className:
+                                          "px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold",
+                                        children: "خلصت",
+                                      })
+                                    : null,
+                                  __st(d) === "progress"
+                                    ? o.jsx("button", {
+                                        type: "button",
+                                        onClick: () => __move(d, "waiting"),
+                                        className:
+                                          "px-3 py-2 rounded-xl bg-[#030D21] border border-[#1E498A]/60 text-[#94B8E8] text-xs font-bold",
+                                        children: "رجّع للانتظار",
+                                      })
+                                    : null,
+                                  __st(d) === "done"
+                                    ? o.jsx("button", {
+                                        type: "button",
+                                        onClick: () => __move(d, "progress"),
+                                        className:
+                                          "px-3 py-2 rounded-xl bg-[#030D21] border border-[#1E498A]/60 text-[#94B8E8] text-xs font-bold",
+                                        children: "رجّع لجاري",
+                                      })
+                                    : null,
+                                ],
+                              }),
+                              d.billed
+                                ? o.jsx("span", {
+                                    className:
+                                      "px-3.5 py-2 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-bold inline-block",
+                                    children: "تم الإرسال للكاشير ✓",
+                                  })
+                                : o.jsx("button", {
+                                    onClick: () => s(d),
+                                    className:
+                                      "px-4 py-2.5 rounded-xl vetora-btn-primary text-white text-xs font-bold",
+                                    children: "تحصيل في الكاشير",
+                                  }),
+                            ],
                           }),
                         ],
                       },
