@@ -33015,6 +33015,8 @@ function Nb({
                   time: wr(),
                   amount: Y,
                   source: f.paymentSource || "درج الكاش",
+                  by: String((__staffWho() || {}).name || ""),
+                  byId: String((__staffWho() || {}).id || ""),
                 },
               ]
             : [],
@@ -33171,6 +33173,8 @@ function Nb({
         qty: W,
         reason: P,
         totalLoss: ie,
+        by: String((__staffWho() || {}).name || ""),
+        byId: String((__staffWho() || {}).id || ""),
       };
       (s((S) => [oe, ...S]),
         a(
@@ -34694,6 +34698,8 @@ function jb({
         k = Math.min(j, Number(y.paidAmount) || 0),
         N = {
           id: `pay-man-${Date.now()}`,
+          by: String((__staffWho() || {}).name || ""),
+          byId: String((__staffWho() || {}).id || ""),
           supplierName: y.supplierName,
           itemName: y.itemName || "حساب توريد / التزام مالي",
           date: i,
@@ -34923,6 +34929,7 @@ function jb({
                                           children: [
                                             p.date || "",
                                             p.time ? " \u2022 " + p.time : "",
+                                            p.by ? " \u2022 " + p.by : "",
                                           ],
                                         }),
                                         o.jsxs("span", {
@@ -36437,12 +36444,12 @@ function Eb({
           children: [
             o.jsx("span", {
               className: "block text-xs font-extrabold text-white",
-              children: "دور الجهاز ده",
+              children: "بيانات الجهاز ده",
             }),
             o.jsx("p", {
               className: "text-[11px] text-[#94B8E8] leading-relaxed",
               children:
-                "«مالك» يفتح كل الشاشات. «موظف» يفتح الكاشير والوردية والعملاء، والباقي بكلمة مرور الإدارة. ظبط كلمة المرور الأول.",
+                "ده بيحدد البيانات اللي الجهاز ده بيستلمها: «كاملة» بيستلم كل حاجة (المصاريف، الفلوس اللي علينا، تكلفة المخزن)، و«موظف» بيستلم بيانات الشغل بس من غير أرقام الفلوس. ده مش وضع الشغل — وضع الشغل بيتحدد بالكود، وصلاحيات المالك بتتفتح بكلمة المرور من زر «وضع المالك».",
             }),
             o.jsxs("div", {
               className: "flex flex-wrap gap-2",
@@ -36459,7 +36466,7 @@ function Eb({
                   },
                   className:
                     "px-3 py-2 rounded-xl bg-[#0077FF]/20 hover:bg-[#0077FF]/30 border border-[#0099FF]/40 text-[#00A3FF] text-xs font-extrabold",
-                  children: "مالك",
+                  children: "بيانات كاملة",
                 }),
                 o.jsx("button", {
                   onClick: function () {
@@ -36473,17 +36480,17 @@ function Eb({
                   },
                   className:
                     "px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-200 text-xs font-extrabold",
-                  children: "موظف",
+                  children: "بيانات موظف",
                 }),
               ],
             }),
             o.jsx("p", {
               className: "text-[11px] text-amber-200/90 leading-relaxed",
               children:
-                "دور الجهاز دلوقتي: " +
+                "الجهاز ده بيستلم دلوقتي: " +
                 (function () {
                   try {
-                    return localStorage.getItem("vetora_role_v1") === "employee" ? "موظف" : "مالك";
+                    return localStorage.getItem("vetora_role_v1") === "employee" ? "بيانات موظف" : "بيانات كاملة";
                   } catch (e) {
                     return "مالك";
                   }
@@ -37336,7 +37343,14 @@ function Tb({
         );
         return;
       }
-      const g = { id: `exp-${Date.now()}`, date: a, ...l, amount: m };
+      const g = {
+        id: `exp-${Date.now()}`,
+        date: a,
+        ...l,
+        amount: m,
+        by: String((__staffWho() || {}).name || ""),
+        byId: String((__staffWho() || {}).id || ""),
+      };
       __mvAdd([
         {
           type: "expense",
@@ -37691,7 +37705,9 @@ function Tb({
                                       o.jsx("span", {
                                         className:
                                           "block text-[11px] font-normal text-[#94B8E8]",
-                                        children: h.category,
+                                        children:
+                                          h.category +
+                                          (h.by ? " • بواسطة " + h.by : ""),
                                       }),
                                     ],
                                   }),
