@@ -635,6 +635,8 @@
     local = local || {};
     var ba = (base && base.a) || {}, bo = (base && base.o) || {}, bq = (base && base.q) || {};
     var out = {}, stats = { remoteOnly: 0, localKept: 0, adjusted: 0 };
+    var tomb = (meta && meta.tomb && meta.tomb.ids) || null;
+    function dead(c, id) { return !!(tomb && tomb[c] && tomb[c].indexOf && tomb[c].indexOf(id) >= 0) }
 
     for (var i = 0; i < ARRAYS.length; i++) {
       var c = ARRAYS[i];
@@ -645,6 +647,7 @@
       for (var li = 0; li < l.length; li++) {
         var it = l[li];
         if (it && it.id != null) {
+          if (dead(c, it.id)) continue;
           lmap[it.id] = it;
           if (b[it.id] !== hash(it)) changed[it.id] = 1;
         }
@@ -653,6 +656,7 @@
       for (var ri = 0; ri < r.length; ri++) {
         var rit = r[ri];
         if (!rit || rit.id == null) { res.push(rit); continue; }
+        if (dead(c, rit.id)) continue;
         // a device whose copy of this list is empty cannot be trusted to report deletions:
         // an app that mounted before the first pull, or a device whose storage was cleared,
         // would otherwise drop every row the cloud holds. Only a device that still has rows
@@ -675,6 +679,7 @@
       for (var k = 0; k < l.length; k++) {
         var lit = l[k];
         if (!lit || lit.id == null) continue;
+        if (dead(c, lit.id)) continue;
         if (seen[lit.id]) continue;
         if (changed[lit.id]) { res.push(lit); seen[lit.id] = 1; stats.localKept++; }
       }
@@ -1229,6 +1234,9 @@
       lastSync = new Date().toISOString();
       meta.lastSync = lastSync;
       meta.dirty = false;
+      /* the cloud no longer holds the rows the restore removed, so the tombstone has done
+       * its job: keeping it longer would block a row that is legitimately re-created */
+      try { if (meta.tomb) { delete meta.tomb } } catch (e) {}
       // our own write moves the stamp too: take the new one straight away, so the watcher
       // never mistakes our own save for another device's
       try {
@@ -1421,6 +1429,27 @@
        * he needs the file back. Offline it lands on this device now, and the next sync pushes
        * it as the whole truth, because the base is set to the restored payload itself. */
       var __offlineRestore = !online();
+      /* what a restore removes must stay removed: a screen that was open before the restore
+       * still holds the old rows in memory and would write them back as "new local rows",
+       * which is how a restore turned into a union. Every id the file does not carry is
+       * recorded here and dropped from both sides of the merge until the next clean push. */
+      var __before = null;
+      try { __before = localPayload() } catch (e) { __before = null }
+      var __tomb = { at: Date.now(), ids: {} };
+      if (__before) {
+        for (var ti = 0; ti < ARRAYS.length; ti++) {
+          var tc = ARRAYS[ti];
+          var keep = {}, gone = [];
+          var fin = Array.isArray(payload[tc]) ? payload[tc] : [];
+          for (var fi = 0; fi < fin.length; fi++) { if (fin[fi] && fin[fi].id != null) keep[fin[fi].id] = 1 }
+          var oldRows = Array.isArray(__before[tc]) ? __before[tc] : [];
+          for (var oi2 = 0; oi2 < oldRows.length; oi2++) {
+            var orow = oldRows[oi2];
+            if (orow && orow.id != null && !keep[orow.id]) gone.push(orow.id);
+          }
+          if (gone.length) __tomb.ids[tc] = gone;
+        }
+      }
       restoring = true;
       setTimeout(function () { restoring = false; }, 20000);
       var next = {};
@@ -1463,6 +1492,7 @@
           localStorage.setItem('vetora_audit_archive_v1', JSON.stringify(payload.auditArchive));
         }
       } catch (e) {}
+      try { meta.tomb = __tomb; saveMeta() } catch (e) {}
       // write locally first: if the push fails the device still shows the restored data
       for (var k = 0; k < ARRAYS.length; k++) writeJSON(LS[ARRAYS[k]], next[ARRAYS[k]]);
       for (var m = 0; m < OBJS.length; m++) writeJSON(LS[OBJS[m]], next[OBJS[m]]);
