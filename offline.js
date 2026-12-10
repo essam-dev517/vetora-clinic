@@ -1174,6 +1174,18 @@
         adoptRemote(row.payload);
         return { payload: row.payload, stats: { adoptedRemote: 1 } };
       }
+      if (!shared && meta.pendingReplace) {
+        /* a restore that could not reach the cloud (no connection, or the write failed) is
+           owed here: the device's copy is the file, so it goes up as the whole row and nothing
+           in the cloud is merged back into it */
+        await putRemote(source, PUSH_OWNER, row ? row.version : null, branch, !row);
+        delete meta.pendingReplace;
+        meta.base = baseOf(source);
+        cacheSet(source);
+        meta.dirty = false;
+        try { saveMeta(); } catch (e0) {}
+        return { payload: source, stats: { replaced: 1 } };
+      }
       var rowP = row ? row.payload : null;
       var srcP = source;
       if (shared) { rowP = stripQty(rowP); srcP = stripQty(source); }
@@ -1500,6 +1512,12 @@
       // read the local state after the network round trip, not before: anything saved
       // while the read was in flight has to be part of the merge
       var local = __emp ? sharedCopy(localPayload()) : localPayload();
+      if (!__emp && meta.pendingReplace && local) {
+        /* a restore that has not reached the cloud yet: the device's copy is the truth until
+           it does, so a read hands it back untouched instead of merging the cloud over it */
+        return new Response(JSON.stringify({ payload: local, updated_at: (row && row.updated_at) || new Date().toISOString() }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
       if (__emp && !meta.baseS) meta.baseS = { a: {}, o: {}, q: {} };
       var base = __emp ? meta.baseS : meta.base;
       var localH = hash(local);
@@ -1720,6 +1738,10 @@
         meta.base = baseOf(next);
         cacheSet(next);
         meta.dirty = true;
+        /* the file is the device's truth, not the cloud's: mark the push that is owed so the
+           next sync writes it as a whole replace instead of merging it with what the cloud
+           still holds (which brought every restored-away row straight back) */
+        meta.pendingReplace = { at: Date.now() };
         lastError = '';
         saveMeta();
         setState('pending');
@@ -1733,6 +1755,7 @@
         restoring = false;
         lastError = 'الاستعادة محلياً بس: ' + String(e && e.message ? e.message : e);
         meta.dirty = true;
+        meta.pendingReplace = { at: Date.now() };
         saveMeta();
         setState(online() ? 'error' : 'pending');
         throw new Error('اترجعت على الجهاز ده بس ومش وصلت للسحابة — جرّب تاني لما النت يرجع');
