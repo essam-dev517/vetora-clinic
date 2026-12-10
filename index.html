@@ -30288,7 +30288,8 @@ function _b({
       }
       const Z = {},
         VZ = {};
-      let LEFT = B;
+      let LEFT = B,
+        __outCash = 0;
       const __tmin = (t2) => {
         const s2 = String(t2 || "").replace(/[\u0660-\u0669]/g, (ch) =>
           String(
@@ -30317,6 +30318,10 @@ function _b({
           if (!(REM > 0)) return;
           const TAKE = Number(Math.min(REM, LEFT).toFixed(2));
           Z[le.id] = TAKE;
+          /* a sale from an earlier shift is not in this window's cash sales, so its part of
+             the collection is the only place this shift's drawer learns about the money */
+          k === "كاش" && !__inWin(le, __csh, le.date) &&
+            (__outCash = Number((__outCash + TAKE).toFixed(2)));
           if (le.visitId)
             VZ[le.visitId] = Number(((VZ[le.visitId] || 0) + TAKE).toFixed(2));
           LEFT = Number((LEFT - TAKE).toFixed(2));
@@ -30355,11 +30360,15 @@ function _b({
               },
         ),
       );
-      if (k === "كاش" && s)
+      /* a collection on a sale that belongs to this same shift is already cash in this
+         window: it goes on the invoice as a payment line below, and adding the whole amount
+         here as well is what made the drawer show the money twice. Only the part that pays
+         off an older shift's sale is new cash for this drawer. */
+      if (k === "كاش" && s && __outCash > 0)
         s((V) => ({
           ...V,
           debtCollectionsCash: Number(
-            (Number(V.debtCollectionsCash || 0) + B).toFixed(2),
+            (Number(V.debtCollectionsCash || 0) + __outCash).toFixed(2),
           ),
         }));
       __mvAdd([
@@ -30376,17 +30385,36 @@ function _b({
       ]);
       if (r)
         r((X) =>
-          X.map((le) =>
-            Z[le.id] !== void 0
-              ? {
-                  ...le,
-                  paid: Number((Number(le.paid || 0) + Z[le.id]).toFixed(2)),
-                  remaining: Number(
-                    (Number(le.remaining || 0) - Z[le.id]).toFixed(2),
-                  ),
-                }
-              : le,
-          ),
+          X.map((le) => {
+            if (Z[le.id] === void 0) return le;
+            const __take = Number(Z[le.id]),
+              __inThis = __inWin(le, __csh, le.date),
+              /* the payments already on the invoice, built the same way __pays reads them, so
+                 appending one line cannot drop the cash that was there before */
+              __paysNow =
+                Array.isArray(le.payments) && le.payments.length
+                  ? le.payments
+                  : Number(le.paid || 0) > 0
+                    ? [
+                        {
+                          method: String(le.paymentMethod || "كاش"),
+                          amount: Number(le.paid || 0),
+                        },
+                      ]
+                    : [];
+            return {
+              ...le,
+              paid: Number((Number(le.paid || 0) + __take).toFixed(2)),
+              remaining: Number((Number(le.remaining || 0) - __take).toFixed(2)),
+              ...(__inThis
+                ? {
+                    payments: __paysNow.concat([
+                      { method: k, amount: __take, at: Date.now() },
+                    ]),
+                  }
+                : {}),
+            };
+          }),
         );
       (i("تحصيل متبقي عميل", p.name, `تم تحصيل ${R(B)} عبر (${k})`, "info"),
         f(null),
