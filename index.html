@@ -172,6 +172,70 @@ function next(prefix){
 window.VetoraInvoice={next:next,code:function(){return ident().dev}};
 })();
 </script>
+<script>
+/* staff sign-in on the shared device: whose code is it, and who is working right now.
+   the clinic's own staff list is the source on the owner device; a second device reads the
+   roster the owner publishes on the shared row, so a code and its revocation travel. */
+window.__vetoraStaff = (function () {
+  var SIGNED = "vetora_staff_signed_v1";
+  var OWN = "vetora_staff_v5";
+  var ROSTER = "vetora_staff_roster_v1";
+  function rd(k, d) {
+    try {
+      var v = JSON.parse(localStorage.getItem(k) || "null");
+      return v == null ? d : v;
+    } catch (e) {
+      return d;
+    }
+  }
+  function rows() {
+    var own = rd(OWN, null);
+    if (Array.isArray(own) && own.length) return own;
+    var r = rd(ROSTER, null);
+    return Array.isArray(r) ? r : [];
+  }
+  function roster() {
+    return rows().filter(function (x) {
+      return x && x.active !== false && String(x.code || "").length === 4;
+    });
+  }
+  function byCode(code) {
+    var c = String(code || "").replace(/[^0-9]/g, "");
+    if (c.length !== 4) return null;
+    var hit = roster().filter(function (x) {
+      return String(x.code || "") === c;
+    });
+    return hit.length === 1 ? hit[0] : null;
+  }
+  function signed() {
+    var v = rd(SIGNED, null);
+    return v && v.name ? v : null;
+  }
+  function setSigned(v) {
+    try {
+      if (v) localStorage.setItem(SIGNED, JSON.stringify(v));
+      else localStorage.removeItem(SIGNED);
+    } catch (e) {}
+    try {
+      window.dispatchEvent(new CustomEvent("vetora-staff-changed"));
+    } catch (e) {}
+  }
+  function who() {
+    var s = signed();
+    if (s && s.name) return { id: String(s.id || ""), name: String(s.name) };
+    return null;
+  }
+  return {
+    key: SIGNED,
+    all: rows,
+    roster: roster,
+    byCode: byCode,
+    signed: signed,
+    setSigned: setSigned,
+    who: who,
+  };
+})();
+</script>
 <script type="module" crossorigin>(function () {
   const e = document.createElement("link").relList;
   if (e && e.supports && e.supports("modulepreload")) return;
@@ -21995,6 +22059,9 @@ const pb = {
     AUDIT: "vetora_audit_log_v5",
     WASTE: "vetora_waste_log_v5",
     STAFF: "vetora_staff_v5",
+    ATTENDANCE: "vetora_attendance_v1",
+    ROSTER: "vetora_staff_roster_v1",
+    SIGNED: "vetora_staff_signed_v1",
     CLOUD: "vetora_cloud_cfg_v5",
     CLINIC_PROFILE: "vetora_clinic_profile_v5",
   },
@@ -22035,6 +22102,67 @@ const pb = {
       hour: "2-digit",
       minute: "2-digit",
     }),
+  /* ---- staff round: who is working now, and the hours they were here ---- */
+  __pad2 = (n) => ("0" + n).slice(-2),
+  __dayStr = (d) => {
+    const x = d || new Date();
+    return (
+      x.getFullYear() + "-" + __pad2(x.getMonth() + 1) + "-" + __pad2(x.getDate())
+    );
+  },
+  __staffWho = () => {
+    try {
+      return (window.__vetoraStaff && window.__vetoraStaff.who()) || null;
+    } catch (e) {
+      return null;
+    }
+  },
+  __cashierOf = (sh) => {
+    const w = __staffWho();
+    if (w && w.name) return w;
+    return {
+      id: sh && sh.isOpen ? String(sh.staffId || "") : "",
+      name: sh && sh.isOpen ? String(sh.staffName || "") : "",
+    };
+  },
+  __attOpenOf = (list, sid) =>
+    (Array.isArray(list) ? list : []).find(
+      (x) => x && String(x.staffId) === String(sid) && !x.outAt,
+    ) || null,
+  __attIn = (list, st) => {
+    const arr = Array.isArray(list) ? list : [];
+    const open = __attOpenOf(arr, String(st.id || ""));
+    if (open) return { list: arr, rec: open, added: !1 };
+    const rec = {
+      id: "att-" + Date.now(),
+      staffId: String(st.id || ""),
+      staffName: String(st.name || ""),
+      day: __dayStr(),
+      inAt: wr(),
+      inMs: Date.now(),
+      outAt: "",
+      outMs: 0,
+      hours: null,
+      closedBy: "",
+    };
+    return { list: [rec, ...arr], rec, added: !0 };
+  },
+  __attOut = (list, sid) => {
+    let rec = null;
+    const out = (Array.isArray(list) ? list : []).map((x) => {
+      if (rec || !x || String(x.staffId) !== String(sid) || x.outAt) return x;
+      const ms = Math.max(0, Date.now() - Number(x.inMs || 0));
+      rec = {
+        ...x,
+        outAt: wr(),
+        outMs: Date.now(),
+        hours: Number((ms / 3600000).toFixed(2)),
+        closedBy: "signout",
+      };
+      return rec;
+    });
+    return { list: out, rec };
+  },
   __recMs = (r) => {
     if (!r) return NaN;
     if (r.ts != null && isFinite(Number(r.ts))) return Number(r.ts);
@@ -22207,6 +22335,11 @@ const pb = {
             );
           }
         } catch (__e) {}
+        try {
+          if (t === "vetora_staff_v5" && window.__vetoraOffline && window.__vetoraOffline.publishRoster) {
+            window.__vetoraOffline.publishRoster();
+          }
+        } catch (__e) {}
       } catch (r) {
         console.error("Storage save error:", r);
         try {
@@ -22365,6 +22498,20 @@ function yb() {
     [oe, S] = E.useState(() => ae.load(de.AUDIT, [])),
     [z, q] = E.useState(() => ae.load(de.WASTE, [])),
     [Y, le] = E.useState(() => ae.load(de.STAFF, [])),
+    [__att, __setAtt] = E.useState(() => {
+      const __v = ae.load(de.ATTENDANCE, []);
+      return Array.isArray(__v) ? __v : [];
+    }),
+    [__me, __setMe] = E.useState(() => {
+      try {
+        return window.__vetoraStaff ? window.__vetoraStaff.signed() : null;
+      } catch (__e) {
+        return null;
+      }
+    }),
+    [__siOpen, __setSiOpen] = E.useState(!1),
+    [__siCode, __setSiCode] = E.useState(""),
+    [__siErr, __setSiErr] = E.useState(""),
     [xe, ue] = E.useState([]),
     [Jr, Tt] = E.useState("");
   (E.useEffect(() => {
@@ -22444,10 +22591,84 @@ function yb() {
     E.useEffect(() => ae.save(de.AUDIT, oe), [oe]),
     E.useEffect(() => ae.save(de.WASTE, z), [z]),
     E.useEffect(() => ae.save(de.STAFF, Y), [Y]),
+    E.useEffect(() => ae.save(de.ATTENDANCE, __att), [__att]),
+    E.useEffect(() => {
+      const __on = () => {
+        try {
+          __setMe(window.__vetoraStaff ? window.__vetoraStaff.signed() : null);
+        } catch (__e) {}
+      };
+      window.addEventListener("vetora-staff-changed", __on);
+      return () => {
+        try {
+          window.removeEventListener("vetora-staff-changed", __on);
+        } catch (__e) {}
+      };
+    }, []),
     E.useEffect(() => ae.save(de.CLOUD, y), [y]),
     E.useEffect(() => ae.save("vetora_workspace_code", m), [m]),
     E.useEffect(() => ae.save("vetora_instapay_purchases_v5", N), [N]),
     E.useEffect(() => ae.save(de.CLINIC_PROFILE, $), [$]));
+  const __doSignIn = () => {
+      const __st = window.__vetoraStaff
+        ? window.__vetoraStaff.byCode(__siCode)
+        : null;
+      if (!__st) {
+        __setSiErr(
+          "الكود مش صح، أو الشخص ده مش شغال هنا. جرّب تاني أو كلّم الإدارة.",
+        );
+        return;
+      }
+      const __r = __attIn(__att, __st);
+      __setAtt(__r.list);
+      window.__vetoraStaff.setSigned({
+        id: __st.id,
+        name: __st.name,
+        at: new Date().toISOString(),
+      });
+      __setMe({ id: __st.id, name: __st.name });
+      __setSiOpen(!1);
+      __setSiCode("");
+      __setSiErr("");
+      Be(
+        "أهلاً " +
+          __st.name +
+          " — الاسم ده هيتسجل على كل فاتورة وحركة فلوس لحد ما تسجل خروج",
+      );
+      Bt(
+        "تسجيل حضور",
+        __st.name,
+        __r.added
+          ? "بداية شغل " + __st.name + " — " + __r.rec.day + " " + __r.rec.inAt
+          : "الشخص ده مسجل حضور بالفعل من " + String(__r.rec.inAt || ""),
+        "info",
+      );
+    },
+    __doSignOut = () => {
+      const __cur = window.__vetoraStaff ? window.__vetoraStaff.signed() : null;
+      if (!__cur) {
+        __setSiOpen(!1);
+        return;
+      }
+      const __r = __attOut(__att, __cur.id);
+      __setAtt(__r.list);
+      window.__vetoraStaff.setSigned(null);
+      __setMe(null);
+      __setSiOpen(!1);
+      Be(
+        "تم تسجيل خروج " +
+          __cur.name +
+          (__r.rec ? " — اشتغل " + __r.rec.hours + " ساعة" : ""),
+      );
+      Bt(
+        "تسجيل انصراف",
+        __cur.name,
+        __r.rec
+          ? "الساعات: " + __r.rec.hours + " — " + __r.rec.inAt + " ل " + __r.rec.outAt
+          : "مفيش سجل حضور مفتوح للشخص ده",
+        "info",
+      );
+    };
   const rr = mb(),
     Qr = (y.url || rr.url || "").trim(),
     Au = (y.anonKey || rr.anonKey || "").trim(),
@@ -22467,6 +22688,7 @@ function yb() {
         Array.isArray(A.auditLogs) && S(A.auditLogs),
         Array.isArray(A.wasteLogs) && q(A.wasteLogs),
         Array.isArray(A.staffList) && le(A.staffList),
+        Array.isArray(A.attendance) && __setAtt(A.attendance),
         Array.isArray(A.instapayPurchases) && T(A.instapayPurchases),
         A.clinicProfile && H({ ...On, ...A.clinicProfile }),
         setTimeout(() => {
@@ -22598,6 +22820,7 @@ function yb() {
         target: Ne,
         details: Ce,
         severity: xt,
+        by: String((__staffWho() || {}).name || ""),
       };
       S((yt) => [sr, ...yt]);
     },
@@ -23008,6 +23231,13 @@ function yb() {
         children: [
           o.jsx(Fd, { clinicProfile: $ }),
           o.jsx("button", {
+            onClick: () => {
+              (__setSiCode(""), __setSiErr(""), __setSiOpen(!0));
+            },
+            className: `px-2.5 py-1.5 rounded-xl border text-[11px] font-bold ${__me ? "bg-[#00A3FF]/10 border-[#00A3FF]/40 text-[#7CC7FF]" : "bg-amber-500/10 border-amber-500/40 text-amber-300"}`,
+            children: __me ? __me.name : "دخل بالكود",
+          }),
+          o.jsx("button", {
             onClick: () => n(!r),
             className:
               "p-2.5 rounded-xl bg-[#0A224A] border border-[#1E498A]/60 text-white hover:bg-[#13336B]",
@@ -23070,6 +23300,31 @@ function yb() {
                   o.jsx("span", {
                     className: "text-[11px] opacity-80",
                     children: Q.isOpen && Q.date ? Q.date : Ie,
+                  }),
+                ],
+              }),
+              o.jsxs("button", {
+                onClick: () => {
+                  (__setSiCode(""), __setSiErr(""), __setSiOpen(!0));
+                },
+                className: `w-full px-3.5 py-2.5 rounded-xl border flex items-center justify-between text-xs font-bold transition ${__me ? "bg-[#00A3FF]/10 border-[#00A3FF]/40 text-[#7CC7FF] hover:bg-[#00A3FF]/20" : "bg-amber-500/10 border-amber-500/40 text-amber-300 hover:bg-amber-500/20"}`,
+                children: [
+                  o.jsxs("span", {
+                    className: "flex items-center gap-2",
+                    children: [
+                      o.jsx("span", {
+                        className: `w-2 h-2 rounded-full ${__me ? "bg-emerald-400" : "bg-amber-400"}`,
+                      }),
+                      o.jsx("span", {
+                        children: __me
+                          ? "الشغال دلوقتي: " + __me.name
+                          : "مفيش حد مسجل — دخل بالكود",
+                      }),
+                    ],
+                  }),
+                  o.jsx("span", {
+                    className: "text-[11px] opacity-80",
+                    children: __me ? "تغيير" : "دخول",
                   }),
                 ],
               }),
@@ -23225,6 +23480,8 @@ function yb() {
               shift: Q,
               setShift: ie,
               instapayPurchases: N,
+              attendance: __att,
+              staffList: Y,
               salesUnlocked: window.__vetoraRole && window.__vetoraRole.isEmployee() ? f : (f || !a),
               noPin: !a,
               onLockSales: () => {
@@ -23317,6 +23574,93 @@ function yb() {
           t === "audit" && o.jsx(Rb, { auditLogs: oe }),
         ],
       }),
+      __siOpen &&
+        o.jsx("div", {
+          className:
+            "fixed inset-0 z-[90] flex items-center justify-center bg-black/70 p-4",
+          children: o.jsxs("div", {
+            className:
+              "w-full max-w-sm bg-[#041129] border border-[#1E498A]/70 rounded-2xl p-5 space-y-4 shadow-2xl",
+            children: [
+              o.jsxs("div", {
+                children: [
+                  o.jsx("h3", {
+                    className: "text-base font-black text-white",
+                    children: "مين اللي شغال دلوقتي؟",
+                  }),
+                  o.jsx("p", {
+                    className: "text-xs text-[#94B8E8] mt-1 leading-relaxed",
+                    children:
+                      "اكتب الكود بتاعك (٤ أرقام). الاسم بيتسجل على كل فاتورة وحركة فلوس ومرتجع.",
+                  }),
+                ],
+              }),
+              o.jsx("input", {
+                autoFocus: !0,
+                type: "text",
+                inputMode: "numeric",
+                maxLength: 4,
+                value: __siCode,
+                onChange: (A) => {
+                  (__setSiCode(
+                    String(A.target.value || "")
+                      .replace(/[^0-9]/g, "")
+                      .slice(0, 4),
+                  ),
+                    __setSiErr(""));
+                },
+                onKeyDown: (A) => {
+                  A.key === "Enter" && __doSignIn();
+                },
+                placeholder: "••••",
+                className:
+                  "w-full px-3 py-3 rounded-xl vetora-input text-2xl font-black tracking-[0.6em] text-center",
+              }),
+              __siErr &&
+                o.jsx("p", {
+                  className: "text-xs font-bold text-rose-400 leading-relaxed",
+                  children: __siErr,
+                }),
+              o.jsx("p", {
+                className: "text-[11px] text-[#94B8E8] leading-relaxed",
+                children:
+                  "الشغالين هنا: " +
+                  ((window.__vetoraStaff
+                    ? window.__vetoraStaff.roster().map((A) => A.name).join(" • ")
+                    : "") || "مفيش حد ليه كود — ظبط الأكواد من الإعدادات"),
+              }),
+              o.jsxs("div", {
+                className: "flex gap-2",
+                children: [
+                  o.jsx("button", {
+                    type: "button",
+                    onClick: () => {
+                      (__setSiOpen(!1), __setSiErr(""), __setSiCode(""));
+                    },
+                    className:
+                      "flex-1 py-2.5 rounded-xl bg-[#0A224A] border border-[#1E498A]/60 text-white font-bold text-sm",
+                    children: "إلغاء",
+                  }),
+                  o.jsx("button", {
+                    type: "button",
+                    onClick: __doSignIn,
+                    className:
+                      "flex-1 py-2.5 rounded-xl vetora-btn-primary text-white font-bold text-sm",
+                    children: "دخول",
+                  }),
+                ],
+              }),
+              __me &&
+                o.jsx("button", {
+                  type: "button",
+                  onClick: __doSignOut,
+                  className:
+                    "w-full py-2.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-300 font-bold text-xs",
+                  children: "تسجيل خروج " + __me.name,
+                }),
+            ],
+          }),
+        }),
       ne.isOpen &&
         o.jsx(Cb, {
           title: ne.title,
@@ -23581,7 +23925,8 @@ function vb({
         window.VetoraSnapshots && window.VetoraSnapshots.daily();
       } catch (__e) {}
       const f = Number(u) || 0;
-      const __nm = String(__sn || "").trim();
+      const __nm =
+        String(__sn || "").trim() || String((__staffWho() || {}).name || "");
       if (e && e.isOpen) {
         /* an older shift is still open: closing it with its counted cash comes first, otherwise
            its day would be overwritten and its cash swallowed into the new one */
@@ -23616,7 +23961,7 @@ function vb({
         debtCollectionsCash: 0,
         refundsCash: 0,
         staffName: __nm,
-        staffId: String(__sid || ""),
+        staffId: String(__sid || (__staffWho() || {}).id || ""),
       })),
         i(
           "فتح وردية (بداية اليوم)",
@@ -23684,6 +24029,7 @@ function vb({
           date: e.date || l,
           openedAt: e.openedAt || "-",
           closedAt: wr(),
+          closedBy: String((__staffWho() || {}).name || ""),
           openingCash: e.openingCash,
           expectedCash: v,
           actualCash: f,
@@ -24793,8 +25139,8 @@ function bb({
         time: wr(),
         clientId: r || null,
         clientName: q ? q.name : "عميل نقدي مباشر",
-        cashierName: __sh && __sh.isOpen ? String(__sh.staffName || "") : "",
-        cashierId: __sh && __sh.isOpen ? String(__sh.staffId || "") : "",
+        cashierName: __cashierOf(__sh).name,
+        cashierId: __cashierOf(__sh).id,
         items: t,
         total: M,
         paid: S,
@@ -26627,6 +26973,8 @@ function wb({
   shift: s,
   setShift: zS,
   instapayPurchases: i,
+  attendance: __attA = [],
+  staffList: __staffA = [],
   salesUnlocked: a,
   onLockSales: l,
   onUnlockSales: u,
@@ -26714,8 +27062,7 @@ function wb({
                         status: "مرتجع",
                         returnDate: b,
                         returnAt: wr(),
-                        returnBy:
-                          s && s.isOpen ? String(s.staffName || "") : "",
+                        returnBy: __cashierOf(s).name,
                       }
                     : V,
                 ),
@@ -26740,6 +27087,7 @@ function wb({
                   refLabel: C.invoiceNum,
                   clientId: C.clientId || "",
                   clientName: C.clientName || "",
+                  by: __cashierOf(s).name,
                 })),
               ),
               m(
@@ -26824,6 +27172,140 @@ function wb({
         rows: __rows.slice(0, 12),
       };
     }, [H]),
+    __attSection = (() => {
+      const __in = (d) =>
+        !!d && String(d) >= String(p) && String(d) <= String(v);
+      const __by = {};
+      (__attA || []).forEach((x) => {
+        if (!x || !__in(x.day)) return;
+        const __k = String(x.staffId || x.staffName || "?");
+        if (!__by[__k])
+          __by[__k] = {
+            id: __k,
+            name: String(x.staffName || "—"),
+            days: {},
+            hours: 0,
+            open: 0,
+            list: [],
+          };
+        const __o = __by[__k];
+        __o.days[x.day] = 1;
+        if (x.outAt) __o.hours += Number(x.hours || 0);
+        else __o.open += 1;
+        __o.list.push(x);
+      });
+      const __rows = Object.keys(__by)
+        .map((__k) => __by[__k])
+        .sort((A, B) => B.hours - A.hours);
+      return o.jsxs("section", {
+        className: "vetora-card p-5 sm:p-6 rounded-3xl space-y-4",
+        children: [
+          o.jsxs("div", {
+            className: "flex flex-wrap items-center justify-between gap-3",
+            children: [
+              o.jsxs("div", {
+                children: [
+                  o.jsx("h3", {
+                    className: "text-base font-black text-white",
+                    children: "حضور الموظفين في الفترة",
+                  }),
+                  o.jsx("p", {
+                    className: "text-xs text-[#94B8E8] mt-1",
+                    children:
+                      "أيام الشغل والساعات لكل شخص من تسجيل الدخول بالكود. اليوم اللي من غير انصراف بيتكتب «مفتوح» ومش بيتحسبله ساعات.",
+                  }),
+                ],
+              }),
+              o.jsx("span", {
+                className:
+                  "text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#00A3FF]/15 text-[#7CC7FF]",
+                children: "من " + String(p) + " لـ " + String(v),
+              }),
+            ],
+          }),
+          __rows.length === 0
+            ? o.jsx("p", {
+                className: "text-xs text-[#94B8E8]",
+                children:
+                  "مفيش حضور مسجل في الفترة دي — الحضور بيتسجل لما حد يدخل بالكود بتاعه.",
+              })
+            : o.jsx("div", {
+                className: "space-y-3",
+                children: __rows.map((A) =>
+                  o.jsxs(
+                    "div",
+                    {
+                      className:
+                        "p-3 rounded-xl bg-[#030D21] border border-[#1E498A]/60 space-y-2",
+                      children: [
+                        o.jsxs("div", {
+                          className:
+                            "flex items-center justify-between text-xs",
+                          children: [
+                            o.jsx("span", {
+                              className: "font-bold text-white",
+                              children: A.name,
+                            }),
+                            o.jsxs("span", {
+                              className: "text-[#94B8E8] font-bold",
+                              children: [
+                                Object.keys(A.days).length,
+                                " يوم • ",
+                                Number(A.hours.toFixed(2)),
+                                " ساعة",
+                              ],
+                            }),
+                          ],
+                        }),
+                        A.open > 0 &&
+                          o.jsx("p", {
+                            className:
+                              "text-[11px] font-bold text-rose-300 bg-rose-500/15 border border-rose-500/40 rounded-lg px-2 py-1",
+                            children:
+                              A.open +
+                              " يوم مفتوح من غير تسجيل انصراف — الساعات مش محسوبة",
+                          }),
+                        o.jsx("div", {
+                          className: "space-y-1",
+                          children: A.list
+                            .slice()
+                            .sort((B, C2) => String(B.day).localeCompare(String(C2.day)))
+                            .map((B) =>
+                              o.jsxs(
+                                "div",
+                                {
+                                  className:
+                                    "flex items-center justify-between text-[11px] text-[#94B8E8]",
+                                  children: [
+                                    o.jsx("span", { children: String(B.day || "") }),
+                                    o.jsx("span", {
+                                      className: B.outAt
+                                        ? "font-bold text-[#7CC7FF]"
+                                        : "font-bold text-rose-300",
+                                      children: B.outAt
+                                        ? String(B.inAt || "") +
+                                          " → " +
+                                          String(B.outAt || "") +
+                                          " (" +
+                                          Number(B.hours || 0) +
+                                          " ساعة)"
+                                        : String(B.inAt || "") + " → مفتوح",
+                                    }),
+                                  ],
+                                },
+                                String(B.id),
+                              ),
+                            ),
+                        }),
+                      ],
+                    },
+                    A.id,
+                  ),
+                ),
+              }),
+        ],
+      });
+    })(),
     __cashierRep = (() => {
       const __m = {},
         __out = [];
@@ -28332,6 +28814,7 @@ function wb({
           ],
         }),
       __svcSection,
+      __attSection,
       __cashierSection,
     ],
   });
@@ -29440,9 +29923,8 @@ function _b({
             clientId: T.id,
             clientName: T.name,
             visitId: O.id,
-            cashierName:
-              __csh && __csh.isOpen ? String(__csh.staffName || "") : "",
-            cashierId: __csh && __csh.isOpen ? String(__csh.staffId || "") : "",
+            cashierName: __cashierOf(__csh).name,
+            cashierId: __cashierOf(__csh).id,
             items: __items(O).map((xi, ix) => ({
               id: `cln-itm-${Date.now()}-${ix}`,
               name: xi.name,
@@ -29924,9 +30406,8 @@ function _b({
           time: wr(),
           clientId: CL.id,
           clientName: CL.name,
-          cashierName:
-            __csh && __csh.isOpen ? String(__csh.staffName || "") : "",
-          cashierId: __csh && __csh.isOpen ? String(__csh.staffId || "") : "",
+          cashierName: __cashierOf(__csh).name,
+          cashierId: __cashierOf(__csh).id,
           items: LINES,
           total: TOT,
           paid: PAID,
@@ -34715,25 +35196,58 @@ function Sb({
       });
     }, [t, r]),
     __reactivate = (c) => {
-      (e((d) => d.map((h) => (h.id === c.id ? { ...h, active: !0 } : h))),
+      (e((d) =>
+        d.map((h) =>
+          h.id === c.id
+            ? { ...h, active: !0, updatedAt: new Date().toISOString() }
+            : h,
+        ),
+      ),
         n("تفعيل موظف", "إعدادات الموظفين", `${c.name} رجع نشط`, "info"),
         s(`تم إرجاع ${c.name} للنشاط`));
     },
     __del = (c) => {
       __pin("حذف موظف 🔒", `أدخل كلمة مرور الإدارة لحذف ${c.name}`, () => {
-        const d = (r || []).some((h) =>
-          (h.items || []).some((m) => m.staffId === c.id),
-        );
+        /* history keeps the person's name: a sale, a refund or an attendance day means the row
+           goes inactive with its code revoked instead of disappearing */
+        const __attRows = (function () {
+          try {
+            const v = ae.load(de.ATTENDANCE, []);
+            return Array.isArray(v) ? v : [];
+          } catch (e) {
+            return [];
+          }
+        })();
+        const d =
+          (r || []).some(
+            (h) =>
+              (h.items || []).some((m) => m.staffId === c.id) ||
+              String(h.cashierId || "") === String(c.id) ||
+              (!!c.name && String(h.cashierName || "") === String(c.name)) ||
+              (!!c.name && String(h.returnBy || "") === String(c.name)),
+          ) ||
+          __attRows.some((x) => x && String(x.staffId) === String(c.id));
         d
-          ? (e((h) => h.map((m) => (m.id === c.id ? { ...m, active: !1 } : m))),
+          ? (e((h) =>
+              h.map((m) =>
+                m.id === c.id
+                  ? {
+                      ...m,
+                      active: !1,
+                      code: "",
+                      updatedAt: new Date().toISOString(),
+                    }
+                  : m,
+              ),
+            ),
             n(
               "تعطيل موظف",
               "إعدادات الموظفين",
-              `${c.name} (${c.role}) عنده فواتير مسجّلة — اتعمل غير نشط بدل الحذف`,
+              `${c.name} (${c.role}) عنده فواتير مسجّلة — اتعمل غير نشط وكود الدخول بتاعه اتلغى`,
               "warning",
             ),
             s(
-              `مش هينفع نحذف ${c.name} لأن عليه فواتير مسجّلة — عملناه "غير نشط" وحساباته القديمة زي ما هي`,
+              `مش هينفع نحذف ${c.name} لأن عليه فواتير مسجّلة — عملناه "غير نشط" وكود الدخول بتاعه وقف على كل الأجهزة، وحساباته القديمة زي ما هي`,
               "warning",
             ))
           : (e((h) => h.filter((m) => m.id !== c.id)),
@@ -34746,9 +35260,185 @@ function Sb({
             s(`تم حذف ${c.name}`));
       });
     };
+  const [__ed, __setEd] = E.useState(null),
+    [__edErr, __setEdErr] = E.useState(""),
+    __openEdit = (c) =>
+      __pin(
+        "تعديل موظف 🔒",
+        "أدخل كلمة مرور الإدارة لتعديل بيانات " + c.name,
+        () => {
+          (__setEdErr(""),
+            __setEd({
+              id: c.id,
+              name: String(c.name || ""),
+              role: String(c.role || "طبيب بيطري"),
+              commissionPct: String(
+                c.commissionPct != null ? c.commissionPct : "0",
+              ),
+              code: String(c.code || ""),
+            }));
+        },
+      ),
+    __saveEdit = () => {
+      if (!__ed) return;
+      const __c = String(__ed.code || "").trim();
+      if (__c && !/^[0-9]{4}$/.test(__c)) {
+        __setEdErr("الكود لازم يكون ٤ أرقام");
+        return;
+      }
+      if (
+        __c &&
+        t.some(
+          (x) => x && x.id !== __ed.id && String(x.code || "") === __c,
+        )
+      ) {
+        __setEdErr("الكود ده مستخدم عند حد تاني");
+        return;
+      }
+      const __nm = String(__ed.name || "").trim();
+      if (!__nm) {
+        __setEdErr("الاسم مطلوب");
+        return;
+      }
+      (e((h) =>
+        h.map((x) =>
+          x.id === __ed.id
+            ? {
+                ...x,
+                name: __nm,
+                role: __ed.role,
+                commissionPct: Math.min(
+                  100,
+                  Math.max(0, Number(__ed.commissionPct) || 0),
+                ),
+                code: __c,
+                codeSetAt:
+                  __c !== String(x.code || "")
+                    ? new Date().toISOString()
+                    : x.codeSetAt || null,
+                updatedAt: new Date().toISOString(),
+              }
+            : x,
+        ),
+      ),
+        n(
+          "تعديل موظف",
+          __nm,
+          "الكود: " + (__c || "بدون") + " | الدور: " + __ed.role,
+          "warning",
+        ),
+        s("تم حفظ تعديلات " + __nm),
+        __setEd(null));
+    };
   return o.jsxs("div", {
     className: "space-y-6",
     children: [
+      __ed &&
+        o.jsx("div", {
+          className:
+            "fixed inset-0 z-[90] flex items-center justify-center bg-black/70 p-4",
+          children: o.jsxs("div", {
+            className:
+              "w-full max-w-sm bg-[#041129] border border-[#1E498A]/70 rounded-2xl p-5 space-y-3",
+            children: [
+              o.jsx("h3", {
+                className: "text-base font-black text-white",
+                children: "تعديل بيانات الموظف",
+              }),
+              o.jsxs("div", {
+                children: [
+                  o.jsx("label", {
+                    className: "block text-xs font-bold text-[#94B8E8] mb-1",
+                    children: "الاسم",
+                  }),
+                  o.jsx("input", {
+                    type: "text",
+                    value: __ed.name,
+                    onChange: (c) => __setEd({ ...__ed, name: c.target.value }),
+                    className:
+                      "w-full px-3.5 py-2.5 rounded-xl vetora-input text-sm",
+                  }),
+                ],
+              }),
+              o.jsxs("div", {
+                children: [
+                  o.jsx("label", {
+                    className: "block text-xs font-bold text-[#94B8E8] mb-1",
+                    children: "التخصص",
+                  }),
+                  o.jsxs("select", {
+                    value: __ed.role,
+                    onChange: (c) => __setEd({ ...__ed, role: c.target.value }),
+                    className:
+                      "w-full px-3.5 py-2.5 rounded-xl vetora-input text-sm",
+                    children: [
+                      o.jsx("option", {
+                        value: "طبيب بيطري",
+                        className: "bg-[#041129]",
+                        children: "طبيب بيطري",
+                      }),
+                      o.jsx("option", {
+                        value: "أخصائي جرومينج",
+                        className: "bg-[#041129]",
+                        children: "أخصائي جرومينج",
+                      }),
+                    ],
+                  }),
+                ],
+              }),
+              o.jsxs("div", {
+                children: [
+                  o.jsx("label", {
+                    className: "block text-xs font-bold text-[#94B8E8] mb-1",
+                    children: "كود الدخول (٤ أرقام)",
+                  }),
+                  o.jsx("input", {
+                    type: "text",
+                    inputMode: "numeric",
+                    maxLength: 4,
+                    placeholder: "سيبها فاضية لو مش عايز كود",
+                    value: __ed.code,
+                    onChange: (c) =>
+                      __setEd({
+                        ...__ed,
+                        code: String(c.target.value || "")
+                          .replace(/[^0-9]/g, "")
+                          .slice(0, 4),
+                      }),
+                    className:
+                      "w-full px-3.5 py-2.5 rounded-xl vetora-input text-sm font-bold tracking-[0.4em] text-center",
+                  }),
+                ],
+              }),
+              __edErr &&
+                o.jsx("p", {
+                  className: "text-xs font-bold text-rose-400",
+                  children: __edErr,
+                }),
+              o.jsxs("div", {
+                className: "flex gap-2 pt-1",
+                children: [
+                  o.jsx("button", {
+                    type: "button",
+                    onClick: () => {
+                      (__setEd(null), __setEdErr(""));
+                    },
+                    className:
+                      "flex-1 py-2.5 rounded-xl bg-[#0A224A] border border-[#1E498A]/60 text-white font-bold text-sm",
+                    children: "إلغاء",
+                  }),
+                  o.jsx("button", {
+                    type: "button",
+                    onClick: __saveEdit,
+                    className:
+                      "flex-1 py-2.5 rounded-xl vetora-btn-primary text-white font-bold text-sm",
+                    children: "حفظ",
+                  }),
+                ],
+              }),
+            ],
+          }),
+        }),
       o.jsxs("div", {
         className: "vetora-card p-5 rounded-2xl",
         children: [
@@ -34937,6 +35627,13 @@ function Sb({
                                       "%",
                                     ],
                                   }),
+                                  o.jsx("span", {
+                                    className:
+                                      "block text-[11px] font-bold mt-0.5 text-[#94B8E8]",
+                                    children: c.code
+                                      ? "كود الدخول: " + c.code
+                                      : "من غير كود دخول",
+                                  }),
                                 ],
                               }),
                               o.jsxs("div", {
@@ -34950,6 +35647,13 @@ function Sb({
                                         "px-2 py-1 rounded-lg text-[10px] font-bold text-emerald-300 bg-emerald-500/15 border border-emerald-500/40 hover:bg-emerald-500/25",
                                       children: "تفعيل",
                                     }),
+                                  o.jsx("button", {
+                                    onClick: () => __openEdit(c),
+                                    title: "تعديل",
+                                    className:
+                                      "px-2 py-1 rounded-lg text-[10px] font-bold text-[#7CC7FF] bg-[#00A3FF]/15 border border-[#00A3FF]/40 hover:bg-[#00A3FF]/25",
+                                    children: "تعديل",
+                                  }),
                                   o.jsx("button", {
                                     onClick: () => __del(c),
                                     title: "حذف",
@@ -37415,7 +38119,9 @@ window.__vetoraWipe = {
       var stamp = day + '-' + ('0' + d.getHours()).slice(-2) + ('0' + d.getMinutes()).slice(-2) + ('0' + d.getSeconds()).slice(-2);
       var bid = 'bk-' + stamp;
       var cb = cloudBackupsRead();
-      cb.unshift({ id: bid, at: d.toISOString(), day: day, reason: 'نسخة قبل مسح البيانات التجريبية', payload: p });
+      var __locks = [];
+      try { __locks = (off.locksList && off.locksList()) || [] } catch (__e) {}
+      cb.unshift({ id: bid, at: d.toISOString(), day: day, reason: 'نسخة قبل مسح البيانات التجريبية', payload: p, periodLocks: __locks });
       while (cb.length > 8) cb.pop();
       if (!cloudBackupsWrite(cb)) { out.error = 'مش قادر أحفظ نسخة السحابة — المسح اتوقف'; return out }
       var cb2 = cloudBackupsRead(), okC = false;
@@ -37429,10 +38135,19 @@ window.__vetoraWipe = {
       for (var a = 0; a < ARR.length; a++) cleared[ARR[a][0]] = [];
       cleared.backups = cb2;
       cleared.movements = [];
+      /* the staff roster and the attendance days go with the staff list: a wiped clinic must not
+         keep codes that sign someone in to a place with no staff */
+      cleared.staffRoster = [];
+      cleared.attendance = [];
       cleared.shift = { isOpen: false, date: '', openedAt: '', openedAtMs: 0, openingCash: 0, debtCollectionsCash: 0, refundsCash: 0, history: [], wipeId: 'wipe-' + d.getTime() };
       var cp = null;
       try { cp = JSON.parse(localStorage.getItem('vetora_clinic_profile_v5') || 'null') } catch (e) { cp = null }
       cleared.clinicProfile = (cp && typeof cp === 'object' && !Array.isArray(cp)) ? cp : null;
+
+      /* the month locks go with the data they froze: a wiped clinic reads as day one, not as a
+         month still locked over figures that no longer exist (the old lock rows stay inside the
+         pre-wipe cloud backup above, as an archive) */
+      try { out.locksCleared = (off.locksClear && off.locksClear()) ? true : false } catch (__e) { out.locksCleared = false }
 
       return off.replaceAll(cleared).then(function () {
         out.step = 'verify';

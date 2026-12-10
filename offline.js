@@ -17,10 +17,10 @@
   var BRANCH = 'main';
   var BRANCH_SHARED = 'shared';
   var ROLE_KEY = 'vetora_role_v1';
-  var SHARED_KEYS = ['clients', 'inventory', 'grooming', 'sales', 'shift', 'clinicProfile'];
+  var SHARED_KEYS = ['clients', 'inventory', 'grooming', 'sales', 'shift', 'clinicProfile', 'staffRoster', 'attendance'];
   var OWNER_KEYS = ['expenses', 'payables', 'movements', 'auditLogs', 'wasteLogs', 'staffList', 'instapayPurchases', 'backups'];
   var SALES_WINDOW_DAYS = 30;
-  var ARRAYS = ['clients', 'inventory', 'payables', 'sales', 'expenses', 'grooming', 'auditLogs', 'wasteLogs', 'staffList', 'instapayPurchases', 'movements', 'backups'];
+  var ARRAYS = ['clients', 'inventory', 'payables', 'sales', 'expenses', 'grooming', 'auditLogs', 'wasteLogs', 'staffList', 'instapayPurchases', 'movements', 'backups', 'staffRoster', 'attendance'];
   var OBJS = ['shift', 'clinicProfile'];
   var LS = {
     clients: 'vetora_clients_v5',
@@ -36,7 +36,9 @@
     instapayPurchases: 'vetora_instapay_purchases_v5',
     clinicProfile: 'vetora_clinic_profile_v5',
     movements: 'vetora_movements_v1',
-    backups: 'vetora_backups_v1'
+    backups: 'vetora_backups_v1',
+    staffRoster: 'vetora_staff_roster_v1',
+    attendance: 'vetora_attendance_v1'
   };
   var WS_KEY = 'vetora_workspace_code';
   var AUTH_KEY = 'vetora_auth_session_v1';
@@ -283,7 +285,15 @@
         if (Array.isArray(p.locks) && p.locks.length) {
           /* a closed month is final: a month that is already locked on this device keeps the
            * figures it was locked with, and only a month this device has never locked is taken
-           * from the row */
+           * from the row. A wipe clears the locks for good, so a lock the row still carries from
+           * before the wipe is not taken back */
+          var __wipedAt = Number((meta && meta.locksWipedAt) || 0);
+          if (__wipedAt) {
+            p.locks = p.locks.filter(function (L) { return Number((L && L.atMs) || 0) > __wipedAt; });
+            if (!p.locks.length) { writeJSON(LOCKS_KEY, []); }
+          }
+        }
+        if (Array.isArray(p.locks) && p.locks.length) {
           var mineL = locksGet(), byMonth = {}, outL = [];
           for (var li = 0; li < mineL.length; li++) if (mineL[li] && mineL[li].month) byMonth[mineL[li].month] = mineL[li];
           for (var lj = 0; lj < p.locks.length; lj++) {
@@ -458,10 +468,30 @@
     return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
   }
   /* what an employee device may hold, and what the owner publishes for it */
+  /* the shared row carries who works here and their four-digit sign-in code, so a second device
+   * can sign a person in and a removed person's code stops working there too. Only the owner's
+   * staff list is the source: an employee device keeps whatever roster it received. */
+  function rosterRow(x) {
+    if (!x || x.id == null) return null;
+    return {
+      id: String(x.id),
+      name: String(x.name || ''),
+      role: String(x.role || ''),
+      code: String(x.code || ''),
+      active: x.active !== false,
+      codeSetAt: x.codeSetAt || null,
+      updatedAt: x.updatedAt || x.codeSetAt || null
+    };
+  }
   function sharedCopy(p) {
     p = p || {};
     var o = {};
     for (var i = 0; i < SHARED_KEYS.length; i++) o[SHARED_KEYS[i]] = p[SHARED_KEYS[i]];
+    if (Array.isArray(p.staffList) && p.staffList.length) {
+      var __rs = p.staffList.map(rosterRow).filter(function (x) { return !!x; });
+      o.staffRoster = __rs;
+      try { localStorage.setItem(LS.staffRoster, JSON.stringify(__rs)); } catch (e) {}
+    }
     if (Array.isArray(o.inventory)) o.inventory = o.inventory.map(stripOwnerFields);
     if (Array.isArray(o.sales)) {
       var cut = salesCutoff();
@@ -561,6 +591,17 @@
       var o = OBJS[j], ov = readJSON(LS[o], null);
       p[o] = (ov && typeof ov === 'object') ? ov : null;
     }
+    /* who works here, with the four-digit code, is published on the shared row: the owner's
+       staff list is the only source, an employee device keeps what it received */
+    try {
+      if (Array.isArray(p.staffList) && p.staffList.length) {
+        var __rs = p.staffList.map(rosterRow).filter(function (x) { return !!x; });
+        p.staffRoster = __rs;
+        writeJSON(LS.staffRoster, __rs);
+      } else if (!Array.isArray(p.staffRoster)) {
+        p.staffRoster = [];
+      }
+    } catch (e) {}
     return p;
   }
 
@@ -1749,6 +1790,17 @@
       return r;
     },
     role: function () { return roleLocal(); },
+    /* a code added, changed or revoked has to reach the shared row straight away, not on the next
+       timed sync: the roster is published the moment the staff list is saved */
+    publishRoster: function () {
+      try {
+        var list = readJSON(LS.staffList, []);
+        var rs = (Array.isArray(list) ? list : []).map(rosterRow).filter(function (x) { return !!x; });
+        writeJSON(LS.staffRoster, rs);
+        syncNow('roster');
+        return rs.length;
+      } catch (e) { return -1; }
+    },
     ownerAllowed: function () { return roleAllowedOwner(); },
     syncedRoles: function () { return syncedRoles; },
     version: 5,
@@ -1782,6 +1834,14 @@
     /* ---- the clinic PIN and its recovery ---- */
     pinRecord: function () { return localPin(); },
     locksList: function () { return locksGet(); },
+    /* a wiped clinic starts from a clean first day: a month lock froze figures that no longer
+       exist, so it goes with them instead of making the fresh start read like the old one */
+    locksClear: function () {
+      writeJSON(LOCKS_KEY, []);
+      meta.locksWipedAt = Date.now();
+      saveMeta();
+      return true;
+    },
     lockMonth: function (month, figures, by) { return lockMonth(month, figures, by); },
     pinSet: function (rec) {
       var r = pinStamp(rec);
