@@ -306,6 +306,21 @@
           writeJSON(LOCKS_KEY, outL);
         }
       }
+      var rt = (p && p.tomb && p.tomb.ids) ? p.tomb.ids : null;
+      if (rt) {
+        if (!meta.tomb || !meta.tomb.ids) meta.tomb = { at: Date.now(), ids: {} };
+        var tc, ti;
+        for (tc in rt) {
+          if (!Array.isArray(rt[tc])) continue;
+          if (!Array.isArray(meta.tomb.ids[tc])) meta.tomb.ids[tc] = [];
+          for (ti = 0; ti < rt[tc].length; ti++) {
+            var tid = String(rt[tc][ti]);
+            if (meta.tomb.ids[tc].indexOf(tid) < 0) meta.tomb.ids[tc].push(tid);
+          }
+        }
+        meta.tomb.at = Math.max(Number(meta.tomb.at || 0), Number((p.tomb && p.tomb.at) || 0));
+        try { saveMeta(); } catch (e) {}
+      }
     } catch (e) {}
     return { devices: rd, signout: rs, pin: (p && p.pin) || null, pinReset: (p && p.pinReset) || null };
   }
@@ -321,6 +336,7 @@
     if (m.pin) p.pin = pinStamp(m.pin);
     p.pinReset = m.pinReset;
     p.locks = m.locks || [];
+    p.tomb = (meta && meta.tomb && meta.tomb.ids) ? { at: Number(meta.tomb.at || 0), ids: meta.tomb.ids } : null;
     return p;
   }
 
@@ -614,6 +630,40 @@
     return true;
   }
 
+  /* a row this device listed in its last known state and no longer lists was deleted here.
+   * "absent" is only evidence of a deletion on the device that made it, so the ids go into
+   * meta.tomb (the map the restore path already uses) and travel with the payload: the other
+   * devices then drop those rows instead of pushing them back.
+   * A save that drops more than two rows at once is a filtered or partial save, not a delete:
+   * it records nothing, and the merge's union puts the rows back. Two rows covers the real
+   * case (one invoice, one product) and keeps a stale screen from silently tombstoning a
+   * batch: a deletion that fails to reach the other device is visible, a wrong tombstone is not. */
+  function recordDeletes(base, source, keys) {
+    try {
+      if (!base || !base.a || !source) return 0;
+      var list = keys || ARRAYS, n = 0;
+      for (var i = 0; i < list.length; i++) {
+        var c = list[i];
+        if (!Array.isArray(source[c])) continue;           /* not loaded here: not a deletion */
+        /* an empty list is a load that has not finished, not a deletion of everything in it */
+        if (!source[c].length) continue;
+        var have = {}, rows = source[c], j;
+        for (j = 0; j < rows.length; j++) { var r = rows[j]; if (r && r.id != null) have[String(r.id)] = 1; }
+        var known = base.a[c] || {}, gone = [], id;
+        for (id in known) { if (known[id] && !have[String(id)]) gone.push(String(id)); }
+        if (!gone.length || gone.length > 2) continue;
+        if (!meta.tomb || !meta.tomb.ids) meta.tomb = { at: Date.now(), ids: {} };
+        if (!Array.isArray(meta.tomb.ids[c])) meta.tomb.ids[c] = [];
+        for (j = 0; j < gone.length; j++) {
+          if (meta.tomb.ids[c].indexOf(gone[j]) < 0) { meta.tomb.ids[c].push(gone[j]); n++; }
+        }
+        if (n) meta.tomb.at = Date.now();
+      }
+      if (n) { try { saveMeta(); } catch (e) {} }
+      return n;
+    } catch (e) { return 0; }
+  }
+
   /* when both devices changed the same row, the newer edit wins; a row with no timestamp counts as oldest */
   function rowTs(it) {
     if (!it) return 0;
@@ -703,11 +753,11 @@
         var rit = r[ri];
         if (!rit || rit.id == null) { res.push(rit); continue; }
         if (dead(c, rit.id)) continue;
-        // a device whose copy of this list is empty cannot be trusted to report deletions:
-        // an app that mounted before the first pull, or a device whose storage was cleared,
-        // would otherwise drop every row the cloud holds. Only a device that still has rows
-        // of this list may delete rows from it.
-        if (b[rit.id] && !lmap[rit.id] && l.length > 0) continue;          // deleted on this device since base
+        /* a row the cloud has is never dropped because this device's copy does not list it:
+         * "absent here" is not evidence of a deletion. An incomplete local list (a failed
+         * storage write, an app that saved a filtered array, a device that mounted before the
+         * first pull) used to delete the other device's row from the cloud and then from the
+         * device that recorded it. Deletions travel only through meta.tomb (dead() above). */
         if (changed[rit.id]) {
           var lrow = lmap[rit.id], nf = NUM[c];
           var __sealHash = sealedRow(c, rit.id);
@@ -732,7 +782,9 @@
         if (!lit || lit.id == null) continue;
         if (dead(c, lit.id)) continue;
         if (seen[lit.id]) continue;
-        if (changed[lit.id]) { res.push(lit); seen[lit.id] = 1; stats.localKept++; }
+        /* union, not "only what I changed": a row this device holds and the cloud does not is
+         * pushed as it stands, so a row that was never in this device's base is not dropped */
+        res.push(lit); seen[lit.id] = 1; stats.localKept++;
       }
       // rows the server has that this device never saw
       var localIds = {};
@@ -741,8 +793,13 @@
         var x = res[w];
         if (x && x.id != null && !localIds[x.id] && !(ba[c] && ba[c][x.id])) stats.remoteOnly++;
       }
-      // last line of defence: an empty result never replaces a populated cloud list
-      if (!res.length && r.length) { res = r.slice(); stats.keptRemote = (stats.keptRemote || 0) + 1; }
+      // last line of defence: an empty result never replaces a populated cloud list,
+      // unless every row it holds is tombstoned, which is a deletion and must go through
+      if (!res.length && r.length) {
+        var keepR = [];
+        for (var rr = 0; rr < r.length; rr++) { var rw = r[rr]; if (rw && rw.id != null && dead(c, rw.id)) continue; keepR.push(rw); }
+        if (keepR.length) { res = keepR; stats.keptRemote = (stats.keptRemote || 0) + 1; }
+      }
       out[c] = res;
     }
 
@@ -867,7 +924,7 @@
   // the app ignores realtime echoes of its own writes (same updated_by) and, worse, pauses its
   // own saving for a moment when it applies a foreign one, so push under the app's own id
   var appOwner = null;
-  async function putRemote(payload, owner, expectVer, branch) {
+  async function putRemote(payload, owner, expectVer, branch, rowMissing) {
     branch = branch || BRANCH;
     payload = withMeta(payload);
     var tok = await token();
@@ -891,31 +948,32 @@
       if (!Array.isArray(rows) || !rows.length) { var err = new Error('conflict'); err.conflict = true; throw err; }
       return rows;
     }
-    if (meta.hasVer) {
-      // first write for this workspace: create the row at version 0
-      var r1 = await origFetch(tableUrl('?on_conflict=workspace_id,branch_id'), {
+    if (rowMissing) {
+      // nothing on the server yet: a plain insert. no merge-duplicates, so a device that creates
+      // the same row first makes this one fail instead of being overwritten by it
+      var ins = { workspace_id: workspaceId(), branch_id: branch, payload: payload, updated_at: stamp, updated_by: who };
+      if (meta.hasVer) ins.version = 0;
+      var r1 = await origFetch(tableUrl(''), {
         method: 'POST',
-        headers: headers({ Prefer: 'resolution=merge-duplicates,return=minimal' }, tok),
-        body: JSON.stringify({ workspace_id: workspaceId(), branch_id: branch, version: 0, payload: payload, updated_at: stamp, updated_by: who })
+        headers: headers({ Prefer: 'return=representation' }, tok),
+        body: JSON.stringify(ins)
       });
       if (!r1.ok) {
         var t1 = '';
         try { t1 = await r1.text(); } catch (e) {}
-        throw new Error('write ' + r1.status + ' ' + t1.slice(0, 160));
+        var e1 = new Error('write ' + r1.status + ' ' + t1.slice(0, 160));
+        if (r1.status === 409 || r1.status === 400) e1.conflict = true;
+        throw e1;
       }
-      return true;
+      try { return await r1.json(); } catch (e2) { return true; }
     }
-    var res2 = await origFetch(tableUrl('?on_conflict=workspace_id,branch_id'), {
-      method: 'POST',
-      headers: headers({ Prefer: 'resolution=merge-duplicates,return=minimal' }, tok),
-      body: JSON.stringify({ workspace_id: workspaceId(), branch_id: branch, payload: payload, updated_at: stamp, updated_by: who })
-    });
-    if (!res2.ok) {
-      var t2 = '';
-      try { t2 = await res2.text(); } catch (e) {}
-      throw new Error('write ' + res2.status + ' ' + t2.slice(0, 160));
-    }
-    return true;
+    /* fail closed. Without the version column there is no compare-and-swap, and an
+     * unconditional upsert here is what let one stale write overwrite another device's sale.
+     * Refusing the write leaves the row alone and keeps meta.dirty set, so the device retries
+     * once fetchRemote has healed the flag instead of silently winning the race. */
+    var noGuard = new Error('write blocked: no version to check against');
+    noGuard.noGuard = true;
+    throw noGuard;
   }
 
   /* a wipe stamps a new id on the cloud row: any device still holding the pre-wipe copy
@@ -1091,7 +1149,7 @@
     next.inventory = inv;
     var body = pickKeys(next, SHARED_KEYS);
     body.roles = Object.assign({}, (sp.roles || {}), syncedRoles || {});
-    await putRemote(body, PUSH_OWNER, srow.version, BRANCH_SHARED);
+    await putRemote(body, PUSH_OWNER, srow ? srow.version : null, BRANCH_SHARED, !srow);
     return { count: orphans.length, payload: body };
   }
 
@@ -1100,7 +1158,9 @@
     var shared = branch === BRANCH_SHARED;
     if (!meta.baseS) meta.baseS = { a: {}, o: {}, q: {} };
     var base = shared ? meta.baseS : meta.base;
+    var deleted = recordDeletes(base, source, shared ? SHARED_KEYS : ARRAYS);
     var lastErr = null;
+    var healed = false;
     for (var attempt = 0; attempt < 4; attempt++) {
       var row = await fetchRemote(branch);
       if (shared && row && row.payload && row.payload.roles) syncedRoles = row.payload.roles;
@@ -1110,7 +1170,7 @@
         return { payload: row.payload, stats: { adoptedWipe: 1 } };
       }
       // a device that holds nothing must never push over a populated cloud row: adopt the cloud copy
-      if (!shared && emptyPayload(source) && row && !emptyPayload(row.payload)) {
+      if (!shared && !deleted && emptyPayload(source) && row && !emptyPayload(row.payload)) {
         adoptRemote(row.payload);
         return { payload: row.payload, stats: { adoptedRemote: 1 } };
       }
@@ -1168,9 +1228,13 @@
       if (hash(mine) !== remoteH || __metaDiff) {
         var owner = hash(merged) !== hash(source) ? PUSH_OWNER : null;
         try {
-          await putRemote(toWrite, owner, row ? row.version : null, branch);
+          await putRemote(toWrite, owner, row ? row.version : null, branch, !row);
         } catch (e) {
           if (e && e.conflict) { lastErr = e; continue; }
+          /* the write was refused for lack of a version: ask the server for one again, once per
+             sync, and write on the next attempt if the column is there now. hasVer back to true
+             means "ask"; a 400 puts it back to false and the write stays refused. */
+          if (e && e.noGuard && !healed) { healed = true; meta.hasVer = true; meta.verOffAt = 0; try { saveMeta(); } catch (e3) {} continue; }
           throw e;
         }
       }
@@ -1376,7 +1440,9 @@
       lastError = String(e && e.message ? e.message : e);
       meta.dirty = true;
       saveMeta();
-      setState(online() ? 'error' : 'pending');
+      /* a write held back because it has no version to check against is not a failure the
+         owner can act on: the change is saved here and retried, so it reads as pending */
+      setState((e && e.noGuard) ? 'pending' : (online() ? 'error' : 'pending'));
     } finally {
       busy = false;
       ui();
@@ -1535,7 +1601,7 @@
     } catch (e) {
       lastError = String(e && e.message ? e.message : e);
       meta.dirty = true; saveMeta();
-      setState(online() ? 'error' : 'pending');
+      setState((e && e.noGuard) ? 'pending' : (online() ? 'error' : 'pending'));
       return fakeOk();
     }
   }
@@ -1662,7 +1728,7 @@
         return next;
       }
       try {
-        await putRemote(next, PUSH_OWNER, row ? row.version : null);
+        await putRemote(next, PUSH_OWNER, row ? row.version : null, BRANCH, !row);
       } catch (e) {
         restoring = false;
         lastError = 'الاستعادة محلياً بس: ' + String(e && e.message ? e.message : e);
@@ -1678,7 +1744,7 @@
           var __srow = null;
           try { __srow = await fetchRemote(BRANCH_SHARED) } catch (e) { __srow = null }
           var __sc = sharedCopy(next);
-          await putRemote(__sc, PUSH_OWNER, __srow ? __srow.version : null, BRANCH_SHARED);
+          await putRemote(__sc, PUSH_OWNER, __srow ? __srow.version : null, BRANCH_SHARED, !__srow);
           delete meta.qtyPending;
         }
       } catch (e) {}
@@ -1814,7 +1880,7 @@
       return Object.assign({}, it, { quantity: qmap[String(it.id)] });
     });
     var next = Object.assign({}, row.payload, { inventory: inv });
-    await putRemote(next, PUSH_OWNER, row.version, BRANCH);
+    await putRemote(next, PUSH_OWNER, row ? row.version : null, BRANCH, !row);
     try { meta.base = baseOf(localPayload()); saveMeta(); } catch (e) {}
     return { ok: true, items: touched };
   }
@@ -1896,7 +1962,7 @@
         var roles = (srow && srow.payload && srow.payload.roles) || syncedRoles || {};
         if (roles && Object.keys(roles).length) sc.roles = roles;
       } catch (e) {}
-      await putRemote(sc, PUSH_OWNER, srow ? srow.version : null, BRANCH_SHARED);
+      await putRemote(sc, PUSH_OWNER, srow ? srow.version : null, BRANCH_SHARED, !srow);
       try { syncedRoles = sc.roles || syncedRoles; } catch (e) {}
       return true;
     },
