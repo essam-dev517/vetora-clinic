@@ -45,6 +45,11 @@
   var SIGNOUT_KEY = 'vetora_signout_v1';
   var SIGNOUT_ACK = 'vetora_signout_ack_v1';
   var DEV_ADDED = 'vetora_device_added_v1';
+  /* one admin PIN for the clinic, kept in the row so a fresh device adopts it instead of
+   * minting its own; recovery is a request that ripens after a day and any other device can cancel */
+  var PIN_KEY = 'vetora_admin_pin_v6';
+  var PIN_RESET_KEY = 'vetora_pin_reset_v1';
+  var PIN_RESET_WAIT = 24 * 3600000;
 
   var origFetch = window.fetch ? window.fetch.bind(window) : null;
   var restoring = false; // restore in flight: drop app saves so they cannot undo it
@@ -198,6 +203,32 @@
   }
   /* what the cloud row says about devices and sign-outs, taken in and stripped off before the
      app's data is merged, so the app's payload stays exactly the shop's data */
+  function isPinRec(v) {
+    return !!v && typeof v === 'object' && typeof v.hash === 'string' && typeof v.salt === 'string';
+  }
+  function localPin() {
+    var v = readJSON(PIN_KEY, null);
+    return isPinRec(v) ? v : null;
+  }
+  function pinStamp(rec) {
+    if (!isPinRec(rec)) return null;
+    var o = Object.assign({}, rec);
+    if (!o.setAt) o.setAt = Date.now();
+    return o;
+  }
+  function pinResetGet() {
+    var v = readJSON(PIN_RESET_KEY, null);
+    return (v && v.at) ? v : null;
+  }
+  function pinResetSet(rec) {
+    if (!rec || !rec.at) return false;
+    var cur = pinResetGet();
+    if (cur && String(cur.at) >= String(rec.at)) return false;
+    writeJSON(PIN_RESET_KEY, rec);
+    try { window.dispatchEvent(new CustomEvent('vetora-pin-reset')); } catch (e) {}
+    return true;
+  }
+  /* the record the app should treat as the clinic PIN right now */
   function absorbMeta(p) {
     var rd = [], rs = null;
     try {
@@ -207,16 +238,44 @@
       }
       devicesSet(devicesUnion(devicesGet(), rd));
       if (rs) { signoutSet(rs); checkSignOut(rs); }
+      if (p && typeof p === 'object') {
+        if (isPinRec(p.pin)) {
+          var mine = localPin();
+          var mineAt = Number((meta && meta.pinAt) || (mine && mine.setAt) || 0);
+          if (!mine || Number(p.pin.setAt || 0) > mineAt) {
+            var changed = !!mine && String(mine.hash) !== String(p.pin.hash);
+            writeJSON(PIN_KEY, p.pin);
+            try { meta.pinAt = Number(p.pin.setAt || Date.now()); saveMeta(); } catch (e) {}
+            try { window.dispatchEvent(new CustomEvent('vetora-pin-updated')); } catch (e) {}
+            if (changed) {
+              try {
+                auditAppend({
+                  idSuffix: 'pin-remote',
+                  actionType: 'تغيير كلمة مرور الإدارة',
+                  target: 'إعدادات الأمان',
+                  details: 'كلمة مرور الإدارة اتغيرت من جهاز تاني — كل الأجهزة بقت على الكلمة الجديدة',
+                  severity: 'warning'
+                });
+              } catch (e) {}
+            }
+          }
+        }
+        if (p.pinReset && p.pinReset.at) pinResetSet(p.pinReset);
+      }
     } catch (e) {}
-    return { devices: rd, signout: rs };
+    return { devices: rd, signout: rs, pin: (p && p.pin) || null, pinReset: (p && p.pinReset) || null };
   }
-  function metaState() { return { devices: devicesGet(), signout: signoutGet() }; }
+  function metaState() {
+    return { devices: devicesGet(), signout: signoutGet(), pin: localPin(), pinReset: pinResetGet() };
+  }
   function withMeta(payload) {
     var p = {};
     try { p = Object.assign({}, payload || {}); } catch (e) { p = payload || {}; }
     var m = metaState();
     p.devices = m.devices;
     p.signout = m.signout;
+    if (m.pin) p.pin = pinStamp(m.pin);
+    p.pinReset = m.pinReset;
     return p;
   }
 
@@ -435,7 +494,17 @@
         };
         var shist = Array.isArray(ss.history) ? ss.history : [];
         var ohist = Array.isArray(os && os.history) ? os.history : [];
+        var osClosed = closedRecordOf(os), ssClosed = closedRecordOf(ss);
         if (!os) out.shift = ss;
+        else if (osClosed) {
+          /* the owner row carries a real close (counted cash in its history): an employee device
+           * that still holds that same shift open may not bring it back. A genuinely newer opening
+           * on the shared row is still taken, so a shift opened after the close is not lost. */
+          var closedMs = Number(osClosed.openedAtMs || 0);
+          if (ss.isOpen && Number(ss.openedAtMs || 0) > closedMs) out.shift = Object.assign({}, ss, { history: joinHist(ohist, shist) });
+          else out.shift = Object.assign({}, os, { history: joinHist(ohist, shist) });
+        }
+        else if (ssClosed && os.isOpen) out.shift = Object.assign({}, ss, { history: joinHist(ohist, shist) });
         else if (shist.length > ohist.length) out.shift = Object.assign({}, ss, { history: joinHist(ohist, shist) });
         else if (ss.isOpen && !os.isOpen) out.shift = Object.assign({}, ss, { history: joinHist(ohist, shist) });
         else if (ss.isOpen && os.isOpen) {
@@ -783,12 +852,62 @@
   /* a device whose copy of the day is stale (it was switched to employee and back, or it
    * installed later) must not close a shift another device opened after it: the newer
    * opening wins and the stale closed copy is dropped */
-  function keepOpenShift(merged, rowPayload) {
+  /* a shift that carries a close record with its counted cash is closed for good */
+  function closedRecordOf(shift) {
+    if (!shift || shift.isOpen !== false) return null;
+    var h = Array.isArray(shift.history) ? shift.history : [];
+    for (var i = 0; i < h.length; i++) {
+      var e = h[i];
+      if (e && e.actualCash !== undefined && e.actualCash !== null) return e;
+    }
+    return null;
+  }
+  function sameShift(a, b) {
+    if (!a || !b) return false;
+    var am = Number(a.openedAtMs || 0), bm = Number(b.openedAtMs || 0);
+    if (am > 0 && bm > 0) return am === bm;
+    return String(a.openedAt || '') === String(b.openedAt || '') && String(a.date || '') === String(b.date || '');
+  }
+  function unionShiftHistory(a, b) {
+    var ids = {}, out = [];
+    var take = function (arr) {
+      for (var i = 0; i < (arr || []).length; i++) {
+        var e = arr[i];
+        if (!e) continue;
+        var k = e.id != null ? String(e.id) : String(e.date || '') + '|' + String(e.closedAt || '') + '|' + String(e.actualCash);
+        if (ids[k]) continue;
+        ids[k] = 1; out.push(e);
+      }
+    };
+    take(b); take(a);
+    return out;
+  }
+  function keepOpenShift(merged, rowPayload, localShift) {
     try {
       var rs = rowPayload && rowPayload.shift;
       var ms = merged && merged.shift;
-      if (!rs || !ms || !rs.isOpen || ms.isOpen) return merged;
-      // a real close carries the session it closed in its history; a stale copy does not
+      if (!rs || !ms) return merged;
+      var rClosed = closedRecordOf(rs), mClosed = closedRecordOf(ms);
+      /* closed is final: once a shift has a close record with its counted cash, a device that
+       * still holds it open may not bring it back. It takes the closed copy and its history. */
+      if (rClosed && ms.isOpen && sameShift(rs, ms)) {
+        merged.shift = Object.assign({}, rs, { history: unionShiftHistory(rs.history, ms.history) });
+        return merged;
+      }
+      if (mClosed && rs.isOpen && sameShift(ms, rs)) {
+        merged.shift = Object.assign({}, ms, { history: unionShiftHistory(ms.history, rs.history) });
+        return merged;
+      }
+      /* the screen saves a new day straight to the row while this layer may still hold the old
+       * closed copy as its base: a genuinely newer opening on this device must never be replaced
+       * by an older closed shift from the row. A close of the SAME shift still wins, above. */
+      var ls = localShift;
+      if (ls && ls.isOpen && ms && !ms.isOpen && !sameShift(ls, ms) &&
+          Number(ls.openedAtMs || 0) > Number(ms.openedAtMs || 0)) {
+        merged.shift = Object.assign({}, ls, { history: unionShiftHistory(ls.history, ms.history) });
+        return merged;
+      }
+      if (!rs.isOpen || ms.isOpen) return merged;
       var hist = Array.isArray(ms.history) ? ms.history : [];
       for (var i = 0; i < hist.length; i++) {
         var e = hist[i];
@@ -872,7 +991,11 @@
       } else {
         try { merged = foldShared(merged, await fetchRemote(BRANCH_SHARED)); } catch (e) {}
       }
-      merged = keepOpenShift(merged, row ? row.payload : null);
+      /* the request body the app hands us can lag the state on screen: the copy in local
+       * storage is what the user is looking at, so it decides which shift is the newer one */
+      var localNow = null;
+      try { localNow = localPayload(); } catch (e) {}
+      merged = keepOpenShift(merged, row ? row.payload : null, (localNow && localNow.shift) || (source && source.shift));
       var toWrite = merged;
       if (shared) {
         // the row's number stays unless this device changed it since its last shared sync
@@ -939,6 +1062,17 @@
         } catch (e) {}
       }
       cacheSet(merged);
+      /* a device that pushed a shift the cloud had already closed gets the closed copy back:
+       * write it where the app reads it and let the app refresh, so this screen cannot keep
+       * showing a day that is already counted and closed. */
+      try {
+        var msSrc = source && source.shift, mMer = merged && merged.shift;
+        if (msSrc && mMer && msSrc.isOpen && !mMer.isOpen && sameShift(msSrc, mMer)) {
+          writeJSON(LS.shift, mMer);
+          saveMeta();
+          try { window.dispatchEvent(new CustomEvent('vetora-remote-change')); } catch (e0) {}
+        }
+      } catch (e1) {}
       saveMeta();
       return m;
     }
@@ -1146,6 +1280,7 @@
       if (!__emp && merged) {
         try { merged = attachQty(merged, (await fetchRemote(BRANCH_SHARED)).payload); } catch (e) {}
       }
+      if (merged) merged = keepOpenShift(merged, row ? row.payload : null, local);
       var outRow = { payload: __emp ? pickKeys(merged || {}, SHARED_KEYS) : (merged || {}), updated_at: (row && row.updated_at) || new Date().toISOString() };
       var __rm2 = (row && row.__meta) || { devices: [], signout: null };
       var __lm2 = metaState();
@@ -1492,6 +1627,65 @@
       return out;
     },
     deviceId: function () { return devId; },
+    /* ---- the clinic PIN and its recovery ---- */
+    pinRecord: function () { return localPin(); },
+    pinSet: function (rec) {
+      var r = pinStamp(rec);
+      if (!r) return false;
+      writeJSON(PIN_KEY, r);
+      /* the app writes the record back without a stamp of its own, so the time this device
+       * changed the PIN is kept here: it is what decides which copy is newer on a merge */
+      try { meta.pinAt = Number(r.setAt || Date.now()); saveMeta(); } catch (e) {}
+      try { window.dispatchEvent(new CustomEvent('vetora-pin-updated')); } catch (e) {}
+      syncNow('pin-set');
+      return true;
+    },
+    pinResetState: function () {
+      var r = pinResetGet();
+      if (!r) return { pending: false };
+      var at = Date.parse(String(r.at)) || 0;
+      var cancelled = !!r.cancelled;
+      return {
+        pending: !cancelled,
+        cancelled: cancelled,
+        at: r.at,
+        byLabel: r.byLabel || '',
+        mine: String(r.by || '') === String(devId),
+        ripe: !cancelled && at > 0 && (Date.now() - at) >= PIN_RESET_WAIT,
+        waitMs: PIN_RESET_WAIT
+      };
+    },
+    pinResetRequest: function () {
+      var cur = pinResetGet();
+      if (cur && !cur.cancelled) return { ok: false, reason: 'already', at: cur.at };
+      var rec = { at: new Date().toISOString(), by: devId, byLabel: deviceLabel(), except: devId, cancelled: false };
+      writeJSON(PIN_RESET_KEY, rec);
+      try { window.dispatchEvent(new CustomEvent('vetora-pin-reset')); } catch (e) {}
+      syncNow('pin-reset-request');
+      return { ok: true, at: rec.at };
+    },
+    pinResetCancel: function () {
+      var cur = pinResetGet();
+      if (!cur || cur.cancelled) return { ok: false };
+      pinResetSet({ at: new Date().toISOString(), cancelled: true, by: devId, byLabel: deviceLabel(), wasAt: cur.at });
+      syncNow('pin-reset-cancel');
+      return { ok: true };
+    },
+    pinResetApply: async function (rec) {
+      var st = window.__vetoraOffline.pinResetState();
+      if (!st.pending || !st.ripe) return false;
+      /* the caller may hand us the password or an already built record: a plain password is
+       * minted here, and the request is only spent once the new PIN is actually stored */
+      try { if (typeof rec === 'string') rec = await window.VetoraPin.make(rec); } catch (e) { return false; }
+      var r = pinStamp(rec);
+      if (!r) return false;
+      if (!writeJSON(PIN_KEY, r)) return false;
+      try { meta.pinAt = Number(r.setAt || Date.now()); saveMeta(); } catch (e) {}
+      pinResetSet({ at: new Date().toISOString(), cancelled: true, by: devId, byLabel: deviceLabel(), used: true });
+      try { window.dispatchEvent(new CustomEvent('vetora-pin-updated')); } catch (e) {}
+      syncNow('pin-reset-apply');
+      return true;
+    },
     signOutOthers: function () {
       var rec = { at: new Date().toISOString(), by: devId, byLabel: deviceLabel(), except: devId };
       signoutSet(rec);

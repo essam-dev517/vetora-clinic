@@ -22381,6 +22381,20 @@ function yb() {
   }, []),
     E.useEffect(() => {
       let __a = !0;
+      /* the clinic PIN lives in the row now: a device that arrives without one takes the clinic's
+         PIN instead of being allowed to create its own and walk around the guard */
+      const __apply = () => {
+        try {
+          const __r2 = window.VetoraPin.peek();
+          if (__r2) {
+            l(__r2);
+            __setPinSetup(!1);
+          }
+        } catch (__e) {}
+      };
+      try {
+        window.addEventListener("vetora-pin-updated", __apply);
+      } catch (__e) {}
       window.VetoraPin.load()
         .then((__r) => {
           if (!__a) return;
@@ -22390,9 +22404,30 @@ function yb() {
           try {
             __sk = localStorage.getItem("vetora_pin_skip_v1") === "1";
           } catch (__e) {}
-          if (!__sk && !(window.__vetoraRole && window.__vetoraRole.isEmployee())) __setPinSetup(!0);
+          if (__sk || (window.__vetoraRole && window.__vetoraRole.isEmployee())) return;
+          let __tries = 0;
+          const __wait = () => {
+            if (!__a) return;
+            const __r3 = window.VetoraPin.peek();
+            if (__r3) {
+              l(__r3);
+              return;
+            }
+            if (__tries++ < 9) {
+              setTimeout(__wait, 1000);
+              return;
+            }
+            __setPinSetup(!0);
+          };
+          setTimeout(__wait, 1200);
         })
         .catch(() => {});
+      return () => {
+        __a = !1;
+        try {
+          window.removeEventListener("vetora-pin-updated", __apply);
+        } catch (__e) {}
+      };
     }, []),
     E.useEffect(() => ae.save(de.CLIENTS, P), [P]),
     E.useEffect(() => ae.save(de.INVENTORY, B), [B]),
@@ -23029,7 +23064,7 @@ function yb() {
                   }),
                   o.jsx("span", {
                     className: "text-[11px] opacity-80",
-                    children: Ie,
+                    children: Q.isOpen && Q.date ? Q.date : Ie,
                   }),
                 ],
               }),
@@ -23354,6 +23389,10 @@ function yb() {
             window.VetoraPin.make(A).then((Ne) => {
               if (!window.VetoraPin.write(Ne))
                 throw new Error("pin write failed");
+              try {
+                if (window.__vetoraOffline && window.__vetoraOffline.pinSet)
+                  window.__vetoraOffline.pinSet(Ne);
+              } catch (__e) {}
               return (
                 l(Ne),
                 Bt(
@@ -23524,11 +23563,26 @@ function vb({
     })(),
     w = (p) => {
       p.preventDefault();
+      /* opening a day must never swallow a shift that is still open, on this device or on another
+         one: the old shift gets closed with its counted cash first */
+      const __openNow = () => {
       try {
         window.VetoraSnapshots && window.VetoraSnapshots.daily();
       } catch (__e) {}
       const f = Number(u) || 0;
       const __nm = String(__sn || "").trim();
+      if (e && e.isOpen) {
+        /* an older shift is still open: closing it with its counted cash comes first, otherwise
+           its day would be overwritten and its cash swallowed into the new one */
+        a(
+          "الوردية اللي فتحت من يوم " +
+            String(e.date || "") +
+            " لسه مفتوحة — اقفلها الأول بالكاش اللي عدّه، وبعدها افتح يوم جديد",
+          "error",
+        );
+        b(!0);
+        return;
+      }
       if (!__nm) {
         a("اكتب اسم الشخص اللي على الوردية الأول", "error");
         return;
@@ -23569,7 +23623,44 @@ function vb({
             ? `تم فتح الوردية برصيد ${R(f)} — ${__nm} (فرق ${__d > 0 ? "+" : ""}${R(__d)} متسجل)`
             : `تم فتح الوردية برصيد ${R(f)} — ${__nm}`,
         ));
+      };
+      const __blocked = (__date) => {
+        a(
+          "الوردية اللي فتحت من يوم " +
+            String(__date || "") +
+            " لسه مفتوحة — اقفلها الأول بالكاش اللي عدّه، وبعدها افتح يوم جديد",
+          "error",
+        );
+        try {
+          b(!0);
+        } catch (__e) {}
+      };
+      if (e && e.isOpen) {
+        __blocked(e.date);
+        return;
+      }
+      const __o = window.__vetoraOffline;
+      if (__o && __o.readRemote) {
+        __o.readRemote()
+          .then((__row) => {
+            const __rs = __row && __row.payload && __row.payload.shift;
+            if (__rs && __rs.isOpen) {
+              __blocked(__rs.date);
+              setTimeout(() => {
+                try {
+                  location.reload();
+                } catch (__e) {}
+              }, 2200);
+              return;
+            }
+            __openNow();
+          })
+          .catch(() => __openNow());
+        return;
+      }
+      __openNow();
     },
+
     x = (p) => {
       p.preventDefault();
       const f = Number(d) || 0,
@@ -23962,6 +24053,111 @@ function vb({
               }),
             ],
           }),
+          (function () {
+            /* a shift left open for days cannot be closed with one number: show the drawer day by
+               day, from the cash ledger, with the running balance each day ended on */
+            if (!e || !e.isOpen) return null;
+            var rows = (function () {
+              try {
+                var out = [],
+                  idx = {},
+                  mv = __mvAll() || [],
+                  start = Number(e.openedAtMs) || 0;
+                for (var i = 0; i < mv.length; i++) {
+                  var m = mv[i];
+                  if (!m) continue;
+                  var ts = Number(m.ts || 0);
+                  if (!ts || (start > 0 && ts < start)) continue;
+                  var d = new Date(ts),
+                    day =
+                      d.getFullYear() +
+                      "-" +
+                      ("0" + (d.getMonth() + 1)).slice(-2) +
+                      "-" +
+                      ("0" + d.getDate()).slice(-2);
+                  if (!idx[day]) {
+                    idx[day] = { day: day, cashIn: 0, cashOut: 0 };
+                    out.push(idx[day]);
+                  }
+                  if (String(m.method || "") !== "كاش") continue;
+                  var ty = String(m.type || ""),
+                    am = Number(m.amount || 0);
+                  if (ty === "sale" || ty === "collection") idx[day].cashIn += am;
+                  else if (ty === "refund" || ty === "supplier_payment" || ty === "expense")
+                    idx[day].cashOut += am;
+                }
+                out.sort(function (x, y) {
+                  return x.day < y.day ? -1 : 1;
+                });
+                var run = Number(e.openingCash) || 0;
+                for (var j = 0; j < out.length; j++) {
+                  run = Number((run + out[j].cashIn - out[j].cashOut).toFixed(2));
+                  out[j].closing = run;
+                }
+                return out;
+              } catch (err) {
+                return [];
+              }
+            })();
+            if (rows.length < 2) return null;
+            var last = rows[rows.length - 1],
+              gap = Number(
+                (Number(last.closing || 0) - Number(t.expectedCashInDrawer || 0)).toFixed(2),
+              );
+            return o.jsxs("div", {
+              className:
+                "p-4 rounded-xl bg-[#030D21] border border-[#1E498A]/60 space-y-2",
+              children: [
+                o.jsx("p", {
+                  className: "text-xs font-extrabold text-white",
+                  children: "الدرج يوم بيوم في الوردية دي",
+                }),
+                o.jsx("p", {
+                  className: "text-[10px] font-bold text-[#94B8E8]",
+                  children:
+                    "كاش بس، من سجل الحركات. الرصيد آخر كل يوم متسلسل من رصيد البداية — تقدر تقفل كل يوم باللي يخصه.",
+                }),
+                o.jsx("div", {
+                  className: "space-y-1.5",
+                  children: rows.map(function (r) {
+                    return o.jsxs(
+                      "div",
+                      {
+                        className:
+                          "flex items-center justify-between gap-2 text-[11px] font-bold p-2 rounded-lg bg-[#020B1C] border border-[#1E498A]/40",
+                        children: [
+                          o.jsx("span", { className: "text-white", children: r.day }),
+                          o.jsxs("span", {
+                            className: "text-emerald-400",
+                            children: ["+", R(r.cashIn)],
+                          }),
+                          o.jsxs("span", {
+                            className: "text-rose-400",
+                            children: ["-", R(r.cashOut)],
+                          }),
+                          o.jsx("span", {
+                            className: "text-[#00A3FF]",
+                            children: R(r.closing),
+                          }),
+                        ],
+                      },
+                      r.day,
+                    );
+                  }),
+                }),
+                Math.abs(gap) >= 0.5
+                  ? o.jsxs("p", {
+                      className: "text-[10px] font-bold text-amber-300",
+                      children: [
+                        "فرق بين سجل الحركات والدرج: ",
+                        R(gap),
+                        " — راجع الحركات قبل ما تقفل.",
+                      ],
+                    })
+                  : null,
+              ],
+            });
+          })(),
           o.jsx("div", {
             className:
               "lg:col-span-5 vetora-card p-5 rounded-2xl flex flex-col justify-between",
@@ -35685,10 +35881,24 @@ function VetoraPinSetup({ onDone: __d, onSkip: __skip }) {
       if (!/^\d{4,}$/.test(A))
         return void __se("كلمة المرور لازم تكون 4 أرقام على الأقل (أرقام بس)");
       if (A !== Ne) return void __se("الرقمين مش زي بعض");
+      try {
+        if (
+          window.__vetoraOffline &&
+          window.__vetoraOffline.pinRecord &&
+          window.__vetoraOffline.pinRecord()
+        )
+          return void __se(
+            "العيادة ليها كلمة مرور بالفعل — اكتبها هي، مش تعمل واحدة جديدة من الجهاز ده",
+          );
+      } catch (__e) {}
       (__sb(!0),
         window.VetoraPin.make(A).then(
           (__rec) => {
             if (!window.VetoraPin.write(__rec)) throw new Error("save failed");
+            try {
+              if (window.__vetoraOffline && window.__vetoraOffline.pinSet)
+                window.__vetoraOffline.pinSet(__rec);
+            } catch (__e) {}
             __d(__rec);
           },
           () => {
@@ -35724,7 +35934,7 @@ function VetoraPinSetup({ onDone: __d, onSkip: __skip }) {
             o.jsx("p", {
               className: "text-xs text-[#94B8E8] leading-relaxed",
               children:
-                "أول تشغيل على الجهاز ده. اختار كلمة مرور الإدارة (4 أرقام على الأقل). بتتحفظ على الجهاز ده كهاش ومش بتتزامن مع السحابة. لو مش عايزها دلوقتي اضغط «كمّل من غير كلمة مرور».",
+                "اختار كلمة مرور الإدارة للعيادة (4 أرقام على الأقل). بتتحفظ كهاش ومش بترجع نص أبداً، وبتتزامن مع أجهزة العيادة عشان أي جهاز جديد يستخدم نفس الكلمة بدل ما يعمل واحدة لنفسه. لو مش عايزها دلوقتي اضغط «كمّل من غير كلمة مرور».",
             }),
             o.jsxs("div", {
               children: [
@@ -35802,6 +36012,9 @@ function Cb({
   const [i, a] = E.useState(""),
     [l, u] = E.useState(""),
     [__pb, __sb] = E.useState(!1),
+    [__rp1, __setRp1] = E.useState(""),
+    [__rp2, __setRp2] = E.useState(""),
+    [__rmsg, __setRmsg] = E.useState(""),
     __bad = () => {
       (__sb(!1), u("كلمة المرور غير صحيحة! حاول مرة أخرى"));
     },
@@ -35876,6 +36089,111 @@ function Cb({
                   "p-2.5 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-300 text-xs font-bold text-center",
                 children: l,
               }),
+            (function () {
+              var __o = window.__vetoraOffline;
+              if (!__o || !__o.pinResetState) return null;
+              var st = __o.pinResetState();
+              if (st && st.pending && st.ripe)
+                return o.jsxs("div", {
+                  className:
+                    "p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/40 space-y-2",
+                  children: [
+                    o.jsx("p", {
+                      className: "text-[11px] font-bold text-emerald-300 leading-relaxed",
+                      children:
+                        "طلب الاسترجاع كمّل 24 ساعة ومحدش لغاه. اكتب كلمة مرور جديدة للعيادة دلوقتي.",
+                    }),
+                    o.jsx("input", {
+                      type: "password",
+                      inputMode: "numeric",
+                      placeholder: "كلمة المرور الجديدة",
+                      value: __rp1,
+                      onChange: function (ev) {
+                        (__setRp1(ev.target.value), __setRmsg(""));
+                      },
+                      className:
+                        "w-full px-3 py-2 rounded-xl vetora-input text-center text-sm font-bold",
+                    }),
+                    o.jsx("input", {
+                      type: "password",
+                      inputMode: "numeric",
+                      placeholder: "تأكيد الكلمة",
+                      value: __rp2,
+                      onChange: function (ev) {
+                        (__setRp2(ev.target.value), __setRmsg(""));
+                      },
+                      className:
+                        "w-full px-3 py-2 rounded-xl vetora-input text-center text-sm font-bold",
+                    }),
+                    o.jsx("button", {
+                      type: "button",
+                      onClick: function () {
+                        var A = String(__rp1 || "").trim(),
+                          B = String(__rp2 || "").trim();
+                        if (!/^\d{4,}$/.test(A)) return void __setRmsg("4 أرقام على الأقل");
+                        if (A !== B) return void __setRmsg("الرقمين مش زي بعض");
+                        window.VetoraPin.make(A).then(
+                          function (rec) {
+                            if (!window.__vetoraOffline.pinResetApply(rec)) {
+                              __setRmsg("الطلب مش جاهز — جرّب تاني");
+                              return;
+                            }
+                            try {
+                              window.VetoraPin.write(rec);
+                            } catch (e) {}
+                            __setRmsg("");
+                            s();
+                          },
+                          function () {
+                            __setRmsg("مش قادر أحفظ الكلمة");
+                          },
+                        );
+                      },
+                      className:
+                        "w-full py-2.5 rounded-xl vetora-btn-primary text-white font-bold text-xs",
+                      children: "احفظ الكلمة وادخل",
+                    }),
+                    __rmsg
+                      ? o.jsx("p", {
+                          className: "text-[11px] font-bold text-rose-300 text-center",
+                          children: __rmsg,
+                        })
+                      : null,
+                  ],
+                });
+              if (st && st.pending)
+                return o.jsx("p", {
+                  className: "text-[11px] font-bold text-amber-300 leading-relaxed",
+                  children:
+                    "طلب استرجاع شغال — الكلمة الجديدة تبقى متاحة بعد 24 ساعة من طلبه، وأي جهاز تاني في العيادة بيشوف الطلب ويقدر يلغيه. لو مش انت اللي طلبته، الغيه من الجهاز اللي معاك.",
+                });
+              return o.jsxs("div", {
+                className: "space-y-2",
+                children: [
+                  o.jsx("button", {
+                    type: "button",
+                    onClick: function () {
+                      var r = __o.pinResetRequest();
+                      __setRmsg(
+                        r && r.ok
+                          ? "اتسجل طلب استرجاع. كلمة جديدة تبقى متاحة بعد 24 ساعة، وأي جهاز تاني في العيادة هيشوف الطلب ويقدر يلغيه."
+                          : "فيه طلب شغال بالفعل — استنى الـ24 ساعة أو الغيه من جهاز تاني.",
+                      );
+                    },
+                    className:
+                      "w-full py-2 rounded-xl bg-[#030D21] border border-[#1E498A] text-[#94B8E8] font-bold text-[11px]",
+                    children: "نسيت كلمة المرور؟ ابدأ استرجاع (24 ساعة)",
+                  }),
+                  __rmsg
+                    ? o.jsx("p", {
+                        className:
+                          "text-[11px] font-bold text-amber-300 leading-relaxed text-center",
+                        children: __rmsg,
+                      })
+                    : null,
+                ],
+              });
+            })(),
             o.jsxs("div", {
               className: "flex gap-2.5 pt-1",
               children: [
@@ -37667,6 +37985,55 @@ window.__vetoraRestore=flow;
 window.__vetoraRestoreSnapshot=function(){
   try{ var raw=localStorage.getItem(SNAP); if(!raw){ return false } var s=JSON.parse(raw); downloadSnapshot(s&&s.payload?s.payload:null); return true }catch(e){ return false }
 };
+})();
+</script>
+<script>
+(function(){
+"use strict";
+/* a PIN recovery request is visible on every device of the clinic, and any one of them can cancel
+   it, so a device that is not his cannot quietly take the PIN over */
+function off(){ try { return window.__vetoraOffline } catch(e) { return null } }
+function bar(){
+  try{
+    var o = off(); if(!o || !o.pinResetState) return;
+    var st = o.pinResetState();
+    var el = document.getElementById('vt-pin-reset-bar');
+    if(!st || !st.pending){
+      if(el && el.parentNode) el.parentNode.removeChild(el);
+      return;
+    }
+    var left = Math.max(0, Math.ceil((st.waitMs - (Date.now() - (Date.parse(String(st.at))||0))) / 3600000));
+    if(!el){
+      el = document.createElement('div');
+      el.id = 'vt-pin-reset-bar';
+      el.setAttribute('dir','rtl');
+      el.style.cssText = 'position:fixed;left:10px;right:10px;bottom:66px;z-index:2147483001;background:rgba(120,53,15,.97);border:1px solid rgba(245,158,11,.7);color:#FDE68A;border-radius:12px;padding:10px 12px;font:800 12px/1.7 system-ui,sans-serif;display:flex;gap:10px;align-items:center;box-shadow:0 8px 24px rgba(0,0,0,.4)';
+      document.body.appendChild(el);
+    }
+    var txt = st.mine
+      ? ('طلب استرجاع كلمة المرور شغال — كلمة جديدة تبقى متاحة بعد ' + left + ' ساعة. أي جهاز تاني في العيادة بيشوف الطلب ده ويقدر يلغيه.')
+      : ('طلب استرجاع كلمة مرور من جهاز (' + String(st.byLabel||'جهاز') + ') — لو مش انت اللي طلبته الغيه دلوقتي.');
+    var btnId = 'vt-pin-reset-cancel';
+    if(el.getAttribute('data-txt') !== txt){
+      el.setAttribute('data-txt', txt);
+      el.innerHTML = '<span style="flex:1">' + txt.replace(/[<>&]/g,'') + '</span>';
+      if(!st.mine){
+        var b = document.createElement('button');
+        b.id = btnId;
+        b.textContent = 'إلغاء الطلب';
+        b.style.cssText = 'flex:0 0 auto;background:#FDE68A;color:#3b2600;border:0;border-radius:9px;padding:6px 10px;font:800 12px system-ui;cursor:pointer';
+        b.onclick = function(){
+          try{ var o2 = off(); if(o2 && o2.pinResetCancel) o2.pinResetCancel(); }catch(e){}
+          try{ el.parentNode.removeChild(el); }catch(e){}
+        };
+        el.appendChild(b);
+      }
+    }
+  }catch(e){}
+}
+try{ window.addEventListener('vetora-pin-reset', bar); }catch(e){}
+setTimeout(bar, 4000);
+setInterval(bar, 15000);
 })();
 </script>
 </body></html>
