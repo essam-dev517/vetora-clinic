@@ -49,6 +49,7 @@
    * minting its own; recovery is a request that ripens after a day and any other device can cancel */
   var PIN_KEY = 'vetora_admin_pin_v6';
   var PIN_RESET_KEY = 'vetora_pin_reset_v1';
+  var LOCKS_KEY = 'vetora_period_locks_v1';
   var PIN_RESET_WAIT = 24 * 3600000;
 
   var origFetch = window.fetch ? window.fetch.bind(window) : null;
@@ -216,6 +217,24 @@
     if (!o.setAt) o.setAt = Date.now();
     return o;
   }
+  function locksGet() {
+    var v = readJSON(LOCKS_KEY, null);
+    return Array.isArray(v) ? v : [];
+  }
+  function lockMonth(month, figures, by) {
+    var m = String(month || '').slice(0, 7);
+    if (!/^\d{4}-\d{2}$/.test(m)) return null;
+    var all = locksGet(), found = null;
+    for (var i = 0; i < all.length; i++) if (all[i] && all[i].month === m) found = all[i];
+    if (found) return found;
+    var rec = { id: 'lock-' + m, month: m, at: new Date().toISOString(), atMs: Date.now(), by: by || '', figures: figures || {} };
+    all.push(rec);
+    all.sort(function (a, b) { return String(a.month) < String(b.month) ? -1 : 1; });
+    writeJSON(LOCKS_KEY, all);
+    syncNow('period-lock');
+    return rec;
+  }
+
   function pinResetGet() {
     var v = readJSON(PIN_RESET_KEY, null);
     return (v && v.at) ? v : null;
@@ -261,12 +280,27 @@
           }
         }
         if (p.pinReset && p.pinReset.at) pinResetSet(p.pinReset);
+        if (Array.isArray(p.locks) && p.locks.length) {
+          /* a closed month is final: a month that is already locked on this device keeps the
+           * figures it was locked with, and only a month this device has never locked is taken
+           * from the row */
+          var mineL = locksGet(), byMonth = {}, outL = [];
+          for (var li = 0; li < mineL.length; li++) if (mineL[li] && mineL[li].month) byMonth[mineL[li].month] = mineL[li];
+          for (var lj = 0; lj < p.locks.length; lj++) {
+            var L = p.locks[lj];
+            if (!L || !L.month) continue;
+            if (!byMonth[L.month]) { byMonth[L.month] = L; }
+          }
+          for (var lm in byMonth) outL.push(byMonth[lm]);
+          outL.sort(function (a, b) { return String(a.month) < String(b.month) ? -1 : 1; });
+          writeJSON(LOCKS_KEY, outL);
+        }
       }
     } catch (e) {}
     return { devices: rd, signout: rs, pin: (p && p.pin) || null, pinReset: (p && p.pinReset) || null };
   }
   function metaState() {
-    return { devices: devicesGet(), signout: signoutGet(), pin: localPin(), pinReset: pinResetGet() };
+    return { devices: devicesGet(), signout: signoutGet(), pin: localPin(), pinReset: pinResetGet(), locks: locksGet() };
   }
   function withMeta(payload) {
     var p = {};
@@ -276,6 +310,7 @@
     p.signout = m.signout;
     if (m.pin) p.pin = pinStamp(m.pin);
     p.pinReset = m.pinReset;
+    p.locks = m.locks || [];
     return p;
   }
 
@@ -1629,6 +1664,8 @@
     deviceId: function () { return devId; },
     /* ---- the clinic PIN and its recovery ---- */
     pinRecord: function () { return localPin(); },
+    locksList: function () { return locksGet(); },
+    lockMonth: function (month, figures, by) { return lockMonth(month, figures, by); },
     pinSet: function (rec) {
       var r = pinStamp(rec);
       if (!r) return false;

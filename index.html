@@ -38036,4 +38036,227 @@ setTimeout(bar, 4000);
 setInterval(bar, 15000);
 })();
 </script>
+<script>
+/* ---------- report exports: print / PDF, Excel (CSV) ---------- */
+(function(){
+  var TABS=['إجمالي المبيعات والأرباح','تقرير الدرج','سجل الأيام','تقرير التحاليل'];
+  function findRoot(){
+    var best=null, all=document.querySelectorAll('div,section,main');
+    for(var i=0;i<all.length;i++){
+      var el=all[i];
+      if(!el.innerText) continue;
+      var tx=el.innerText;
+      if(tx.length<400||tx.length>40000) continue;
+      var hits=0;
+      for(var j=0;j<TABS.length;j++) if(tx.indexOf(TABS[j])>=0) hits++;
+      if(hits<2) continue;
+      if(!best||el.innerText.length<best.innerText.length) best=el;
+    }
+    return best;
+  }
+  function lines(root){
+    var out=[], nodes=root.querySelectorAll('*');
+    for(var i=0;i<nodes.length;i++){
+      var n=nodes[i];
+      if(n.children&&n.children.length) continue;
+      if(n.tagName==='BUTTON'||n.tagName==='INPUT'||n.tagName==='SELECT'||n.tagName==='TEXTAREA') continue;
+      var t=(n.textContent||'').replace(/\s+/g,' ').trim();
+      if(!t) continue;
+      var r=n.getBoundingClientRect();
+      if(r.width<1||r.height<1) continue;
+      out.push({t:t,y:Math.round((r.top+r.height/2)/14),x:Math.round(r.left)});
+    }
+    out.sort(function(a,b){return a.y-b.y||a.x-b.x});
+    var res=[],cur=null,cy=null;
+    for(var k=0;k<out.length;k++){
+      var o=out[k];
+      if(cy===null||o.y!==cy){cur=[];res.push(cur);cy=o.y}
+      cur.push(o.t);
+    }
+    return res;
+  }
+  function esc(t){return '"'+String(t).replace(/"/g,'""')+'"'}
+  function stamp(){
+    var d=new Date();
+    function p(n){return ('0'+n).slice(-2)}
+    return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'_'+p(d.getHours())+p(d.getMinutes());
+  }
+  function build(){
+    var root=findRoot();
+    if(!root) return null;
+    var rows=lines(root);
+    var head=['فيتورا — تقرير','تاريخ التصدير: '+new Date().toLocaleString('ar-EG')];
+    var csv='\ufeff'+head.map(esc).join('\r\n')+'\r\n'+rows.map(function(r){return r.map(esc).join(',')}).join('\r\n');
+    var html='<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>تقرير فيتورا</title>'+
+      '<style>body{font-family:system-ui,Segoe UI,Tahoma,sans-serif;padding:18px;color:#111}h1{font-size:18px;margin:0 0 4px}'+
+      '.meta{font-size:11px;color:#555;margin-bottom:12px}table{width:100%;border-collapse:collapse;font-size:12px}'+
+      'td{border:1px solid #ccc;padding:5px 7px;vertical-align:top}tr:nth-child(even) td{background:#f6f8fb}'+
+      '@media print{@page{size:A4;margin:12mm}}</style></head><body>'+
+      '<h1>تقرير فيتورا</h1><div class="meta">'+new Date().toLocaleString('ar-EG')+'</div><table>'+
+      rows.map(function(r){return '<tr>'+r.map(function(c){return '<td>'+String(c).replace(/[<>&]/g,function(m){return {'<':'&lt;','>':'&gt;','&':'&amp;'}[m]})+ '</td>'}).join('')+'</tr>'}).join('')+
+      '</table></body></html>';
+    return {rows:rows,csv:csv,html:html,root:root};
+  }
+  window.__vtReportExport=function(){var b=build();return b?{csv:b.csv,html:b.html,lines:b.rows.length}:null};
+  function dl(text,name){
+    var blob=new Blob([text],{type:'text/csv;charset=utf-8'});
+    var a=document.createElement('a');
+    a.href=URL.createObjectURL(blob); a.download=name;
+    document.body.appendChild(a); a.click();
+    setTimeout(function(){URL.revokeObjectURL(a.href);try{a.parentNode.removeChild(a)}catch(e){}},1500);
+  }
+  function showDoc(html){
+    var w=window.open('','_blank');
+    if(!w){ return false; }
+    w.document.open(); w.document.write(html); w.document.close();
+    setTimeout(function(){try{w.focus();w.print()}catch(e){}},400);
+    return true;
+  }
+  function toast(msg){
+    var t=document.getElementById('vt-exp-toast');
+    if(!t){t=document.createElement('div');t.id='vt-exp-toast';
+      t.style.cssText='position:fixed;bottom:70px;left:16px;z-index:10001;background:#0B2545;color:#E6F1FF;border:1px solid #1E498A;border-radius:10px;padding:8px 12px;font:800 12px system-ui';
+      document.body.appendChild(t);}
+    t.textContent=msg; t.style.display='block';
+    setTimeout(function(){try{t.style.display='none'}catch(e){}},2600);
+  }
+  var bar=null;
+  function paint(){
+    var root=findRoot();
+    if(!root){ if(bar) bar.style.display='none'; return; }
+    if(!bar){
+      bar=document.createElement('div');
+      bar.id='vt-export-bar';
+      bar.style.cssText='position:fixed;bottom:16px;left:16px;z-index:10000;display:flex;gap:8px;background:#0B2545;border:1px solid #1E498A;border-radius:12px;padding:8px;box-shadow:0 6px 18px rgba(0,0,0,.35)';
+      function mk(label,id,fn){
+        var b=document.createElement('button');
+        b.id=id; b.type='button'; b.textContent=label;
+        b.style.cssText='background:#0077FF;color:#fff;border:0;border-radius:9px;padding:8px 12px;font:800 12px system-ui;cursor:pointer';
+        b.onclick=fn; bar.appendChild(b); return b;
+      }
+      mk('طباعة / PDF','vt-exp-print',function(){
+        var b=build(); if(!b) return toast('مفيش تقرير ظاهر');
+        if(!showDoc(b.html)) toast('المتصفح منع فتح نافذة الطباعة');
+      });
+      mk('Excel (CSV)','vt-exp-csv',function(){
+        var b=build(); if(!b) return toast('مفيش تقرير ظاهر');
+        dl(b.csv,'vetora-report-'+stamp()+'.csv');
+        toast('تم تنزيل '+b.rows.length+' سطر');
+      });
+      mk('نسخ','vt-exp-copy',function(){
+        var b=build(); if(!b) return toast('مفيش تقرير ظاهر');
+        try{ navigator.clipboard.writeText(b.csv); toast('تم النسخ'); }catch(e){ toast('النسخ مش متاح'); }
+      });
+      document.body.appendChild(bar);
+    }
+    bar.style.display='flex';
+  }
+  setInterval(paint,1500);
+  setTimeout(paint,2500);
+})();
+</script>
+<script>
+/* ---------- period lock: a closed month keeps the figures it was closed with ---------- */
+(function(){
+  var MONTHS=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+  function rd(k,d){try{var v=JSON.parse(localStorage.getItem(k)||'null');return v==null?d:v}catch(e){return d}}
+  function n(x){var v=Number(x);return isFinite(v)?v:0}
+  function monthOf(d){return String(d||'').slice(0,7)}
+  function nowMonth(){var d=new Date();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)}
+  function label(m){var y=Number(String(m).slice(0,4)),mo=Number(String(m).slice(5,7));return (MONTHS[mo-1]||'')+' '+y}
+  function figs(m){
+    var sales=rd('vetora_sales_v5',[]), mv=rd('vetora_movements_v1',[]), ex=rd('vetora_expenses_v5',[]), wl=rd('vetora_waste_log_v5',[]);
+    var f={sales:0,cash:0,visa:0,invoices:0,refunds:0,purchases:0,expenses:0,waste:0,net:0};
+    for(var i=0;i<sales.length;i++){var s=sales[i];if(!s||monthOf(s.date)!==m)continue;f.sales+=n(s.total);f.invoices++;
+      var pays=Array.isArray(s.payments)?s.payments:[];var c=0,v=0;
+      for(var j=0;j<pays.length;j++){var pm=String((pays[j]||{}).method||'');var am=n((pays[j]||{}).amount);
+        if(pm.indexOf('كاش')>=0)c+=am;else if(pm.indexOf('فيزا')>=0||pm.indexOf('كارت')>=0||pm.indexOf('إنستاباي')>=0)v+=am;else c+=am;}
+      f.cash+=c;f.visa+=v;}
+    for(var k=0;k<mv.length;k++){var r=mv[k];if(!r||monthOf(r.date)!==m)continue;
+      if(r.type==='refund')f.refunds+=n(r.amount);
+      else if(r.type==='supplier_payment')f.purchases+=n(r.amount);}
+    for(var e=0;e<ex.length;e++){var x=ex[e];if(!x||monthOf(x.date)!==m)continue;f.expenses+=n(x.amount||x.total);}
+    for(var w=0;w<wl.length;w++){var z=wl[w];if(!z||monthOf(z.date)!==m)continue;f.waste+=n(z.cost||z.amount||z.value);}
+    f.net=f.sales-f.refunds-f.expenses-f.waste;
+    return f;
+  }
+  function money(v){try{return Number(v).toLocaleString('ar-EG')+' ج.م'}catch(e){return String(v)+' ج.م'}}
+  function row(label,val,sub){var d=document.createElement('div');d.style.cssText='display:flex;justify-content:space-between;gap:10px;font:800 12px system-ui;padding:3px 0';
+    var a=document.createElement('span');a.textContent=label;a.style.color='#94B8E8';
+    var b=document.createElement('span');b.textContent=val;b.style.color=sub||'#E6F1FF';
+    d.appendChild(a);d.appendChild(b);return d}
+  function card(){
+    var off=window.__vetoraOffline;
+    if(!off||!off.locksList) return null;
+    var m=nowMonth(), locks=off.locksList()||[], lock=null;
+    for(var i=0;i<locks.length;i++) if(locks[i]&&locks[i].month===m) lock=locks[i];
+    var cur=figs(m);
+    var el=document.createElement('div');
+    el.id='vt-lock-card';
+    el.style.cssText='margin:14px 0;padding:14px 16px;border-radius:14px;background:#07182F;border:1px solid '+(lock?'#F59E0B':'#1E498A');
+    var h=document.createElement('div');
+    h.style.cssText='font:900 13px system-ui;color:'+(lock?'#FBBF24':'#E6F1FF')+';margin-bottom:8px';
+    h.textContent=lock?('شهر '+label(m)+' مقفول — الأرقام دي اللي اتقفلت يوم '+new Date(lock.at).toLocaleDateString('ar-EG')):('شهر '+label(m)+' مش مقفول لسه');
+    el.appendChild(h);
+    if(lock){
+      var L=lock.figures||{};
+      var keys=[['sales','المبيعات'],['cash','كاش'],['visa','فيزا/إنستاباي'],['refunds','مرتجعات'],['purchases','مدفوع للموردين'],['expenses','مصاريف'],['waste','هالك'],['net','الصافي']];
+      for(var q=0;q<keys.length;q++){
+        var kk=keys[q][0], lv=n(L[kk]), cv=n(cur[kk]), diff=Math.round((cv-lv)*100)/100;
+        el.appendChild(row(keys[q][1], money(lv)+(diff?('  ->  '+money(cv)):''), diff?'#FDE68A':'#E6F1FF'));
+        if(diff) el.appendChild(row('  تعديل بعد القفل', (diff>0?'+':'')+money(diff), diff>0?'#34D399':'#FB7185'));
+      }
+      var note=document.createElement('div');
+      note.style.cssText='font:800 11px system-ui;color:#94B8E8;margin-top:8px';
+      note.textContent='الأرقام المقفولة ما بتتغيرش. أي فرق بعد القفل بيظهر هنا كتعديل، ومش بيرجع يكتب الشهر من جديد.';
+      el.appendChild(note);
+    } else {
+      el.appendChild(row('مبيعات الشهر', money(cur.sales)));
+      el.appendChild(row('صافي الشهر', money(cur.net)));
+      var form=document.createElement('div');
+      form.style.cssText='display:flex;gap:8px;margin-top:10px;align-items:center';
+      var pin=document.createElement('input');
+      pin.type='password'; pin.placeholder='كلمة مرور الإدارة'; pin.id='vt-lock-pin';
+      pin.style.cssText='flex:1;background:#030D21;border:1px solid #1E498A;border-radius:9px;padding:8px;color:#E6F1FF;font:800 12px system-ui';
+      var btn=document.createElement('button');
+      btn.type='button'; btn.id='vt-lock-btn'; btn.textContent='اقفل الشهر';
+      btn.style.cssText='background:#F59E0B;color:#3b2600;border:0;border-radius:9px;padding:8px 14px;font:900 12px system-ui;cursor:pointer';
+      btn.onclick=function(){
+        var v=String(pin.value||'').trim();
+        if(!/^\d{4,}$/.test(v)){ btn.textContent='اكتب كلمة المرور'; return; }
+        var rec=null; try{ rec=window.VetoraPin.peek(); }catch(e){}
+        if(!rec){ btn.textContent='مفيش كلمة مرور'; return; }
+        window.VetoraPin.verify(rec,v).then(function(ok){
+          if(!ok){ btn.textContent='كلمة المرور غلط'; return; }
+          var made=window.__vetoraOffline.lockMonth(m,figs(m),'');
+          btn.textContent=made?'تم القفل':'مقفول بالفعل';
+          setTimeout(paint,600);
+        },function(){ btn.textContent='مش قادر أتحقق'; });
+      };
+      form.appendChild(pin); form.appendChild(btn); el.appendChild(form);
+    }
+    return el;
+  }
+  function paint(){
+    var off=window.__vetoraOffline;
+    if(!off||!off.locksList) return;
+    var root=null, all=document.querySelectorAll('div,section,main');
+    var TABS=['إجمالي المبيعات والأرباح','تقرير الدرج','سجل الأيام','تقرير التحاليل'];
+    for(var i=0;i<all.length;i++){var el=all[i];if(!el.innerText)continue;var tx=el.innerText;
+      if(tx.length<400||tx.length>40000)continue;var hits=0;
+      for(var j=0;j<TABS.length;j++) if(tx.indexOf(TABS[j])>=0) hits++;
+      if(hits<2)continue;
+      if(!root||el.innerText.length<root.innerText.length) root=el;}
+    var old=document.getElementById('vt-lock-card');
+    if(!root){ if(old) old.style.display='none'; return; }
+    var fresh=card();
+    if(!fresh) return;
+    if(old&&old.parentNode===root){ old.parentNode.replaceChild(fresh,old); }
+    else { if(old&&old.parentNode) old.parentNode.removeChild(old); root.insertBefore(fresh, root.firstChild); }
+  }
+  setInterval(paint,2000);
+  setTimeout(paint,3000);
+})();
+</script>
 </body></html>
+
