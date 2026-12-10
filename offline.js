@@ -1417,9 +1417,10 @@
       if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
         throw new Error('ملف النسخة الاحتياطية مش صالح');
       }
-      if (!online()) {
-        throw new Error('مفيش نت — الاستعادة بتحتاج نت عشان تتمسح البيانات القديمة من السحابة');
-      }
+      /* a restore has to work with no connection: that is exactly when a device is broken and
+       * he needs the file back. Offline it lands on this device now, and the next sync pushes
+       * it as the whole truth, because the base is set to the restored payload itself. */
+      var __offlineRestore = !online();
       restoring = true;
       setTimeout(function () { restoring = false; }, 20000);
       var next = {};
@@ -1430,7 +1431,7 @@
         var ov = payload[OBJS[j]];
         next[OBJS[j]] = (ov && typeof ov === 'object' && !Array.isArray(ov)) ? ov : null;
       }
-      var row = await fetchRemote();
+      var row = __offlineRestore ? null : await fetchRemote();
       /* a restore must not throw away the backups this device already holds: the copy taken
        * just before a restore is the only way back from the wrong file, so the list is a
        * union (this device's newest first, then the file's, then the cloud's), capped at 8 */
@@ -1465,6 +1466,19 @@
       // write locally first: if the push fails the device still shows the restored data
       for (var k = 0; k < ARRAYS.length; k++) writeJSON(LS[ARRAYS[k]], next[ARRAYS[k]]);
       for (var m = 0; m < OBJS.length; m++) writeJSON(LS[OBJS[m]], next[OBJS[m]]);
+      if (__offlineRestore) {
+        /* no connection: the file is the device's truth now, and the first sync after the
+         * connection returns carries it to the cloud because the base equals the file */
+        meta.base = baseOf(next);
+        cacheSet(next);
+        meta.dirty = true;
+        lastError = '';
+        saveMeta();
+        setState('pending');
+        restoring = false;
+        next.__restoredLocallyOnly = true;
+        return next;
+      }
       try {
         await putRemote(next, PUSH_OWNER, row ? row.version : null);
       } catch (e) {

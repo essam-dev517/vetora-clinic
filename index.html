@@ -23496,8 +23496,14 @@ function yb() {
                 try {
                   sessionStorage.setItem("vetora_restore_ok", "1");
                 } catch (__e) {}
+                var __offRestore = (typeof navigator !== "undefined" && navigator.onLine === false);
+                try {
+                  if (__offRestore) sessionStorage.setItem("vetora_restore_local_only", "1");
+                } catch (__e) {}
                 Be(
-                  "تمت الاستعادة بالكامل — اللي مش في الملف اتشال من السحابة. الصفحة هتتحدّث دلوقتي",
+                  __offRestore
+                    ? "تمت الاستعادة على الجهاز ده بالكامل — النت مش موجود دلوقتي، وأول ما يرجع هتطلع للسحابة لوحدها. الصفحة هتتحدّث دلوقتي"
+                    : "تمت الاستعادة بالكامل — اللي مش في الملف اتشال من السحابة. الصفحة هتتحدّث دلوقتي",
                   "success",
                 );
                 setTimeout(() => {
@@ -28284,6 +28290,16 @@ function wb({
                                             "إيصال",
                                           ],
                                         }),
+                                      o.jsxs("button", {
+                                        onClick: () => {
+                                          try {
+                                            if (window.__vetoraReceiptShare) window.__vetoraReceiptShare(C, null);
+                                          } catch (__e) {}
+                                        },
+                                        className:
+                                          "flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#25D366]/20 hover:bg-[#25D366]/40 text-[#25D366] text-xs font-bold transition",
+                                        children: ["واتساب"],
+                                      }),
                                       C.status !== "مرتجع" &&
                                         o.jsxs("button", {
                                           onClick: () => T(C),
@@ -29092,6 +29108,18 @@ function __animalsIndex({
                                             className:
                                               "px-2 py-1 rounded-lg bg-[#0077FF]/20 hover:bg-[#0077FF]/40 text-[#00A3FF] text-[10px] font-bold transition",
                                             children: "طباعة الفاتورة",
+                                          })
+                                        : null,
+                                      onReceipt
+                                        ? o.jsx("button", {
+                                            onClick: () => {
+                                              try {
+                                                if (window.__vetoraReceiptShare) window.__vetoraReceiptShare(cur.c, null);
+                                              } catch (__e) {}
+                                            },
+                                            className:
+                                              "px-2 py-1 rounded-lg bg-[#25D366]/20 hover:bg-[#25D366]/40 text-[#25D366] text-[10px] font-bold transition",
+                                            children: "واتساب",
                                           })
                                         : null,
                                       rem > 0 && onCollectRest
@@ -30492,6 +30520,16 @@ function _b({
                                                   className:
                                                     "px-1.5 py-0.5 rounded bg-[#0077FF]/30 hover:bg-[#0077FF]/60 text-white font-bold text-[10px]",
                                                   children: "طباعة الفاتورة",
+                                                }),
+                                                o.jsx("button", {
+                                                  onClick: () => {
+                                                    try {
+                                                      if (window.__vetoraReceiptShare) window.__vetoraReceiptShare(T, null);
+                                                    } catch (__e) {}
+                                                  },
+                                                  className:
+                                                    "px-1.5 py-0.5 rounded bg-[#25D366]/25 hover:bg-[#25D366]/50 text-[#25D366] font-bold text-[10px]",
+                                                  children: "واتساب",
                                                 }),
                                                 Number(V.remainingAmount || 0) >
                                                 0
@@ -36390,6 +36428,27 @@ function Ab({ sale: t, clinicProfile: e = On, onClose: r }) {
                 "flex-1 py-2.5 rounded-xl vetora-btn-primary text-white text-xs font-bold flex items-center justify-center gap-1.5",
               children: [o.jsx(wu, { className: "w-4 h-4" }), "طباعة الإيصال"],
             }),
+            o.jsx("button", {
+              onClick: () => {
+                try {
+                  if (window.__vetoraReceiptPdf) window.__vetoraReceiptPdf(t, e);
+                } catch (__e) {}
+              },
+              title: "من نافذة الطباعة اختار «حفظ كـ PDF»",
+              className:
+                "flex-1 py-2.5 rounded-xl bg-[#0b2447] border border-[#00A3FF]/50 text-white text-xs font-bold",
+              children: "PDF",
+            }),
+            o.jsx("button", {
+              onClick: () => {
+                try {
+                  if (window.__vetoraReceiptShare) window.__vetoraReceiptShare(t, e);
+                } catch (__e) {}
+              },
+              className:
+                "flex-1 py-2.5 rounded-xl bg-[#25D366]/20 border border-[#25D366]/50 text-[#25D366] text-xs font-bold",
+              children: "واتساب",
+            }),
           ],
         }),
       ],
@@ -37413,8 +37472,12 @@ function snapUI(){
   var card=document.createElement("div");
   card.style.cssText="max-width:560px;width:100%;max-height:88vh;overflow:auto;background:#061838;border:1px solid rgba(0,163,255,.4);border-radius:18px;padding:20px;color:#fff";
   var h=document.createElement("div");h.style.cssText="font-size:16px;font-weight:900;margin-bottom:4px";h.textContent="النسخ التلقائية (آخر 30)";
-  var sub=document.createElement("div");sub.style.cssText="font-size:12px;color:#94B8E8;margin-bottom:12px";sub.textContent="نسخة بتتاخد أول فتح وردية كل يوم، ونسخة قبل أي استعادة.";
-  card.appendChild(h);card.appendChild(sub);
+  var sub=document.createElement("div");sub.style.cssText="font-size:12px;color:#94B8E8;margin-bottom:8px";sub.textContent="نسخة بتتاخد أول فتح وردية كل يوم، ونسخة قبل أي استعادة. النسخ اللي عليها \"سحابي\" محفوظة في السحابة كمان، فبتنفع لو الجهاز ضاع.";
+  var refB=document.createElement("button");
+  refB.style.cssText="width:100%;margin-bottom:12px;background:#0b2447;color:#fff;border:1px solid rgba(0,163,255,.45);border-radius:10px;padding:8px;font:800 12px system-ui;cursor:pointer";
+  refB.textContent="تحديث من السحابة";
+  refB.onclick=function(){ try{ refreshCloudSnaps(wrap) }catch(e){} };
+  card.appendChild(h);card.appendChild(sub);card.appendChild(refB);
   if(!arr.length){var em=document.createElement("div");em.style.cssText="font-size:12px;color:#94B8E8";em.textContent="مفيش نسخ لسه.";card.appendChild(em)}
   arr.forEach(function(sp){
     var row=document.createElement("div");
@@ -37422,6 +37485,12 @@ function snapUI(){
     var box=document.createElement("div");
     var t=document.createElement("div");t.style.cssText="font-size:12px;font-weight:800";
     try{t.textContent=(sp.reason||"نسخة")+" — "+new Date(sp.at).toLocaleString("ar-EG")}catch(e){t.textContent=(sp.reason||"نسخة")}
+    if(String(sp.id||"").indexOf("bk-")===0){
+      var tag=document.createElement("span");
+      tag.style.cssText="display:inline-block;margin-inline-start:6px;background:rgba(0,119,255,.22);border:1px solid rgba(0,163,255,.5);color:#7CC4FF;border-radius:6px;padding:1px 6px;font:800 10px system-ui";
+      tag.textContent="سحابي";
+      t.appendChild(tag);
+    }
     var c=document.createElement("div");c.style.cssText="font-size:11px;color:#94B8E8;margin-top:3px";c.textContent=snapCounts(sp).join(" • ").slice(0,140);
     box.appendChild(t);box.appendChild(c);
     var b=document.createElement("button");
@@ -37438,6 +37507,25 @@ function snapUI(){
   wrap.appendChild(card);
   wrap.addEventListener("click",function(e){if(e.target===wrap&&wrap.parentNode)wrap.parentNode.removeChild(wrap)});
   document.body.appendChild(wrap);
+}
+async function refreshCloudSnaps(wrap){
+  var off=window.__vetoraOffline;
+  if(!off||typeof off.readRemote!=="function"){ await info("مش متاح","الصفحة دي مش بتوصل للسحابة. اعمل تحديث وجرّب."); return; }
+  if(typeof navigator!=="undefined"&&navigator.onLine===false){ await info("مفيش نت","تحديث النسخ من السحابة محتاج نت. النسخ اللي على الجهاز شغالة عادي."); return; }
+  var row=null;
+  try{ row=await off.readRemote() }catch(e){ row=null }
+  if(!row||!row.payload){ await info("مش قادر أجيب من السحابة","محاولة القراءة ما رجعتش بيانات. جرّب تاني بعد شوية."); return; }
+  var remote=Array.isArray(row.payload.backups)?row.payload.backups:[];
+  var cur=cloudBackupsRead(), ids={}, merged=[];
+  for(var i=0;i<remote.length;i++){ var b1=remote[i]; if(b1&&b1.id&&!ids[b1.id]){ ids[b1.id]=1; merged.push(b1) } }
+  for(var j=0;j<cur.length;j++){ var b2=cur[j]; if(b2&&b2.id&&!ids[b2.id]){ ids[b2.id]=1; merged.push(b2) } }
+  merged.sort(function(a,b){ return String((b&&b.at)||"").localeCompare(String((a&&a.at)||"")) });
+  while(merged.length>5) merged.pop();
+  if(!merged.length){ await info("مفيش نسخ سحابية","السحابة مفيهاش نسخ محفوظة دلوقتي. النسخ بتتاخد أول فتح وردية كل يوم."); return; }
+  cloudBackupsWrite(merged);
+  syncBackupsToLocal();
+  if(wrap&&wrap.parentNode) wrap.parentNode.removeChild(wrap);
+  snapUI();
 }
 async function restoreFromSnap(id,wrap){
   var arr=snapsRead(),sp=null;
@@ -37486,6 +37574,25 @@ function backupNotice(){
   }catch(e){}
 }
 window.__vetoraBackupNotice=backupNotice;
+/* a restore done with no connection is finished on this device, not in the cloud yet:
+   say so plainly until the sync actually lands it there */
+(function(){
+  try{
+    if(sessionStorage.getItem("vetora_restore_local_only")!=="1") return;
+    sessionStorage.removeItem("vetora_restore_local_only");
+    var el=document.createElement("div");
+    el.setAttribute("dir","rtl");
+    el.style.cssText="position:fixed;left:10px;right:10px;top:8px;z-index:100005;background:rgba(120,53,15,.96);border:1px solid rgba(245,158,11,.7);color:#FDE68A;border-radius:12px;padding:10px 12px;font:800 12px system-ui;line-height:1.7;text-align:center;box-shadow:0 6px 18px rgba(0,0,0,.35)";
+    el.textContent="الاستعادة اتمت على الجهاز ده بس — لسه ما وصلتش للسحابة. أول ما النت يرجع هتطلع لوحدها.";
+    var x=document.createElement("button");
+    x.textContent="تمام";
+    x.style.cssText="margin-inline-start:8px;background:#FDE68A;color:#7c2d12;border:0;border-radius:8px;padding:2px 10px;font:800 11px system-ui;cursor:pointer";
+    x.onclick=function(){ if(el.parentNode) el.parentNode.removeChild(el) };
+    el.appendChild(x);
+    document.body.appendChild(el);
+    window.addEventListener("online",function(){ if(el.parentNode) el.parentNode.removeChild(el) });
+  }catch(e){}
+})();
 document.addEventListener("vetora-backup-saved",function(){try{backupNotice()}catch(e){}});
 setTimeout(function(){try{backupNotice()}catch(e){}},7000);
 setInterval(function(){try{backupNotice()}catch(e){}},60000);
@@ -37981,6 +38088,134 @@ async function flow(file,doRestore){
   try{ doRestore(data); }catch(e){ await info("الاستعادة ما تمتش","حصلت مشكلة: "+String(e&&e.message?e.message:e)); }
 }
 
+
+/* ---- receipt out of the device: a PDF through the print dialog, or the receipt itself
+   as text on WhatsApp. Both take the same sale object the preview shows. ---- */
+function __rcptProf(prof){
+  var P = prof && typeof prof === 'object' ? prof : null;
+  if(!P){ try{ P = JSON.parse(localStorage.getItem('vetora_clinic_profile_v5')||'null') }catch(e){ P = null } }
+  return P || {};
+}
+function __rcptText(sale, prof){
+  var P=__rcptProf(prof), S=sale||{}, L=[];
+  var brand=P.brandName||"Vetora";
+  L.push("*"+brand+"* — إيصال دفع");
+  if(S.invoiceNum) L.push("فاتورة رقم: "+S.invoiceNum);
+  var when=[S.date,S.time].filter(Boolean).join(" ");
+  if(when) L.push(when);
+  if(S.clientName) L.push("العميل: "+S.clientName);
+  L.push("———————————");
+  var items=Array.isArray(S.items)?S.items:[];
+  for(var i=0;i<items.length;i++){
+    var it=items[i]||{}, q=Number(it.qty||0), pr=Number(it.price||0);
+    var money=Math.round(pr*q*100)/100;
+    L.push(String(it.name||"")+" × "+q+(it.unitLabel?(" "+it.unitLabel):"")+" = "+money+" ج.م");
+  }
+  L.push("———————————");
+  L.push("الإجمالي: "+(S.total||0)+" ج.م");
+  L.push("المدفوع: "+(S.paid||0)+" ج.م");
+  if(Number(S.remaining||0)>0) L.push("المتبقي: "+S.remaining+" ج.م");
+  L.push("");
+  L.push("شكراً لزيارتكم "+brand);
+  var ph=[P.phone1,P.phone2].filter(Boolean).join(" • ");
+  if(ph) L.push(ph);
+  return L.join("\n");
+}
+function __rcptHtml(sale, prof){
+  var P=__rcptProf(prof), S=sale||{};
+  var esc=function(x){ return String(x==null?"":x).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;") };
+  var brand=esc(P.brandName||"Vetora"), tag=esc(P.tagline||"Veterinary Clinic - Grooming - Pet Shop");
+  var rows="", items=Array.isArray(S.items)?S.items:[];
+  for(var i=0;i<items.length;i++){
+    var it=items[i]||{}, q=Number(it.qty||0), pr=Number(it.price||0);
+    rows+='<tr><td class="n">'+esc(it.name)+'</td><td class="c">'+esc(q)+(it.unitLabel?(" "+esc(it.unitLabel)):"")+'</td><td class="l">'+(Math.round(pr*q*100)/100)+' ج.م</td></tr>';
+  }
+  var ph=[P.phone1,P.phone2].filter(Boolean).map(esc).join(" • ");
+  var addr=[P.branchName,P.address].filter(Boolean).map(esc).join(" • ");
+  var h='<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8">'+
+    '<title>'+brand+' - '+esc(S.invoiceNum||"")+'</title>'+
+    '<style>@page{size:A5 portrait;margin:8mm}'+
+    'body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#111;margin:0}'+
+    '.w{max-width:360px;margin:0 auto}'+
+    '.hd{text-align:center;border-bottom:1px dashed #999;padding-bottom:8px}'+
+    '.hd h1{font-size:19px;margin:0 0 2px;letter-spacing:-.3px}'+
+    '.hd p{margin:1px 0;font-size:10px;color:#444}'+
+    '.meta{display:flex;justify-content:space-between;font-size:11px;font-weight:700;margin:8px 0 2px}'+
+    '.cl{font-size:11px;font-weight:700}'+
+    'table{width:100%;border-collapse:collapse;font-size:11px;margin:6px 0;border-top:1px dashed #999;border-bottom:1px dashed #999}'+
+    'th{font-size:10px;text-align:right;padding:4px 0;border-bottom:1px solid #ddd}'+
+    'td{padding:3px 0;border-bottom:1px solid #eee}.n{font-weight:700}.c{text-align:center;width:70px}.l{text-align:left;width:80px;font-weight:700}'+
+    '.tot{font-size:12px;font-weight:800;margin-top:6px}.tot div{display:flex;justify-content:space-between;padding:2px 0}'+
+    '.tot .big{font-size:14px}.rem{color:#b91c1c}'+
+    '.ft{text-align:center;font-size:10px;color:#555;border-top:1px dashed #999;margin-top:8px;padding-top:6px}'+
+    '</style></head><body><div class="w">'+
+    '<div class="hd"><h1>'+brand+'</h1><p dir="ltr">'+tag+'</p>'+
+    (addr?'<p>'+addr+'</p>':'')+(ph?'<p dir="ltr">'+ph+'</p>':'')+'</div>'+
+    '<div class="meta"><span>فاتورة: '+esc(S.invoiceNum||"")+'</span><span>'+esc([S.date,S.time].filter(Boolean).join(" "))+'</span></div>'+
+    (S.clientName?'<div class="cl">العميل: '+esc(S.clientName)+'</div>':'')+
+    '<table><thead><tr><th>الصنف</th><th style="text-align:center">الكمية</th><th style="text-align:left">الإجمالي</th></tr></thead><tbody>'+rows+'</tbody></table>'+
+    '<div class="tot"><div class="big"><span>الإجمالي الكلي:</span><span>'+esc(S.total||0)+' ج.م</span></div>'+
+    '<div><span>المدفوع:</span><span>'+esc(S.paid||0)+' ج.م</span></div>'+
+    (Number(S.remaining||0)>0?'<div class="rem"><span>المتبقي على العميل:</span><span>'+esc(S.remaining)+' ج.م</span></div>':'')+
+    '</div><div class="ft">شكراً لزيارتكم '+brand+' • نتمنى لأليفكم دوام الصحة</div></div></body></html>';
+  return h;
+}
+window.__vetoraReceiptText = __rcptText;
+window.__vetoraReceiptPdf = function(sale, prof){
+  var html=__rcptHtml(sale, prof);
+  var url=null;
+  try{ url=URL.createObjectURL(new Blob([html],{type:'text/html'})) }catch(e){ url=null }
+  if(url){
+    var w=null;
+    try{ w=window.open(url,'_blank') }catch(e){ w=null }
+    if(w){ return true }
+    try{ URL.revokeObjectURL(url) }catch(e){}
+  }
+  try{
+    var fr=document.createElement('iframe');
+    fr.setAttribute('aria-hidden','true');
+    fr.style.cssText='position:fixed;left:-10000px;top:0;width:760px;height:1000px;border:0';
+    fr.onload=function(){
+      try{ fr.contentWindow.focus(); fr.contentWindow.print() }catch(e){}
+      setTimeout(function(){ try{ if(fr.parentNode) fr.parentNode.removeChild(fr) }catch(e){} },60000);
+    };
+    fr.srcdoc=html;
+    document.body.appendChild(fr);
+    return true;
+  }catch(e){ return false }
+};
+window.__vetoraReceiptShare = function(sale, prof){
+  var txt=__rcptText(sale, prof);
+  var done=false;
+  try{
+    if(navigator.share){
+      navigator.share({text:txt}).then(function(){done=true},function(){});
+      return true;
+    }
+  }catch(e){}
+  try{
+    var a=document.createElement('a');
+    a.href='https://wa.me/?text='+encodeURIComponent(txt);
+    a.target='_blank'; a.rel='noopener';
+    document.body.appendChild(a); a.click(); a.remove();
+    done=true;
+  }catch(e){}
+  return done;
+};
+/* a snapshot restore must not depend on the settings screen having been opened:
+   give it a working restore path at load, and let the settings screen replace it later */
+if(typeof window.__vetoraDoRestore!=="function"){
+  window.__vetoraDoRestore=function(payload){
+    var off=window.__vetoraOffline;
+    if(!off||typeof off.replaceAll!=="function"){ return Promise.reject(new Error("الاستعادة مش جاهزة على الصفحة دي — اعمل تحديث وجرّب")) }
+    return off.replaceAll(payload).then(function(r){
+      try{ sessionStorage.setItem("vetora_restore_ok","1") }catch(e){}
+      try{ if(off.auditRestore) off.auditRestore() }catch(e){}
+      setTimeout(function(){ try{ location.reload() }catch(e){} },700);
+      return r;
+    });
+  };
+}
 window.__vetoraRestore=flow;
 window.__vetoraRestoreSnapshot=function(){
   try{ var raw=localStorage.getItem(SNAP); if(!raw){ return false } var s=JSON.parse(raw); downloadSnapshot(s&&s.payload?s.payload:null); return true }catch(e){ return false }
