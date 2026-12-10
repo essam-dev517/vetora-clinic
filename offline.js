@@ -1234,9 +1234,21 @@
       lastSync = new Date().toISOString();
       meta.lastSync = lastSync;
       meta.dirty = false;
-      /* the cloud no longer holds the rows the restore removed, so the tombstone has done
-       * its job: keeping it longer would block a row that is legitimately re-created */
-      try { if (meta.tomb) { delete meta.tomb } } catch (e) {}
+      /* the tombstone outlives the push on purpose: a screen that was open during the
+       * restore can still write its old rows afterwards, and only the tombstone stops them
+       * from coming back. Ids are unique, so an old id never returns legitimately; the list
+       * is pruned by age (30 days) and capped so it cannot grow without bound. */
+      try {
+        if (meta.tomb) {
+          var __tAge = Date.now() - Number(meta.tomb.at || 0);
+          if (__tAge > 2592000000) { delete meta.tomb }
+          else {
+            var __tTotal = 0, __tk;
+            for (__tk in meta.tomb.ids) { if (meta.tomb.ids[__tk]) __tTotal += meta.tomb.ids[__tk].length }
+            if (__tTotal > 800) { meta.tomb.at = Date.now(); meta.tomb.ids = {} }
+          }
+        }
+      } catch (e) {}
       // our own write moves the stamp too: take the new one straight away, so the watcher
       // never mistakes our own save for another device's
       try {
