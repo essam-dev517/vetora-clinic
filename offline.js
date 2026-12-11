@@ -1185,10 +1185,15 @@
         var __pr = meta.pendingReplace || {};
         var __rowAt = row ? Date.parse(String(row.updated_at || '')) : 0;
         var __rAt = Number(__pr.at || 0);
-        if (row && !__pr.force && __rowAt && __rAt && __rowAt > __rAt + 2000) {
+        var __bAt = Number(__pr.backupAt || 0);
+        /* the cloud counts as moved if it changed after the backup was taken. A file that does
+           not say when it was made leaves us nothing to compare against, so it always asks:
+           guessing "nothing changed" is exactly how work disappears without a word. */
+        var __moved = __rowAt && (__bAt ? (__rowAt > __bAt + 2000) : true);
+        if (row && !__pr.force && __moved) {
           /* remember it on the device: a card that only lives in memory is lost on a reload,
              and the owner would be looking at a device that just says "pending" forever */
-          try { __pr.conflict = true; __pr.cloudAt = row.updated_at; meta.pendingReplace = __pr; } catch (e4) {}
+          try { __pr.conflict = true; __pr.cloudAt = row.updated_at; __pr.why = __bAt ? 'moved' : 'unknown'; meta.pendingReplace = __pr; } catch (e4) {}
           meta.dirty = true;
           try { saveMeta() } catch (e3) {}
           try { setState('pending') } catch (e3) {}
@@ -1655,6 +1660,18 @@
   // backup reads as "deleted here", and then push the file as it is.
   function replaceAll(payload) {
     return serial(async function () {
+      /* when the backup file was made, if the file says so. A restore must be judged against
+         the moment the BACKUP was taken, not against the moment the owner queued the restore:
+         a sale another device recorded between those two moments is work the card promises to
+         protect, and comparing to the queue time let it be deleted without a word. */
+      var __backupAt = 0;
+      try {
+        /* the file itself carries it, so it survives whichever way the restore was started */
+        var __in = payload && payload.__backupMeta && payload.__backupMeta.at ? payload.__backupMeta.at : null;
+        var __src = __in || (window.__vetoraRestoreMeta && window.__vetoraRestoreMeta.at) || null;
+        var __raw = __src ? Date.parse(String(__src)) : 0;
+        if (__raw && isFinite(__raw)) __backupAt = __raw;
+      } catch (e0) { __backupAt = 0 }
       if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
         throw new Error('ملف النسخة الاحتياطية مش صالح');
       }
@@ -1765,7 +1782,7 @@
         /* the file is the device's truth, not the cloud's: mark the push that is owed so the
            next sync writes it as a whole replace instead of merging it with what the cloud
            still holds (which brought every restored-away row straight back) */
-        meta.pendingReplace = { at: Date.now() };
+        meta.pendingReplace = { at: Date.now(), backupAt: __backupAt || null };
         lastError = '';
         saveMeta();
         setState('pending');
@@ -1779,7 +1796,7 @@
         restoring = false;
         lastError = 'الاستعادة محلياً بس: ' + String(e && e.message ? e.message : e);
         meta.dirty = true;
-        meta.pendingReplace = { at: Date.now() };
+        meta.pendingReplace = { at: Date.now(), backupAt: __backupAt || null };
         saveMeta();
         setState(online() ? 'error' : 'pending');
         throw new Error('اترجعت على الجهاز ده بس ومش وصلت للسحابة — جرّب تاني لما النت يرجع');

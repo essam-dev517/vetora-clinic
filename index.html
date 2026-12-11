@@ -36337,7 +36337,14 @@ function Eb({
         $ = new Blob(
           [
             JSON.stringify(
-              Object.assign({}, c, { movements: __mv, auditArchive: __aa }),
+              Object.assign({}, c, {
+                movements: __mv,
+                auditArchive: __aa,
+                /* when this file was made. A restore compares the cloud against this moment, not
+                   against the moment the owner got round to restoring, so work recorded after the
+                   backup can never be replaced without him being told. */
+                __backupMeta: { at: new Date().toISOString(), app: "vetora" },
+              }),
               null,
               2,
             ),
@@ -39130,7 +39137,11 @@ window.__vetoraBackupNotice=backupNotice;
     h.textContent="الاستعادة مستنية موافقتك";
     h.style.cssText="font:800 15px system-ui;color:#fbbf24;margin-bottom:8px";
     var p=document.createElement("div");
-    p.textContent="في شغل اتسجل على جهاز تاني بعد ما النسخة الاحتياطية دي اتاخدت. لو كمّلت الاستعادة، الشغل ده هيتشال من السحابة ومش هيرجع.";
+    var __pr=null;
+    try{ __pr=window.__vetoraOffline&&window.__vetoraOffline.pendingReplace?window.__vetoraOffline.pendingReplace():null }catch(e){ __pr=null }
+    p.textContent=(__pr&&__pr.why==="unknown")
+      ? "الملف ده مش مكتوب فيه تاريخ النسخة، فمش قادرين نتأكد إن السحابة اتغيرت بعده ولا لأ. لو كمّلت، أي شغل اتسجل بعد النسخة هيتشال ومش هيرجع."
+      : "في شغل اتسجل على جهاز تاني بعد ما النسخة الاحتياطية دي اتاخدت. لو كمّلت الاستعادة، الشغل ده هيتشال من السحابة ومش هيرجع.";
     var p2=document.createElement("div");
     p2.textContent="لو مش متأكد، سيبها على الجهاز ده بس، والسحابة تفضل زي ما هي.";
     p2.style.cssText="margin-top:8px;opacity:.85";
@@ -39626,6 +39637,14 @@ async function flow(file,doRestore){
     await info("الملف مش صالح","الملف ده مش نسخة احتياطية من Vetora.");
     return;
   }
+  /* the file's own timestamp, when it has one: files written before this carry none, and then
+     the restore has to ask the owner after reconnecting instead of assuming nothing changed */
+  try{
+    window.__vetoraRestoreMeta={
+      at:(data.__backupMeta&&data.__backupMeta.at)?data.__backupMeta.at:null,
+      name:(file&&file.name)?String(file.name):""
+    };
+  }catch(e){ window.__vetoraRestoreMeta=null }
 
   var bad=[],badId=[],missing=[];
   ARR.forEach(function(p){
