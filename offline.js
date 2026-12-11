@@ -1790,6 +1790,35 @@
         next.__restoredLocallyOnly = true;
         return next;
       }
+      /* the same guard online. A restore replaces the whole row, so anything another device
+       * recorded after this backup was made is deleted by it - and doing that without a word is
+       * the exact harm the queued guard exists to prevent. The file has landed on this device
+       * already; the cloud waits for the owner's answer. */
+      var __rowAt = row ? Date.parse(String(row.updated_at || '')) : 0;
+      var __movedNow = __rowAt && (__backupAt ? (__rowAt > __backupAt + 2000) : true);
+      if (__movedNow) {
+        meta.base = baseOf(next);
+        cacheSet(next);
+        meta.dirty = true;
+        meta.pendingReplace = {
+          at: Date.now(),
+          backupAt: __backupAt || null,
+          conflict: true,
+          cloudAt: row ? row.updated_at : null,
+          why: __backupAt ? 'moved' : 'unknown'
+        };
+        lastError = 'الاستعادة مستنية موافقتك: السحابة اتغيرت بعد النسخة دي';
+        try { saveMeta() } catch (e5) {}
+        try { setState('pending') } catch (e5) {}
+        try {
+          window.dispatchEvent(new CustomEvent('vetora-restore-conflict', {
+            detail: { cloudAt: row ? row.updated_at : null, backupAt: __backupAt || null }
+          }));
+        } catch (e5) {}
+        restoring = false;
+        next.__restoredLocallyOnly = true;
+        return next;
+      }
       try {
         await putRemote(next, PUSH_OWNER, row ? row.version : null, BRANCH, !row);
       } catch (e) {
