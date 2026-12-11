@@ -33764,6 +33764,90 @@ function Nb({
           }),
         ],
       }),
+      (() => {
+        let __cnt = [];
+        try {
+          __cnt = JSON.parse(localStorage.getItem("vetora_stock_counts_v1") || "[]");
+        } catch (e) {
+          __cnt = [];
+        }
+        if (!Array.isArray(__cnt)) __cnt = [];
+        const __groups = {};
+        __cnt.forEach((row) => {
+          if (!row || row.chosen || row.dropped || row.itemId == null) return;
+          const k = String(row.itemId);
+          (__groups[k] = __groups[k] || []).push(row);
+        });
+        const __list = Object.keys(__groups)
+          .map((k) => ({ k: k, rows: __groups[k], it: t.find((z) => String(z.id) === k) }))
+          .filter((g) => g.it);
+        if (!__list.length) return null;
+        const __read = () => {
+          let rows = [];
+          try {
+            rows = JSON.parse(localStorage.getItem("vetora_stock_counts_v1") || "[]");
+          } catch (err) {
+            rows = [];
+          }
+          return Array.isArray(rows) ? rows : [];
+        };
+        const __pick = (itemId, counted) => {
+          e(t.map((z) => (String(z.id) === String(itemId) ? { ...z, quantity: counted } : z)));
+          const at = Date.now();
+          const who = typeof __staffWho === "function" ? (__staffWho() || {}).name || "" : "";
+          const next = __read().map((r) =>
+            String(r.itemId) === String(itemId) && !r.chosen && !r.dropped
+              ? { ...r, chosen: Number(r.counted) === Number(counted) ? 1 : 0, dropped: Number(r.counted) === Number(counted) ? 0 : 1, resolvedAt: at, resolvedBy: who }
+              : r,
+          );
+          localStorage.setItem("vetora_stock_counts_v1", JSON.stringify(next));
+          l("اتعتمد جرد " + counted + " — الكمية بقت " + counted, "success");
+        };
+        const __drop = (itemId) => {
+          const at = Date.now();
+          const next = __read().map((r) => (String(r.itemId) === String(itemId) && !r.chosen && !r.dropped ? { ...r, dropped: 1, resolvedAt: at } : r));
+          localStorage.setItem("vetora_stock_counts_v1", JSON.stringify(next));
+          l("اتشالت الأعداد — اعمل جرد جديد للصنف", "info");
+        };
+        return o.jsxs("div", {
+          className: "rounded-2xl border border-amber-500/60 bg-amber-500/10 p-4 space-y-3",
+          children: [
+            o.jsx("p", {
+              className: "text-xs font-extrabold text-amber-300",
+              children: "جرد مستني قرارك — الأعداد زي ما عدّها كل جهاز، ومفيش رقم اتكتب لوحده",
+            }),
+            ...__list.map((g) =>
+              o.jsxs(
+                "div",
+                {
+                  className: "flex flex-wrap items-center gap-2 rounded-xl bg-[#041129] p-3",
+                  children: [
+                    o.jsx("span", { className: "text-xs font-bold text-white", children: g.it.name }),
+                    o.jsx("span", { className: "text-[11px] text-[#94B8E8]", children: "المخزون الحالي: " + g.it.quantity }),
+                    ...g.rows.map((r) =>
+                      o.jsx(
+                        "button",
+                        {
+                          onClick: () => __pick(g.k, Number(r.counted)),
+                          className: "px-3 py-1.5 rounded-lg text-xs font-extrabold bg-emerald-500/20 border border-emerald-500 text-emerald-300",
+                          children: "خد " + r.counted + (r.by ? " (" + r.by + ")" : ""),
+                        },
+                        r.id,
+                      ),
+                    ),
+                    o.jsx("button", {
+                      onClick: () => __drop(g.k),
+                      className: "px-3 py-1.5 rounded-lg text-xs font-extrabold bg-rose-500/20 border border-rose-500 text-rose-300",
+                      children: "إعادة جرد",
+                    }),
+                  ],
+                },
+                g.k,
+              ),
+            ),
+          ],
+        });
+      })(),
       o.jsx(__ReorderList, { inventory: t, onPick: (cat) => d(cat) }),
       o.jsxs("div", {
         className: "relative max-w-md",
