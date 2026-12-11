@@ -38289,6 +38289,7 @@ function Rb({ auditLogs: t }) {
           }),
         ],
       }),
+      o.jsx("div", { id: "vt-conflict-mount" }),
       o.jsx("div", {
         className: "vetora-card rounded-2xl p-5",
         children:
@@ -39169,6 +39170,69 @@ window.__vetoraBackupNotice=backupNotice;
   }
   window.addEventListener("vetora-wipe-lost",function(ev){ try{ card(ev&&ev.detail) }catch(e){} });
   setTimeout(check,3500);
+})();
+/* two devices changing the same row is resolved by the merge, silently. This panel says what
+   each side had and what the app kept, so nothing is decided behind the owner's back. */
+(function(){
+  var COL={clients:"عميل",inventory:"صنف",sales:"فاتورة",expenses:"مصروف",payables:"مورد",grooming:"جرومينج",staffList:"موظف",wasteLogs:"هالك",instapayPurchases:"إنستاباي",movements:"حركة",auditLogs:"سجل",backups:"نسخة"};
+  var RES={"kept-local":"اتحل لصالح الجهاز ده","kept-remote":"اتحل لصالح الجهاز التاني","added":"اتجمع الرقمين"};
+  var filter="all";
+  function list(){
+    try{ var a=window.__vetoraOffline&&window.__vetoraOffline.conflicts?window.__vetoraOffline.conflicts():[]; return Array.isArray(a)?a:[] }catch(e){ return [] }
+  }
+  function esc(x){ return String(x==null?"":x).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;") }
+  function fmt(at){
+    try{ var d=new Date(at); var p=function(n){return (n<10?"0":"")+n}; return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+" "+p(d.getHours())+":"+p(d.getMinutes()) }catch(e){ return "" }
+  }
+  function render(host){
+    var all=list();
+    var rows=all.filter(function(r){ return filter==="all" ? true : (filter==="local" ? r.resolution==="kept-local" : (filter==="remote" ? r.resolution==="kept-remote" : r.resolution==="added")) });
+    var head='<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px">'+
+      '<div style="font:800 14px system-ui;color:#e2e8f0">تعارض بين جهازين</div>'+
+      '<div style="font:700 11px system-ui;color:#94a3b8">'+(all.length?all.length+" صف اتغير على جهازين":"مفيش تعارضات")+'</div>'+
+      '</div>';
+    var bar='<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">'+
+      [["all","الكل"],["local","لصالح الجهاز ده"],["remote","لصالح التاني"],["added","اتجمع الرقمين"]].map(function(p){
+        var on=filter===p[0];
+        return '<button data-f="'+p[0]+'" style="padding:6px 10px;border-radius:10px;font:800 11px system-ui;cursor:pointer;border:1px solid '+(on?"#0077FF":"rgba(30,73,138,.6)")+';background:'+(on?"#0077FF":"#030D21")+';color:'+(on?"#fff":"#94B8E8")+'">'+p[1]+'</button>';
+      }).join('')+
+      (all.length?'<button data-clear="1" style="padding:6px 10px;border-radius:10px;font:800 11px system-ui;cursor:pointer;border:1px solid rgba(244,63,94,.5);background:#3b0d16;color:#fecdd3">مسح القايمة</button>':'')+
+      '</div>';
+    var body=rows.length?rows.map(function(r){
+      var f=(r.fields||[]).map(function(x){
+        return '<div dir="rtl" style="display:flex;gap:6px;align-items:center;justify-content:flex-start;font:700 11px system-ui;color:#cbd5e1;margin-top:3px">'+
+          '<span style="color:#93c5fd;min-width:78px">'+esc(x.k)+'</span>'+
+          '<span dir="ltr" style="background:#0b2547;border-radius:6px;padding:1px 6px">'+esc(x.mine)+'</span>'+
+          '<span style="color:#64748b">←</span>'+
+          '<span dir="ltr" style="background:#0b2547;border-radius:6px;padding:1px 6px">'+esc(x.theirs)+'</span>'+
+          '</div>';
+      }).join('');
+      var col=COL[r.collection]||r.collection;
+      return '<div style="border:1px solid rgba(30,73,138,.5);border-radius:12px;padding:9px 11px;margin-bottom:8px;background:#030D21">'+
+        '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">'+
+        '<div style="font:800 12px system-ui;color:#e2e8f0">'+esc(col)+(r.label?" — "+esc(r.label):"")+'</div>'+
+        '<div style="font:700 11px system-ui;color:#94a3b8">'+esc(fmt(r.at))+'</div></div>'+
+        '<div style="font:700 11px system-ui;color:#fbbf24;margin-top:3px">'+esc(RES[r.resolution]||r.resolution)+'</div>'+
+        f+'</div>';
+    }).join(''):'<div style="font:700 12px system-ui;color:#64748b;padding:6px 2px">مفيش صفوف في الفلتر ده</div>';
+    host.innerHTML='<div style="border:1px solid rgba(30,73,138,.6);border-radius:16px;padding:12px;background:#06122b;direction:rtl">'+head+bar+body+'</div>';
+    host.querySelectorAll("button[data-f]").forEach(function(b){ b.onclick=function(){ filter=b.getAttribute("data-f"); render(host) } });
+    var cl=host.querySelector("button[data-clear]");
+    if(cl) cl.onclick=function(){ try{ window.__vetoraOffline.conflictsClear() }catch(e){}; render(host) };
+  }
+  var lastSig="";
+  function tick(){
+    var host=document.getElementById("vt-conflict-mount");
+    if(!host) return;
+    var a=list();
+    var sig=filter+"|"+JSON.stringify(a.map(function(r){ return [r.at,r.id,r.resolution] }));
+    if(sig===lastSig) return;
+    lastSig=sig;
+    try{ render(host) }catch(e){}
+  }
+  setInterval(tick,1500);
+  setTimeout(tick,2500);
+  window.__vtConflicts={list:list,refresh:function(){ lastSig=""; tick() }};
 })();
 /* a restore that is owed to the cloud, while other devices recorded work after the backup:
    nothing is replaced until the owner says so in plain words, and the device stays pending */

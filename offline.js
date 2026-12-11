@@ -724,6 +724,82 @@
   // numbers that move by adding and subtracting (stock left, customer balance): when both devices
   // changed the same row, keep the local row but apply the other device's change on top
   var NUM = { inventory: 'quantity', clients: 'balanceDue' };
+  /* ---------- conflicts between two devices, recorded so they can be shown ----------
+   * merge() has always resolved a row both devices changed, silently: one side won and nobody
+   * was told. The outcome is not changed here - it is written down, kept on this device only
+   * (never in the synced payload), and shown on the audit screen. */
+  var CONFLICTS_KEY = 'vetora_conflicts_v1';
+  function conflictsRead() {
+    try { var a = JSON.parse(localStorage.getItem(CONFLICTS_KEY) || '[]'); return Array.isArray(a) ? a : [] } catch (e) { return [] }
+  }
+  function conflictsWrite(list) {
+    try { writeJSON(CONFLICTS_KEY, list.slice(0, 50)); return true } catch (e) { return false }
+  }
+  var __conflictBatch = [];
+  function rowLabel(c, row) {
+    if (!row || typeof row !== 'object') return '';
+    var v = row.name || row.drug || row.itemName || row.invoiceNum || row.number || row.title || '';
+    return String(v || '').slice(0, 60);
+  }
+  function diffFields(a, b) {
+    var out = [], k;
+    var skip = { id: 1, updatedAt: 1, foldedAt: 1, at: 1, atMs: 1, createdAt: 1 };
+    for (k in a) {
+      if (skip[k]) continue;
+      if (!Object.prototype.hasOwnProperty.call(a, k)) continue;
+      var va = a[k], vb = b[k];
+      if (va && vb && typeof va === 'object' && typeof vb === 'object') { if (hash(va) !== hash(vb)) out.push({ k: k, mine: '[تفاصيل]', theirs: '[تفاصيل]' }); continue; }
+      if (String(va === undefined ? '' : va) !== String(vb === undefined ? '' : vb)) out.push({ k: k, mine: va === undefined ? '' : va, theirs: vb === undefined ? '' : vb });
+      if (out.length >= 6) break;
+    }
+    return out;
+  }
+  function noteConflict(collection, lrow, rrow, resolution) {
+    try {
+      var fields = diffFields(rrow, lrow);
+      if (!fields.length) return;
+      /* the same pair is merged more than once per sync: one record per row, not one per pass */
+      var sig = collection + '|' + String(rrow && rrow.id) + '|' + hash(fields) + '|' + resolution;
+      var prev = conflictsRead();
+      var last = prev[0];
+      if (last && (last.collection + '|' + last.id + '|' + hash(last.fields || []) + '|' + last.resolution) === sig &&
+          Date.now() - Date.parse(String(last.at || 0)) < 300000) return;
+      for (var bi = 0; bi < __conflictBatch.length; bi++) {
+        var b2 = __conflictBatch[bi];
+        if ((b2.collection + '|' + b2.id + '|' + hash(b2.fields || []) + '|' + b2.resolution) === sig) return;
+      }
+      __conflictBatch.push({
+        at: new Date().toISOString(),
+        collection: collection,
+        id: String(rrow && rrow.id != null ? rrow.id : ''),
+        label: rowLabel(collection, lrow) || rowLabel(collection, rrow),
+        fields: fields,
+        resolution: resolution,
+        device: String(devId || '')
+      });
+    } catch (e) {}
+  }
+  function flushConflicts() {
+    if (!__conflictBatch.length) return 0;
+    var n = __conflictBatch.length;
+    try {
+      var list = conflictsRead();
+      list = __conflictBatch.concat(list);
+      conflictsWrite(list);
+      try {
+        auditAppend({
+          actionType: 'تعارض بين جهازين',
+          target: __conflictBatch[0].collection,
+          details: 'اتحل ' + n + ' صف اتغيروا على جهازين — التفاصيل في شاشة سجل الرقابة',
+          severity: 'warning',
+          idSuffix: 'conflict'
+        });
+      } catch (e2) {}
+    } catch (e) {}
+    __conflictBatch = [];
+    return n;
+  }
+
   function merge(remote, local, base) {
     remote = remote || {};
     local = local || {};
@@ -767,11 +843,15 @@
           }
           var useRemote = rowTs(rit) > rowTs(lrow);
           var pick = Object.assign({}, useRemote ? rit : lrow);
+          var __resolved = useRemote ? 'kept-remote' : 'kept-local';
           if (nf && b[rit.id] && b[rit.id] !== hash(rit) && bq[c] && bq[c][rit.id] !== undefined &&
               isFinite(Number(rit[nf])) && isFinite(Number(lrow[nf])) && isFinite(Number(bq[c][rit.id]))) {
             pick[nf] = Math.max(0, Number((Number(rit[nf]) + Number(lrow[nf]) - Number(bq[c][rit.id])).toFixed(2)));
             stats.adjusted++;
+            __resolved = 'added';
           }
+          /* both sides changed this row: write down what each said and what was kept */
+          noteConflict(c, lrow, rit, __resolved);
           res.push(pick); stats.localKept++; seen[rit.id] = 1; continue;
         }
         res.push(rit);
@@ -803,6 +883,7 @@
       out[c] = res;
     }
 
+    try { flushConflicts(); } catch (e6) {}
     for (var oi = 0; oi < OBJS.length; oi++) {
       var o = OBJS[oi], lv = local[o], rv = remote[o], bh = bo['#' + o];
       if (lv == null) { out[o] = rv != null ? rv : lv; continue; }
@@ -2173,6 +2254,8 @@
     token: token,
     syncNow: syncNow,
     merge: merge,
+    conflicts: function () { return conflictsRead(); },
+    conflictsClear: function () { __conflictBatch = []; try { writeJSON(CONFLICTS_KEY, []) } catch (e) {} return true; },
     baseOf: baseOf,
     hash: hash,
     localPayload: localPayload,
