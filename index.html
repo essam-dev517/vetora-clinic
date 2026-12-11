@@ -39125,7 +39125,9 @@ window.__vetoraBackupNotice=backupNotice;
 /* a restore that is owed to the cloud, while other devices recorded work after the backup:
    nothing is replaced until the owner says so in plain words, and the device stays pending */
 (function(){
+  var held=false;
   function card(){
+    if(held) return;
     if(document.getElementById("vt-restore-conflict")) return;
     var host=document.createElement("div");
     host.id="vt-restore-conflict";
@@ -39158,7 +39160,9 @@ window.__vetoraBackupNotice=backupNotice;
     var no=document.createElement("button");
     no.textContent="سيبها على الجهاز";
     no.style.cssText="flex:1;min-width:140px;background:#292524;color:#e7e5e4;border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:10px;font:800 13px system-ui;cursor:pointer";
-    no.onclick=function(){ host.remove() };
+    /* "keep it on the device": the card stays away for this page instead of popping back on
+       every sync tick. The device stays pending, and the next time the page opens it asks again. */
+    no.onclick=function(){ held=true; host.remove() };
     row.appendChild(yes); row.appendChild(no);
     box.appendChild(h); box.appendChild(p); box.appendChild(p2); box.appendChild(row);
     host.appendChild(box);
