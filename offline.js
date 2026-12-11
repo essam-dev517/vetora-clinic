@@ -986,6 +986,62 @@
   }
   function adoptWipe(row) {
     var p = (row && row.payload) || {};
+    /* A wipe pressed on another device must not erase work this device recorded after it without
+     * leaving a trace. Nothing is pushed back (that would undo the wipe); the rows are put in a
+     * device snapshot and named in the audit log and in a notice the owner has to see. */
+    var __lost = {};
+    var __lostTotal = 0;
+    try {
+      var __mine = localPayload();
+      for (var wi = 0; wi < ARRAYS.length; wi++) {
+        var wc = ARRAYS[wi];
+        var keepW = {};
+        var inWipe = Array.isArray(p[wc]) ? p[wc] : [];
+        for (var wk = 0; wk < inWipe.length; wk++) { if (inWipe[wk] && inWipe[wk].id != null) keepW[inWipe[wk].id] = 1 }
+        var mineW = Array.isArray(__mine[wc]) ? __mine[wc] : [];
+        var goneW = [];
+        for (var wm = 0; wm < mineW.length; wm++) {
+          var wrow = mineW[wm];
+          if (wrow && wrow.id != null && !keepW[wrow.id]) goneW.push(wrow);
+        }
+        if (goneW.length) { __lost[wc] = goneW; __lostTotal += goneW.length }
+      }
+    } catch (e1) { __lost = {}; __lostTotal = 0 }
+    var __wipeKey = wipeIdOf(p);
+    if (__lostTotal > 0 && __wipeKey && meta.wipeLostFor === __wipeKey) { __lostTotal = 0 }
+    if (__lostTotal > 0) {
+      try { meta.wipeLostFor = __wipeKey; } catch (e3) {}
+      var __snapId = null;
+      try {
+        var __snaps = [];
+        try { __snaps = JSON.parse(localStorage.getItem('vetora_snapshots_v1') || '[]') || [] } catch (e2) { __snaps = [] }
+        if (!Array.isArray(__snaps)) __snaps = [];
+        var __d0 = new Date();
+        __snapId = 'snap-wipe-' + __d0.getTime();
+        __snaps.unshift({
+          id: __snapId,
+          at: __d0.toISOString(),
+          day: __d0.getFullYear() + '-' + ('0' + (__d0.getMonth() + 1)).slice(-2) + '-' + ('0' + __d0.getDate()).slice(-2),
+          reason: 'قبل استلام مسح من جهاز تاني',
+          payload: localPayload()
+        });
+        while (__snaps.length > 30) __snaps.pop();
+        writeJSON('vetora_snapshots_v1', __snaps);
+      } catch (e2) { __snapId = null }
+      try {
+        writeJSON('vetora_wipe_lost_v1', { at: new Date().toISOString(), counts: __lost, total: __lostTotal, snapId: __snapId });
+      } catch (e2) {}
+      try {
+        auditAppend({
+          actionType: 'مسح من جهاز تاني',
+          target: 'الجهاز ده',
+          details: 'المسح شال ' + __lostTotal + ' صف كانوا على الجهاز ده (فواتير: ' + ((__lost.sales || []).length) + ')، ومحفوظين في نسخة على الجهاز',
+          severity: 'danger',
+          idSuffix: 'wipe-adopt'
+        });
+      } catch (e2) {}
+      try { window.dispatchEvent(new CustomEvent('vetora-wipe-lost', { detail: { total: __lostTotal, counts: __lost, snapId: __snapId } })); } catch (e2) {}
+    }
     for (var i = 0; i < ARRAYS.length; i++) writeJSON(LS[ARRAYS[i]], Array.isArray(p[ARRAYS[i]]) ? p[ARRAYS[i]] : []);
     for (var j = 0; j < OBJS.length; j++) {
       var v = p[OBJS[j]];

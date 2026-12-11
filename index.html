@@ -39122,6 +39122,54 @@ function backupNotice(){
   }catch(e){}
 }
 window.__vetoraBackupNotice=backupNotice;
+/* a wipe pressed on another device can remove rows this device recorded after it: say so in
+   plain words and point at the device snapshot that keeps them, instead of deleting them quietly */
+(function(){
+  function card(info){
+    if(document.getElementById("vt-wipe-lost")) return;
+    var total=Number(info&&info.total||0);
+    if(!total) return;
+    var sales=Number((info.counts&&info.counts.sales||[]).length);
+    var host=document.createElement("div");
+    host.id="vt-wipe-lost";
+    host.setAttribute("dir","rtl");
+    host.style.cssText="position:fixed;inset:0;z-index:100019;display:flex;align-items:center;justify-content:center;background:rgba(2,6,23,.72);padding:16px";
+    var box=document.createElement("div");
+    box.style.cssText="max-width:440px;width:100%;background:#1c1917;border:1px solid rgba(244,63,94,.6);border-radius:16px;padding:16px;color:#ffe4e6;font:700 13px/1.9 system-ui;box-shadow:0 20px 50px rgba(0,0,0,.5)";
+    var h=document.createElement("div");
+    h.textContent="مسح من جهاز تاني شال شغل من الجهاز ده";
+    h.style.cssText="font:800 15px system-ui;color:#fb7185;margin-bottom:8px";
+    var p=document.createElement("div");
+    p.textContent="المسح اللي اتعمل من جهاز تاني شال "+total+" صف كانوا لسه على الجهاز ده"+(sales?("، منهم "+sales+" فاتورة"):"")+". الحاجات دي محفوظة في نسخة على الجهاز باسم «قبل استلام مسح من جهاز تاني» — تقدر ترجعها لو محتاجها.";
+    var row=document.createElement("div");
+    row.style.cssText="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap";
+    var open=document.createElement("button");
+    open.textContent="افتح النسخ على الجهاز";
+    open.style.cssText="flex:1;min-width:170px;background:#0077FF;color:#fff;border:0;border-radius:10px;padding:10px;font:800 13px system-ui;cursor:pointer";
+    open.onclick=function(){
+      try{ localStorage.removeItem("vetora_wipe_lost_v1") }catch(e){}
+      host.remove();
+      try{ if(typeof snapUI==="function") snapUI() }catch(e){}
+    };
+    var ok=document.createElement("button");
+    ok.textContent="تمام، سيبهم متشالين";
+    ok.style.cssText="flex:1;min-width:140px;background:#292524;color:#e7e5e4;border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:10px;font:800 13px system-ui;cursor:pointer";
+    ok.onclick=function(){ try{ localStorage.removeItem("vetora_wipe_lost_v1") }catch(e){}; host.remove() };
+    row.appendChild(open); row.appendChild(ok);
+    box.appendChild(h); box.appendChild(p); box.appendChild(row);
+    host.appendChild(box);
+    document.body.appendChild(host);
+  }
+  function check(){
+    try{
+      var raw=localStorage.getItem("vetora_wipe_lost_v1");
+      if(!raw) return;
+      card(JSON.parse(raw));
+    }catch(e){}
+  }
+  window.addEventListener("vetora-wipe-lost",function(ev){ try{ card(ev&&ev.detail) }catch(e){} });
+  setTimeout(check,3500);
+})();
 /* a restore that is owed to the cloud, while other devices recorded work after the backup:
    nothing is replaced until the owner says so in plain words, and the device stays pending */
 (function(){
