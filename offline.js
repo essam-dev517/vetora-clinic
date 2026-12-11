@@ -1573,6 +1573,7 @@
       } else {
         m = await pushWithRetry(local, BRANCH);
         if (!(m && m.stats && (m.stats.adoptedWipe || m.stats.adoptedRemote))) {
+          var __sharedFailed = false;
           try {
             var __lp = localPayload();
             if (meta.qtyPending) {
@@ -1587,8 +1588,11 @@
             await pushWithRetry(sharedCopy(__lp), BRANCH_SHARED);
             if (meta.__qtyApplied) { delete meta.qtyPending; delete meta.__qtyApplied; saveMeta() }
           } catch (e2) {
-            /* a restored stock number that did not land keeps the device dirty, so the tick keeps
-               trying instead of the badge saying everything is in sync while it is not */
+            /* a restored stock number that did not land, or a shared push that failed, keeps the
+               device dirty: the row stays behind with nothing else to retry it, and the badge must
+               not claim everything is in sync while it is not (V-06, V-07) */
+            __sharedFailed = true;
+            lastError = 'الصف المشترك: ' + String(e2 && e2.message ? e2.message : e2);
             if (meta.qtyPending) { meta.dirty = true; saveMeta() }
           }
           if (meta.qtyPending) { meta.dirty = true; saveMeta() }
@@ -1631,9 +1635,10 @@
         if (__rr) meta.stamp = String(__rr.updated_at || '') + '|' + String(__rr.version === undefined || __rr.version === null ? '' : __rr.version);
       } catch (e) {}
       remoteOnlyPending = m.stats.remoteOnly || 0;
+      if (typeof __sharedFailed !== 'undefined' && __sharedFailed) meta.dirty = true;
       saveMeta();
       setState('live');
-      lastError = '';
+      if (!(typeof __sharedFailed !== 'undefined' && __sharedFailed)) lastError = '';
     } catch (e) {
       lastError = String(e && e.message ? e.message : e);
       meta.dirty = true;
@@ -1817,6 +1822,21 @@
     }
     try {
       var m = await pushWithRetry(__empW ? sharedCopy(payload) : payload, __empW ? BRANCH_SHARED : BRANCH);
+      /* a save changes the shared slice as well: the stock a sale took off, the sale itself, the
+         shift, the roster. Only the owner row was pushed here, so an employee's stock edit or a
+         new staff code never reached the shared row and nothing retried it. Each row now reports
+         its own result, and the device stays dirty until both of them took the write. */
+      if (!__empW) {
+        var __sharedErr = null;
+        try { await pushWithRetry(sharedCopy(localPayload()), BRANCH_SHARED); }
+        catch (e2) { __sharedErr = e2; }
+        if (__sharedErr) {
+          lastError = 'الصف المشترك: ' + String(__sharedErr && __sharedErr.message ? __sharedErr.message : __sharedErr);
+          meta.dirty = true; saveMeta();
+          setState(online() ? 'error' : 'pending');
+          return writeFailed(lastError);
+        }
+      }
       /* a restore's stock numbers can still be waiting to reach the shared row: the device is not
          clean until they land, or the badge says "in sync" while the stock is wrong everywhere */
       var __qtyStill = !__empW && !!meta.qtyPending;
