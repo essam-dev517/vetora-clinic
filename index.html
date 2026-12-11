@@ -39115,6 +39115,53 @@ function backupNotice(){
   }catch(e){}
 }
 window.__vetoraBackupNotice=backupNotice;
+/* a restore that is owed to the cloud, while other devices recorded work after the backup:
+   nothing is replaced until the owner says so in plain words, and the device stays pending */
+(function(){
+  function card(){
+    if(document.getElementById("vt-restore-conflict")) return;
+    var host=document.createElement("div");
+    host.id="vt-restore-conflict";
+    host.setAttribute("dir","rtl");
+    host.style.cssText="position:fixed;inset:0;z-index:100020;display:flex;align-items:center;justify-content:center;background:rgba(2,6,23,.72);padding:16px";
+    var box=document.createElement("div");
+    box.style.cssText="max-width:440px;width:100%;background:#1c1917;border:1px solid rgba(245,158,11,.65);border-radius:16px;padding:16px;color:#fef3c7;font:700 13px/1.9 system-ui;box-shadow:0 20px 50px rgba(0,0,0,.5)";
+    var h=document.createElement("div");
+    h.textContent="الاستعادة مستنية موافقتك";
+    h.style.cssText="font:800 15px system-ui;color:#fbbf24;margin-bottom:8px";
+    var p=document.createElement("div");
+    p.textContent="في شغل اتسجل على جهاز تاني بعد ما النسخة الاحتياطية دي اتاخدت. لو كمّلت الاستعادة، الشغل ده هيتشال من السحابة ومش هيرجع.";
+    var p2=document.createElement("div");
+    p2.textContent="لو مش متأكد، سيبها على الجهاز ده بس، والسحابة تفضل زي ما هي.";
+    p2.style.cssText="margin-top:8px;opacity:.85";
+    var row=document.createElement("div");
+    row.style.cssText="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap";
+    var yes=document.createElement("button");
+    yes.textContent="استبدل السحابة بالنسخة";
+    yes.style.cssText="flex:1;min-width:170px;background:#9f1239;color:#fff;border:0;border-radius:10px;padding:10px;font:800 13px system-ui;cursor:pointer";
+    yes.onclick=function(){
+      try{ if(window.__vetoraOffline && window.__vetoraOffline.confirmReplace) window.__vetoraOffline.confirmReplace() }catch(e){}
+      host.remove();
+      try{ window.dispatchEvent(new CustomEvent("vetora-toast",{detail:{t:"تمام — الاستعادة هتتنفذ على السحابة دلوقتي",k:"ok"}})) }catch(e){}
+    };
+    var no=document.createElement("button");
+    no.textContent="سيبها على الجهاز";
+    no.style.cssText="flex:1;min-width:140px;background:#292524;color:#e7e5e4;border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:10px;font:800 13px system-ui;cursor:pointer";
+    no.onclick=function(){ host.remove() };
+    row.appendChild(yes); row.appendChild(no);
+    box.appendChild(h); box.appendChild(p); box.appendChild(p2); box.appendChild(row);
+    host.appendChild(box);
+    document.body.appendChild(host);
+  }
+  window.addEventListener("vetora-restore-conflict",function(){ try{ card() }catch(e){} });
+  window.__vetoraRestoreConflictCard=card;
+  setTimeout(function(){
+    try{
+      var pr=window.__vetoraOffline && window.__vetoraOffline.pendingReplace ? window.__vetoraOffline.pendingReplace() : null;
+      if(pr && pr.conflict) card();
+    }catch(e){}
+  },3000);
+})();
 /* a restore done with no connection is finished on this device, not in the cloud yet:
    say so plainly until the sync actually lands it there */
 (function(){

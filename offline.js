@@ -1177,7 +1177,31 @@
       if (!shared && meta.pendingReplace) {
         /* a restore that could not reach the cloud (no connection, or the write failed) is
            owed here: the device's copy is the file, so it goes up as the whole row and nothing
-           in the cloud is merged back into it */
+           in the cloud is merged back into it.
+           But a whole replace deletes whatever another device recorded after the backup was
+           taken, and the person who recorded it would never hear about it. So: if the cloud row
+           moved after the restore point, stop and let the owner decide. Nothing is written
+           until he confirms, and the device stays pending meanwhile. */
+        var __pr = meta.pendingReplace || {};
+        var __rowAt = row ? Date.parse(String(row.updated_at || '')) : 0;
+        var __rAt = Number(__pr.at || 0);
+        if (row && !__pr.force && __rowAt && __rAt && __rowAt > __rAt + 2000) {
+          /* remember it on the device: a card that only lives in memory is lost on a reload,
+             and the owner would be looking at a device that just says "pending" forever */
+          try { __pr.conflict = true; __pr.cloudAt = row.updated_at; meta.pendingReplace = __pr; } catch (e4) {}
+          meta.dirty = true;
+          try { saveMeta() } catch (e3) {}
+          try { setState('pending') } catch (e3) {}
+          lastError = 'الاستعادة مستنية موافقتك: في شغل اتسجل على جهاز تاني بعد النسخة دي';
+          try {
+            window.dispatchEvent(new CustomEvent('vetora-restore-conflict', {
+              detail: { cloudAt: row.updated_at, restoreAt: __rAt }
+            }));
+          } catch (e3) {}
+          var __cErr = new Error('في بيانات اتسجلت على جهاز تاني بعد النسخة الاحتياطية دي');
+          __cErr.restoreConflict = true;
+          throw __cErr;
+        }
         await putRemote(source, PUSH_OWNER, row ? row.version : null, branch, !row);
         delete meta.pendingReplace;
         meta.base = baseOf(source);
@@ -1454,7 +1478,7 @@
       saveMeta();
       /* a write held back because it has no version to check against is not a failure the
          owner can act on: the change is saved here and retried, so it reads as pending */
-      setState((e && e.noGuard) ? 'pending' : (online() ? 'error' : 'pending'));
+      setState((e && (e.noGuard || e.restoreConflict)) ? 'pending' : (online() ? 'error' : 'pending'));
     } finally {
       busy = false;
       ui();
@@ -1619,7 +1643,7 @@
     } catch (e) {
       lastError = String(e && e.message ? e.message : e);
       meta.dirty = true; saveMeta();
-      setState((e && e.noGuard) ? 'pending' : (online() ? 'error' : 'pending'));
+      setState((e && (e.noGuard || e.restoreConflict)) ? 'pending' : (online() ? 'error' : 'pending'));
       return fakeOk();
     }
   }
@@ -1943,6 +1967,18 @@
     syncedRoles: function () { return syncedRoles; },
     version: 5,
     replaceAll: replaceAll,
+    /* the owner saw that other devices recorded work after the backup and chose to replace
+       anyway: the queued replace goes through on the next sync, once */
+    confirmReplace: function () {
+      if (!meta.pendingReplace) return false;
+      meta.pendingReplace.force = true;
+      meta.pendingReplace.confirmedAt = Date.now();
+      meta.dirty = true;
+      saveMeta();
+      try { syncNow('restore-confirmed'); } catch (e) {}
+      return true;
+    },
+    pendingReplace: function () { return meta.pendingReplace || null; },
     auditRestore: auditRestore,
     auditAppend: auditAppend,
     token: token,
