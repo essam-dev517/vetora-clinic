@@ -1292,16 +1292,77 @@
     return { count: orphans.length, payload: body };
   }
 
+  /* A sale that reaches the shared row for the first time carries its stock deduction in the same
+   * write. Doing it after the sale was published left the row holding the sale and the old number,
+   * and the later fold found no orphan, so the deduction was never applied at all (V-08). This
+   * works off the row the push is about to write against, so it sees exactly the invoices the row
+   * does not have yet. */
+  function deductFreshSales(source, row) {
+    var out = { payload: source, count: 0, ids: [] };
+    try {
+      if (!source || !Array.isArray(source.sales)) return out;
+      var have = {};
+      var rowSales = (row && row.payload && Array.isArray(row.payload.sales)) ? row.payload.sales : [];
+      for (var i = 0; i < rowSales.length; i++) { if (rowSales[i] && rowSales[i].id != null) have[String(rowSales[i].id)] = 1 }
+      var fresh = [], j;
+      for (j = 0; j < source.sales.length; j++) {
+        var sl = source.sales[j];
+        if (sl && sl.id != null && !have[String(sl.id)] && !sl.foldedAt) fresh.push(sl);
+      }
+      if (!fresh.length) return out;
+      var inv = (Array.isArray(source.inventory) ? source.inventory : []).map(function (x) { return Object.assign({}, x) });
+      var idx = {};
+      for (j = 0; j < inv.length; j++) { if (inv[j] && inv[j].id != null) idx[String(inv[j].id)] = j }
+      for (j = 0; j < fresh.length; j++) {
+        var items = Array.isArray(fresh[j].items) ? fresh[j].items : [];
+        for (var k = 0; k < items.length; k++) {
+          var ln = items[k];
+          if (!ln || ln.id == null) continue;
+          var at = idx[String(ln.id)];
+          if (at === undefined) continue;
+          var q = Number(ln.qty || 0);
+          if (!q) continue;
+          inv[at].quantity = Math.max(0, Number(inv[at].quantity || 0) - q);
+        }
+      }
+      var fa = new Date().toISOString();
+      var ids = fresh.map(function (x) { return String(x.id) });
+      var payload = Object.assign({}, source);
+      payload.inventory = inv;
+      payload.sales = source.sales.map(function (x) {
+        return (x && ids.indexOf(String(x.id)) >= 0 && !x.foldedAt) ? Object.assign({}, x, { foldedAt: fa }) : x;
+      });
+      return { payload: payload, count: fresh.length, ids: ids };
+    } catch (e) { return out }
+  }
+
   async function pushWithRetry(source, branch) {
     branch = branch || BRANCH;
     var shared = branch === BRANCH_SHARED;
     if (!meta.baseS) meta.baseS = { a: {}, o: {}, q: {} };
     var base = shared ? meta.baseS : meta.base;
+    var __deducted = false;
     var deleted = recordDeletes(base, source, shared ? SHARED_KEYS : ARRAYS);
     var lastErr = null;
     var healed = false;
     for (var attempt = 0; attempt < 4; attempt++) {
       var row = await fetchRemote(branch);
+      if (shared && !__deducted) {
+        var __dd = deductFreshSales(source, row);
+        if (__dd.count) {
+          __deducted = true;
+          source = __dd.payload;
+          try {
+            writeJSON(LS['inventory'], source.inventory);
+            var __loc = readJSON(LS['sales'], []) || [];
+            var __mk = 0, __fa2 = new Date().toISOString();
+            for (var __li = 0; __li < __loc.length; __li++) {
+              if (__loc[__li] && __dd.ids.indexOf(String(__loc[__li].id)) >= 0 && !__loc[__li].foldedAt) { __loc[__li].foldedAt = __fa2; __mk++ }
+            }
+            if (__mk) writeJSON(LS['sales'], __loc);
+          } catch (e5) {}
+        }
+      }
       if (shared && row && row.payload && row.payload.roles) syncedRoles = row.payload.roles;
       var __wid = wipeIdOf(row && row.payload);
       if (!shared && __wid && __wid !== meta.wipeId) {
@@ -1430,11 +1491,45 @@
          it on the device's number is what made the same delta apply twice */
       var newBase = shared ? baseOfLocal(pickKeys(toWrite, SHARED_KEYS), source) : baseOf(source);
       if (shared) meta.baseS = newBase; else meta.base = newBase;
+      if (shared && __deducted) {
+        /* the screen still holds the pre-deduction number in memory: reload it from the store
+           (which now has the deducted one) instead of letting its next save push 10 back */
+        try { window.dispatchEvent(new CustomEvent('vetora-old-sale-folded', { detail: { count: 1, qtyChanged: true } })); } catch (e7) {}
+        /* the app is told the numbers moved; it reloads itself when it is idle, and until then the
+           store already holds the deducted value so its next save carries the same number */
+        try { window.__vetoraQtyMoved = Date.now(); } catch (e7) {}
+      }
       if (shared && meta.roleClaim) { delete meta.roleClaim; }
       if (!shared) {
         try {
           var rec = await reconcileOrphanSales(merged);
           if (rec && rec.count) {
+            /* the fold wrote the deduction to the shared row: this device's stored numbers have to
+               become the folded ones, or the screen keeps its own value in memory and the next
+               save pushes it straight back over the deduction (V-08) */
+            try {
+              var fInv = (rec.payload && rec.payload.inventory) || [];
+              if (fInv.length) writeJSON(LS['inventory'], fInv);
+              var fIds = rec.ids || [];
+              if (fIds.length) {
+                var fAt = new Date().toISOString();
+                var lsRows = readJSON(LS['sales'], []) || [];
+                var mk = 0;
+                for (var lx = 0; lx < lsRows.length; lx++) {
+                  if (lsRows[lx] && fIds.indexOf(String(lsRows[lx].id)) >= 0 && !lsRows[lx].foldedAt) { lsRows[lx].foldedAt = fAt; mk++ }
+                }
+                if (mk) writeJSON(LS['sales'], lsRows);
+                if (Array.isArray(merged.sales)) {
+                  for (var mx = 0; mx < merged.sales.length; mx++) {
+                    if (merged.sales[mx] && fIds.indexOf(String(merged.sales[mx].id)) >= 0) merged.sales[mx].foldedAt = fAt;
+                  }
+                }
+              }
+              /* the app is holding the pre-fold numbers in memory: give it a moment and let it
+                 reload from the store, which now has the deduction */
+              try { window.dispatchEvent(new CustomEvent('vetora-old-sale-folded', { detail: { count: rec.count, qtyChanged: true } })); } catch (e7) {}
+              setTimeout(function () { try { if (!meta.dirty) location.reload(); } catch (e8) {} }, 2500);
+            } catch (e6) {}
             /* the fold landed in the shared row: rebuild this phone's copy from the two rows
              * that now exist, so the owner's own screen shows the folded sale and the new number */
             var mr = null;
