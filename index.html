@@ -33710,6 +33710,45 @@ function Nb({
                     g ? "إغلاق وضع الجرد" : "جرد هذا القسم",
                   ],
                 }),
+              g &&
+                o.jsx("button", {
+                  onClick: () => {
+                    const __rows = [];
+                    const __now = Date.now();
+                    let __n = 0;
+                    Object.keys(b || {}).forEach((__id) => {
+                      const __it = t.find((z) => String(z.id) === String(__id));
+                      const __val = Number(b[__id]);
+                      if (!__it || !isFinite(__val)) return;
+                      if (__val === Number(__it.quantity)) return;
+                      __n++;
+                      __rows.push({
+                        id: "cnt-" + __now + "-" + __n,
+                        itemId: __it.id,
+                        counted: __val,
+                        at: __now,
+                        atMs: __now,
+                        by: typeof __staffWho === "function" ? (__staffWho() || {}).name || "" : "",
+                        device: (window.__vetoraOffline && window.__vetoraOffline.deviceId && window.__vetoraOffline.deviceId()) || "",
+                      });
+                    });
+                    if (!__rows.length) {
+                      l("مفيش فرق في الأعداد — مفيش حاجة تتحفظ", "info");
+                      return;
+                    }
+                    let __prev = [];
+                    try {
+                      __prev = JSON.parse(localStorage.getItem("vetora_stock_counts_v1") || "[]");
+                      if (!Array.isArray(__prev)) __prev = [];
+                    } catch (e) {
+                      __prev = [];
+                    }
+                    localStorage.setItem("vetora_stock_counts_v1", JSON.stringify(__prev.concat(__rows)));
+                    l("اتحفظ جرد " + __rows.length + " صنف — الكمية ما اتغيرتش، ومستنية قرار", "success");
+                  },
+                  className: "px-4 py-2.5 rounded-xl text-xs font-bold border border-emerald-500 bg-emerald-500/20 text-emerald-300",
+                  children: "حفظ الجرد",
+                }),
               o.jsxs("button", {
                 onClick: () => {
                   (c && B(c), p(!0));
