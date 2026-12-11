@@ -1633,7 +1633,16 @@
         merged = m.payload; stats = m.stats;
       }
       if (!__emp && merged) {
-        try { merged = attachQty(merged, (await fetchRemote(BRANCH_SHARED)).payload); } catch (e) {}
+        /* the employee writes the shared row: his sales, his clients and his day are there and
+         * nowhere else until this device happens to push. Reading only the quantity left the
+         * owner's drawer, reports and shift close computing from a payload without his sale
+         * (V-09), so the whole shared slice is folded in on every read. */
+        try {
+          var __shRow = await fetchRemote(BRANCH_SHARED);
+          if (__shRow && __shRow.payload) merged = foldShared(merged, __shRow);
+        } catch (e) {
+          try { merged = attachQty(merged, (await fetchRemote(BRANCH_SHARED)).payload); } catch (e2) {}
+        }
       }
       if (merged) merged = keepOpenShift(merged, row ? row.payload : null, local);
       var outRow = { payload: __emp ? pickKeys(merged || {}, SHARED_KEYS) : (merged || {}), updated_at: (row && row.updated_at) || new Date().toISOString() };
