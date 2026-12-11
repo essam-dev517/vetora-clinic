@@ -2000,11 +2000,51 @@
       var row = await fetchRemote();
       if (!row) return;
       var stamp = String(row.updated_at || '') + '|' + String(row.version === undefined || row.version === null ? '' : row.version);
-      if (!meta.stamp) { meta.stamp = stamp; saveMeta(); return; }
-      if (stamp !== meta.stamp) {
-        meta.stamp = stamp;
+      var changed = false;
+      if (!meta.stamp) { meta.stamp = stamp; saveMeta(); }
+      else if (stamp !== meta.stamp) { meta.stamp = stamp; changed = true; }
+      /* the employee writes the shared row, not this one: an owner screen watching only its own
+       * row never noticed a sale rung up next door, so the drawer, the reports and the shift close
+       * were computed from a payload that was missing it (V-09) */
+      if (roleLocal() !== 'employee') {
+        try {
+          var srow = await fetchRemote(BRANCH_SHARED);
+          if (srow) {
+            var sstamp = String(srow.updated_at || '') + '|' + String(srow.version === undefined || srow.version === null ? '' : srow.version);
+            var __sMoved = false;
+            if (!meta.stampS) { meta.stampS = sstamp; saveMeta(); }
+            else if (sstamp !== meta.stampS) { meta.stampS = sstamp; saveMeta(); __sMoved = true; changed = true; }
+            if (__sMoved && srow.payload) {
+              /* take the employee's sale into this device's own copy straight away: the owner's
+               * drawer and reports are computed from what is stored here, not from the row */
+              try {
+                var __lp2 = localPayload();
+                var __folded = foldShared(__lp2, srow);
+                if (hash(__folded) !== hash(__lp2)) {
+                  for (var fk2 = 0; fk2 < ARRAYS.length; fk2++) writeJSON(LS[ARRAYS[fk2]], Array.isArray(__folded[ARRAYS[fk2]]) ? __folded[ARRAYS[fk2]] : []);
+                  for (var fo2 = 0; fo2 < OBJS.length; fo2++) {
+                    var fv2 = __folded[OBJS[fo2]];
+                    writeJSON(LS[OBJS[fo2]], (fv2 && typeof fv2 === 'object' && !Array.isArray(fv2)) ? fv2 : null);
+                  }
+                  cacheSet(__folded);
+                  /* the base has to describe what this device now holds, or the next merge reads
+                   * the folded rows as fresh local work and pushes them back as edits */
+                  meta.base = baseOfLocal(__folded, __lp2);
+                  /* the shared base has to be the row just folded in: the stock this device now
+                   * holds IS the row's number, and measuring the next sale from the old base
+                   * subtracted the employee's deduction a second time (V-09) */
+                  try { meta.baseS = baseOf(srow.payload); } catch (e4) {}
+                  saveMeta();
+                }
+              } catch (e3) {}
+            }
+          }
+        } catch (e2) {}
+      }
+      if (changed) {
         saveMeta();
         try { window.dispatchEvent(new CustomEvent('vetora-remote-change')); } catch (e) {}
+        try { syncNow('shared-change'); } catch (e) {}
       }
     } catch (e) {} finally { watchBusy = false; }
   }
