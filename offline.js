@@ -1389,8 +1389,16 @@
               var k2 = String(it.id), mineQ = srcQ[k2], rowQ = rQ[k2];
               if (rowQ === undefined) return Object.assign({}, it, mineQ === undefined ? {} : { quantity: mineQ });
               var b2 = bsQ[k2];
-              var localChanged = mineQ !== undefined && (b2 === undefined ? true : Number(b2) !== Number(mineQ));
-              return Object.assign({}, it, { quantity: localChanged ? mineQ : rowQ });
+              /* the quantity is carried as a delta, not a value. Two devices that each sold one
+                 of the same item while offline used to leave 9 instead of 8: each wrote its own
+                 number and the last writer won. The device's own change since it last synced is
+                 the delta, and it is applied to whatever the row holds now. A device that has no
+                 base yet contributes nothing, so an unknown base can never double a sale. */
+              if (mineQ === undefined) return Object.assign({}, it, { quantity: rowQ });
+              if (b2 === undefined) return Object.assign({}, it, { quantity: rowQ });
+              var __delta = Number(mineQ) - Number(b2);
+              if (!isFinite(__delta) || __delta === 0) return Object.assign({}, it, { quantity: rowQ });
+              return Object.assign({}, it, { quantity: Number((Number(rowQ) + __delta).toFixed(2)) });
             });
           }
         } catch (e) {}
@@ -1416,7 +1424,9 @@
           throw e;
         }
       }
-      var newBase = baseOf(shared ? pickKeys(source, SHARED_KEYS) : source);
+      /* the base has to be the state that was actually written, not the device's own copy: basing
+         it on the device's number is what made the same delta apply twice */
+      var newBase = shared ? baseOfLocal(pickKeys(toWrite, SHARED_KEYS), source) : baseOf(source);
       if (shared) meta.baseS = newBase; else meta.base = newBase;
       if (shared && meta.roleClaim) { delete meta.roleClaim; }
       if (!shared) {
@@ -1714,13 +1724,14 @@
         merged = m.payload; stats = m.stats;
       }
       if (!__emp && merged) {
-        /* the employee writes the shared row: his sales, his clients and his day are there and
-         * nowhere else until this device happens to push. Reading only the quantity left the
-         * owner's drawer, reports and shift close computing from a payload without his sale
-         * (V-09), so the whole shared slice is folded in on every read. */
+        /* V-09: the employee writes the shared row, so the whole shared slice is folded in on
+         * every read - his sale, his clients, his day - not just the quantity. */
         try {
           var __shRow = await fetchRemote(BRANCH_SHARED);
           if (__shRow && __shRow.payload) merged = foldShared(merged, __shRow);
+          /* V-05: the quantity this device last saw on the shared row is the base a later sale is
+             measured from. Without it the device had no base and its deduction was dropped. */
+          try { meta.baseS = baseOf(__shRow && __shRow.payload); saveMeta(); } catch (e3) {}
         } catch (e) {
           try { merged = attachQty(merged, (await fetchRemote(BRANCH_SHARED)).payload); } catch (e2) {}
         }
