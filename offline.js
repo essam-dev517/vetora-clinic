@@ -1443,7 +1443,12 @@
       }
     } catch (e) {}
   }
-  function setState(s) { state = s; ui(); }
+  function setState(s) {
+    /* stock numbers restored from a file that have not reached the shared row yet mean the device
+       is not in sync, whichever path is asking: never paint "live" over that */
+    if (s === 'live' && meta && meta.qtyPending) { s = 'pending'; meta.dirty = true }
+    state = s; ui();
+  }
   function online() { return navigator.onLine !== false; }
 
   /* ---------- sync ---------- */
@@ -1490,7 +1495,12 @@
             }
             await pushWithRetry(sharedCopy(__lp), BRANCH_SHARED);
             if (meta.__qtyApplied) { delete meta.qtyPending; delete meta.__qtyApplied; saveMeta() }
-          } catch (e2) {}
+          } catch (e2) {
+            /* a restored stock number that did not land keeps the device dirty, so the tick keeps
+               trying instead of the badge saying everything is in sync while it is not */
+            if (meta.qtyPending) { meta.dirty = true; saveMeta() }
+          }
+          if (meta.qtyPending) { meta.dirty = true; saveMeta() }
         }
         // keep the owner-only sections on this phone in step with the row it just merged
         // (a device that was switched to employee and back has them only in the cloud)
@@ -1693,13 +1703,16 @@
     }
     try {
       var m = await pushWithRetry(__empW ? sharedCopy(payload) : payload, __empW ? BRANCH_SHARED : BRANCH);
-      meta.dirty = false;
+      /* a restore's stock numbers can still be waiting to reach the shared row: the device is not
+         clean until they land, or the badge says "in sync" while the stock is wrong everywhere */
+      var __qtyStill = !__empW && !!meta.qtyPending;
+      meta.dirty = __qtyStill ? true : false;
       lastSync = new Date().toISOString();
       meta.lastSync = lastSync;
       remoteOnlyPending = m.stats.remoteOnly || 0;
-      lastError = '';
+      lastError = __qtyStill ? 'أرقام المخزن المستعادة لسه ما وصلتش للسحابة' : '';
       saveMeta();
-      setState('live');
+      setState(__qtyStill ? 'pending' : 'live');
       return fakeOk();
     } catch (e) {
       lastError = String(e && e.message ? e.message : e);
@@ -1887,7 +1900,9 @@
         throw new Error('اترجعت على الجهاز ده بس ومش وصلت للسحابة — جرّب تاني لما النت يرجع');
       }
       /* the shared row carries the stock: write it now, so the reload's own pull cannot
-       * put the old numbers back over the file */
+       * put the old numbers back over the file. If it fails, the restore is NOT done: the file's
+       * stock is on this device only, and saying "restored" while every other device still shows
+       * the old numbers is the one thing this procedure must never do. */
       try {
         if (meta.qtyPending) {
           var __srow = null;
@@ -1896,7 +1911,15 @@
           await putRemote(__sc, PUSH_OWNER, __srow ? __srow.version : null, BRANCH_SHARED, !__srow);
           delete meta.qtyPending;
         }
-      } catch (e) {}
+      } catch (e) {
+        /* the stock numbers stay queued in meta.qtyPending: the next sync pushes them */
+        restoring = false;
+        lastError = 'الاستعادة ناقصة: أرقام المخزن ما وصلتش للسحابة — ' + String(e && e.message ? e.message : e);
+        meta.dirty = true;
+        try { saveMeta() } catch (e7) {}
+        setState('error');
+        throw new Error('اترجعت على الجهاز ده بس — أرقام المخزن ما وصلتش للسحابة، جرّب المزامنة تاني');
+      }
       meta.base = baseOf(next);
       cacheSet(next);
       meta.dirty = false;
