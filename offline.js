@@ -1559,6 +1559,14 @@
   function fakeOk() {
     return new Response(JSON.stringify({}), { status: 201, headers: { 'Content-Type': 'application/json' } });
   }
+  /* a write that did not reach the cloud must not answer like one that did: the app's own catch
+     can only run on a real error, and until now every path answered 201 (V-10) */
+  function writeFailed(message) {
+    return new Response(JSON.stringify({ message: String(message || 'مش قادر أحفظ على السحابة') }), {
+      status: 503,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  }
 
   /* ---------- fetch interception ---------- */
   function isStateUrl(url) { return typeof url === 'string' && url.indexOf(TABLE) !== -1; }
@@ -1684,7 +1692,12 @@
   }
 
   async function handleWrite(input, init) {
-    if (restoring) return fakeOk();
+    if (restoring) {
+      /* a save during the twenty seconds after a restore used to be answered 201 and dropped:
+         it was not queued either, so it lived only in this device's storage (V-10) */
+      meta.dirty = true; saveMeta();
+      return writeFailed('الاستعادة لسه شغالة — الحفظ اتأجل وهيتنفذ بعدها');
+    }
     var __empW = roleLocal() === 'employee';
     var payload = null;
     try { var body = init && init.body; if (typeof body === 'string') { var pj = JSON.parse(body); payload = pj.payload; if (pj.updated_by) appOwner = pj.updated_by; } } catch (e) {}
@@ -1718,7 +1731,9 @@
       lastError = String(e && e.message ? e.message : e);
       meta.dirty = true; saveMeta();
       setState((e && (e.noGuard || e.restoreConflict)) ? 'pending' : (online() ? 'error' : 'pending'));
-      return fakeOk();
+      /* the row is safe on this device and will be retried, but the app asked to save and the
+         save did not land: say so instead of answering 201 */
+      return writeFailed(lastError);
     }
   }
 
