@@ -252,7 +252,7 @@
     return true;
   }
   /* the record the app should treat as the clinic PIN right now */
-  function absorbMeta(p) {
+  function absorbMeta(p, isShared) {
     var rd = [], rs = null;
     try {
       if (p && typeof p === 'object') {
@@ -262,7 +262,7 @@
       devicesSet(devicesUnion(devicesGet(), rd));
       if (rs) { signoutSet(rs); checkSignOut(rs); }
       if (p && typeof p === 'object') {
-        if (isPinRec(p.pin)) {
+        if (!isShared && isPinRec(p.pin)) {
           var mine = localPin();
           var mineAt = Number((meta && meta.pinAt) || (mine && mine.setAt) || 0);
           if (!mine || Number(p.pin.setAt || 0) > mineAt) {
@@ -329,13 +329,17 @@
   function metaState() {
     return { devices: devicesGet(), signout: signoutGet(), pin: localPin(), pinReset: pinResetGet(), locks: locksGet() };
   }
-  function withMeta(payload) {
+  function withMeta(payload, isShared) {
     var p = {};
     try { p = Object.assign({}, payload || {}); } catch (e) { p = payload || {}; }
     var m = metaState();
     p.devices = m.devices;
     p.signout = m.signout;
-    if (m.pin) p.pin = pinStamp(m.pin);
+    /* the admin PIN record stays off the shared row: an employee device reads that row, and a
+     * four-digit PIN kept as a hash beside its salt is brute-forceable offline. It travels on the
+     * owner row only, so a fresh owner device still adopts it. Deleting the key here also takes
+     * a record an older build published back off the row on the next shared write. */
+    if (m.pin && !isShared) p.pin = pinStamp(m.pin); else delete p.pin;
     p.pinReset = m.pinReset;
     p.locks = m.locks || [];
     p.tomb = (meta && meta.tomb && meta.tomb.ids) ? { at: Number(meta.tomb.at || 0), ids: meta.tomb.ids } : null;
@@ -997,7 +1001,7 @@
     var row = Array.isArray(rows) ? rows[0] : rows;
     if (row && typeof row.version !== 'undefined' && meta.hasVer !== true) { meta.hasVer = true; meta.verOffAt = 0; saveMeta(); }
     if (row && row.payload) {
-      row.__meta = absorbMeta(row.payload);
+      row.__meta = absorbMeta(row.payload, branch === BRANCH_SHARED);
       var __stripped = {};
       for (var __k in row.payload) if (__k !== 'devices' && __k !== 'signout') __stripped[__k] = row.payload[__k];
       row.payload = __stripped;
@@ -1009,7 +1013,7 @@
   var appOwner = null;
   async function putRemote(payload, owner, expectVer, branch, rowMissing) {
     branch = branch || BRANCH;
-    payload = withMeta(payload);
+    payload = withMeta(payload, branch === BRANCH_SHARED);
     var tok = await token();
     if (!tok) throw new Error('مفيش جلسة دخول');
     var stamp = new Date().toISOString();
