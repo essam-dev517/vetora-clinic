@@ -1451,6 +1451,11 @@
               if (!it || it.id == null) return it;
               var k2 = String(it.id), mineQ = srcQ[k2], rowQ = rQ[k2];
               if (rowQ === undefined) return Object.assign({}, it, mineQ === undefined ? {} : { quantity: mineQ });
+              var __intentQ = (meta.qtyIntent && typeof meta.qtyIntent === 'object') ? meta.qtyIntent : {};
+              if (__intentQ[k2] !== undefined && isFinite(Number(__intentQ[k2])) && Number(__intentQ[k2]) !== 0) {
+                return Object.assign({}, it, { quantity: Number(Math.max(0, Number(rowQ) + Number(__intentQ[k2])).toFixed(2)) });
+              }
+              return Object.assign({}, it, { quantity: rowQ });
               var b2 = bsQ[k2];
               /* the quantity is carried as a delta, not a value. Two devices that each sold one
                  of the same item while offline used to leave 9 instead of 8: each wrote its own
@@ -1491,6 +1496,19 @@
          it on the device's number is what made the same delta apply twice */
       var newBase = shared ? baseOfLocal(pickKeys(toWrite, SHARED_KEYS), source) : baseOf(source);
       if (shared) meta.baseS = newBase; else meta.base = newBase;
+      if (shared) {
+        try {
+          var __givenP = {};
+          var __invG = Array.isArray(toWrite && toWrite.inventory) ? toWrite.inventory : [];
+          for (var __gi = 0; __gi < __invG.length; __gi++) {
+            var __gg = __invG[__gi];
+            if (__gg && __gg.id != null && __gg.quantity !== undefined) __givenP[String(__gg.id)] = Number(__gg.quantity);
+          }
+          meta.qtyGiven = Object.assign({}, meta.qtyGiven || {}, __givenP);
+          meta.qtyIntent = {};
+          saveMeta();
+        } catch (e23) {}
+      }
       if (shared && __deducted) {
         /* the screen still holds the pre-deduction number in memory: reload it from the store
            (which now has the deducted one) instead of letting its next save push 10 back */
@@ -1850,6 +1868,16 @@
         // become the merged state: leaving the old base here makes the app's next save look
         // like a fresh change and counts the other device's sale a second time.
         if (__emp) meta.baseS = baseOfLocal(merged, local); else meta.base = baseOfLocal(merged, local);
+        try {
+          var __givenR = Object.assign({}, meta.qtyGiven || {});
+          var __invR2 = Array.isArray(merged.inventory) ? merged.inventory : [];
+          for (var __gr = 0; __gr < __invR2.length; __gr++) {
+            var __g2 = __invR2[__gr];
+            if (__g2 && __g2.id != null && __g2.quantity !== undefined) __givenR[String(__g2.id)] = Number(__g2.quantity);
+          }
+          meta.qtyGiven = __givenR;
+          saveMeta();
+        } catch (e24) {}
         // and local storage has to hold that same state: a row another device added sits in
         // the base now, so if it were missing from local storage the next merge would read
         // it as "deleted on this device" and drop it from the cloud
@@ -1903,8 +1931,28 @@
     }
     var __empW = roleLocal() === 'employee';
     var payload = null;
+    var __intentSeen = null;
     try { var body = init && init.body; if (typeof body === 'string') { var pj = JSON.parse(body); payload = pj.payload; if (pj.updated_by) appOwner = pj.updated_by; } } catch (e) {}
     if (!payload) return origFetch(input, init);
+    /* what the screen saved against what this device was last handed: only a difference here is a
+       change the user made. Everything else the screen holds came from the row itself, and writing
+       it back is what kept overwriting a folded sale (V-08). */
+    try {
+      var __given = meta.qtyGiven || {};
+      var __pInv = Array.isArray(payload.inventory) ? payload.inventory : [];
+      var __intent = meta.qtyIntent || {};
+      for (var __ii = 0; __ii < __pInv.length; __ii++) {
+        var __it2 = __pInv[__ii];
+        if (!__it2 || __it2.id == null || __it2.quantity === undefined) continue;
+        var __ik = String(__it2.id), __now = Number(__it2.quantity);
+        if (__given[__ik] !== undefined && Number(__given[__ik]) !== __now) __intent[__ik] = Number((__now - Number(__given[__ik])).toFixed(2));
+        __given[__ik] = __now;
+      }
+      meta.qtyGiven = __given;
+      meta.qtyIntent = __intent;
+      __intentSeen = __intent;
+      saveMeta();
+    } catch (e22) {}
     if (!online()) { meta.dirty = true; saveMeta(); setState('pending'); return fakeOk(); }
     if (guardWorkspace() || meta.foreign) { meta.dirty = true; saveMeta(); return fakeOk(); }
     var baseHasRows = false;
