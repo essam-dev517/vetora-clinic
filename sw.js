@@ -1,7 +1,7 @@
 /* Vetora service worker: keeps the app openable with no internet */
-const CACHE = 'vetora-shell-v71';
+const CACHE = 'vetora-shell-v72';
 const SCOPE = self.registration.scope;
-const SHELL = ['', 'index.html', 'offline.js', 'ui/audit-export.js', 'ui/due-reminders.js', 'ui/period-lock.js', 'ui/report-export.js', 'favicon.svg', 'favicon-32.png', 'apple-touch-icon.png'].map(p => new URL(p, SCOPE).href);
+const SHELL = ['', 'index.html', 'offline.js', 'ui/audit-export.js', 'ui/due-reminders.js', 'ui/period-lock.js', 'ui/report-export.js', 'ui/readonly-mode.js', 'ui/role-chip.js', 'favicon.svg', 'favicon-32.png', 'apple-touch-icon.png'].map(p => new URL(p, SCOPE).href);
 
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
