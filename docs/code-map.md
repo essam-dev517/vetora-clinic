@@ -5,6 +5,7 @@ Kept so the shape does not have to be re-derived. Update it when the shape chang
 ## What runs where
 
 - `index.html` (1.3 MB) is the whole app: React bundle plus the app's own logic, inlined and minified, with the Arabic UI strings as plain text. Edit it by exact-string replacement and assert the string appears once.
+- `ui/` holds the app's own script blocks, moved out of `index.html` one slice at a time with the text unchanged. `index.html` loads each with a plain `<script src>`, so order and globals are the same as when the block was inline. A new file must be added to `SHELL` in `sw.js`. Moved so far: `ui/audit-export.js` (the audit-log CSV export).
 - `offline.js` (69 KB) is the sync layer, plain readable JavaScript, loaded before the bundle. It wraps `fetch`, merges before pushing, and owns the cloud row, the device list, the watcher and the restore helpers.
 - `sw.js` caches the shell. Its `CACHE` name (`vetora-shell-vNN`) must be bumped on every deploy or phones keep the old files.
 - Hosting is GitHub Pages on `essam-dev517/vetora-clinic`, branch `main`. There is no server of ours; the only backend is Supabase (`hhklidqfgvkgbnvjojem`), reached with the publishable key from the browser.
