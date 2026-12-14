@@ -19,10 +19,19 @@ function cloudBackupsWrite(a){try{localStorage.setItem("vetora_backups_v1",JSON.
 function syncBackupsToLocal(){
   try{
     var cb=cloudBackupsRead(); if(!cb.length)return;
-    var loc=snapsRead(), ids={}, added=false;
-    for(var i=0;i<loc.length;i++){ if(loc[i]&&loc[i].id) ids[loc[i].id]=1 }
-    for(var j=0;j<cb.length;j++){ var s2=cb[j]; if(s2&&s2.id&&!ids[s2.id]){ loc.push(s2); ids[s2.id]=1; added=true } }
-    if(added){ loc.sort(function(a,b){return String((b&&b.at)||"").localeCompare(String((a&&a.at)||""))}); while(loc.length>30)loc.pop(); snapsWrite(loc) }
+    var loc=snapsRead(), ids={}, days={}, added=false;
+    var dayOf=function(sp){ return String((sp&&sp.day)||String((sp&&sp.at)||"").slice(0,10)) };
+    for(var i=0;i<loc.length;i++){
+      if(loc[i]&&loc[i].id) ids[loc[i].id]=1;
+      /* a day that already has a snapshot on this device needs no second copy of the same day */
+      if(loc[i]&&loc[i].reason!=="قبل استعادة نسخة"&&loc[i].reason!=="قبل مسح البيانات التجريبية") days[dayOf(loc[i])]=1;
+    }
+    for(var j=0;j<cb.length;j++){
+      var s2=cb[j]; if(!s2||!s2.id||ids[s2.id]) continue;
+      var d2=dayOf(s2); if(days[d2]) continue;
+      loc.push(s2); ids[s2.id]=1; days[d2]=1; added=true;
+    }
+    if(added){ loc.sort(function(a,b){return String((b&&b.at)||"").localeCompare(String((a&&a.at)||""))}); loc=snapsTrim(loc); snapsWrite(loc) }
   }catch(e){}
 }
 /* wipe: full backup first (device snapshot + a cloud copy inside the payload), verify it,
@@ -136,6 +145,15 @@ setTimeout(function(){
     for(k in p){ if(Object.prototype.hasOwnProperty.call(p,k)&&Array.isArray(p[k])) n+=p[k].length }
     if(n>0){ snapDaily(); snapDailyCloud(p) }
   }catch(e){}
+  /* الجهاز ممكن يفضل مفتوح باليوم كله: نفس الفحص كل ٥ دقايق، وبياخد مرة واحدة في اليوم بس */
+  try{
+    setInterval(function(){
+      try{
+        var sid=snapDaily();
+        if(sid){ snapDailyCloud(currentPayload()) }
+      }catch(e){}
+    }, 300000);
+  }catch(e){}
 }, 6000);
 
 
@@ -146,6 +164,24 @@ function currentPayload(){
   return mvInject(o);
 }
 
+/* النسخ التلقائية: بحد أقصى 10، وبميزانية حجم حوالي نسخة كاملة من البيانات،
+   عشان جهاز فيه سنة كاملة ما يوصّلش التخزين للسقف. النسخ اللي بتتاخد قبل خطوة
+   خطيرة (استعادة/مسح/ترحيل) مش بتتشال بالميزانية. */
+var SNAP_AUTO_MAX = 10;
+var SNAP_BUDGET_CHARS = 2000000;
+function snapsTrim(a){
+  var out=[], autoN=0, autoChars=0;
+  for(var i=0;i<a.length;i++){
+    var sp=a[i]; if(!sp) continue;
+    var deliberate=(sp.reason==="قبل استعادة نسخة"||sp.reason==="قبل مسح البيانات التجريبية"||sp.reason==="قبل ترحيل فواتير الزيارات");
+    if(deliberate){ out.push(sp); continue }
+    var n=0; try{ n=JSON.stringify(sp).length }catch(e){ n=0 }
+    if(autoN>=SNAP_AUTO_MAX) continue;
+    if(autoN>0 && autoChars+n>SNAP_BUDGET_CHARS) continue;
+    out.push(sp); autoN++; autoChars+=n;
+  }
+  return out;
+}
 var SNAPS = "vetora_snapshots_v1";
 function snapsRead(){try{var a=JSON.parse(localStorage.getItem(SNAPS)||"[]");return Array.isArray(a)?a:[]}catch(e){return[]}}
 function snapsWrite(a){try{localStorage.setItem(SNAPS,JSON.stringify(a));return true}catch(e){return false}}
@@ -155,7 +191,7 @@ function snapTake(reason){
   var snap={id:"snap-"+Date.now()+"-"+Math.random().toString(36).slice(2,6),at:__d.toISOString(),day:__day,reason:String(reason||""),payload:p};
   var a=snapsRead();
   a.unshift(snap);
-  while(a.length>30)a.pop();
+  a=snapsTrim(a);
   var ok=snapsWrite(a);
   while(!ok&&a.length>1){a.pop();ok=snapsWrite(a)}
   return ok?snap.id:null;
@@ -163,7 +199,12 @@ function snapTake(reason){
 function snapDaily(){
   var a=snapsRead(),d=new Date();
   var today=d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);
-  for(var i=0;i<a.length;i++){if(a[i]&&a[i].reason==="تلقائي"&&(a[i].day===today||(!a[i].day&&String(a[i].at||"").slice(0,10)===today)))return null}
+  for(var i=0;i<a.length;i++){
+    var sp=a[i]; if(!sp) continue;
+    var day=sp.day||String(sp.at||"").slice(0,10);
+    var auto=(sp.reason==="تلقائي"||sp.reason==="نسخة سحابية يومية");
+    if(auto&&day===today) return null;   /* اليوم له نسخة تلقائية بالفعل — مش هتتكرر */
+  }
   return snapTake("تلقائي");
 }
 function snapCounts(sp){
@@ -178,8 +219,8 @@ function snapUI(){
   wrap.style.cssText="position:fixed;inset:0;z-index:100003;background:rgba(2,8,20,.88);display:flex;align-items:center;justify-content:center;padding:16px;font-family:system-ui,-apple-system,sans-serif";
   var card=document.createElement("div");
   card.style.cssText="max-width:560px;width:100%;max-height:88vh;overflow:auto;background:#061838;border:1px solid rgba(0,163,255,.4);border-radius:18px;padding:20px;color:#fff";
-  var h=document.createElement("div");h.style.cssText="font-size:16px;font-weight:900;margin-bottom:4px";h.textContent="النسخ التلقائية (آخر 30)";
-  var sub=document.createElement("div");sub.style.cssText="font-size:12px;color:#94B8E8;margin-bottom:8px";sub.textContent="نسخة بتتاخد أول فتح وردية كل يوم، ونسخة قبل أي استعادة. النسخ اللي عليها \"سحابي\" محفوظة في السحابة كمان، فبتنفع لو الجهاز ضاع.";
+  var h=document.createElement("div");h.style.cssText="font-size:16px;font-weight:900;margin-bottom:4px";h.textContent="النسخ التلقائية (آخر 10)";
+  var sub=document.createElement("div");sub.style.cssText="font-size:12px;color:#94B8E8;margin-bottom:8px";sub.textContent="نسخة واحدة بتتاخد أول فتح في اليوم، ونسخة قبل أي استعادة أو مسح. الجهاز بيحتفظ بآخر 10. النسخ اللي عليها \"سحابي\" محفوظة في السحابة كمان، فبتنفع لو الجهاز ضاع.";
   var refB=document.createElement("button");
   refB.style.cssText="width:100%;margin-bottom:12px;background:#0b2447;color:#fff;border:1px solid rgba(0,163,255,.45);border-radius:10px;padding:8px;font:800 12px system-ui;cursor:pointer";
   refB.textContent="تحديث من السحابة";

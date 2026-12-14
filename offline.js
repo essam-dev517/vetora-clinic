@@ -1113,7 +1113,7 @@
           reason: 'قبل استلام مسح من جهاز تاني',
           payload: localPayload()
         });
-        while (__snaps.length > 30) __snaps.pop();
+        while (__snaps.length > 10) __snaps.pop();
         writeJSON('vetora_snapshots_v1', __snaps);
       } catch (e2) { __snapId = null }
       try {
