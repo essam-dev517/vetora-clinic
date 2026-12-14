@@ -1101,20 +1101,19 @@
       try { meta.wipeLostFor = __wipeKey; } catch (e3) {}
       var __snapId = null;
       try {
-        var __snaps = [];
-        try { __snaps = JSON.parse(localStorage.getItem('vetora_snapshots_v1') || '[]') || [] } catch (e2) { __snaps = [] }
-        if (!Array.isArray(__snaps)) __snaps = [];
         var __d0 = new Date();
         __snapId = 'snap-wipe-' + __d0.getTime();
-        __snaps.unshift({
-          id: __snapId,
-          at: __d0.toISOString(),
-          day: __d0.getFullYear() + '-' + ('0' + (__d0.getMonth() + 1)).slice(-2) + '-' + ('0' + __d0.getDate()).slice(-2),
-          reason: 'قبل استلام مسح من جهاز تاني',
-          payload: localPayload()
-        });
-        while (__snaps.length > 10) __snaps.pop();
-        writeJSON('vetora_snapshots_v1', __snaps);
+        /* النسخ بقت في IndexedDB وبيملكها بلوك الاسترجاع؛ بنضيف من خلاله مش بالكتابة المباشرة */
+        var __snapApi = window.VetoraSnapshots;
+        if (__snapApi && typeof __snapApi.add === 'function') {
+          __snapApi.add({
+            id: __snapId,
+            at: __d0.toISOString(),
+            day: __d0.getFullYear() + '-' + ('0' + (__d0.getMonth() + 1)).slice(-2) + '-' + ('0' + __d0.getDate()).slice(-2),
+            reason: 'قبل استلام مسح من جهاز تاني',
+            payload: localPayload()
+          });
+        } else { __snapId = null }
       } catch (e2) { __snapId = null }
       try {
         writeJSON('vetora_wipe_lost_v1', { at: new Date().toISOString(), counts: __lost, total: __lostTotal, snapId: __snapId });

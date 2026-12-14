@@ -139,12 +139,14 @@ function snapDailyCloud(p){
   }catch(e){}
 }
 setTimeout(function(){
+  snapsReady().then(function(){
   try{ syncBackupsToLocal() }catch(e){}
   try{
     var p=currentPayload(), n=0, k;
     for(k in p){ if(Object.prototype.hasOwnProperty.call(p,k)&&Array.isArray(p[k])) n+=p[k].length }
     if(n>0){ snapDaily(); snapDailyCloud(p) }
   }catch(e){}
+  }).catch(function(){});
   /* الجهاز ممكن يفضل مفتوح باليوم كله: نفس الفحص كل ٥ دقايق، وبياخد مرة واحدة في اليوم بس */
   try{
     setInterval(function(){
@@ -155,6 +157,7 @@ setTimeout(function(){
     }, 300000);
   }catch(e){}
 }, 6000);
+try{ snapsHydrate() }catch(e){}
 
 
 function currentPayload(){
@@ -182,16 +185,108 @@ function snapsTrim(a){
   }
   return out;
 }
-var SNAPS = "vetora_snapshots_v1";
-function snapsRead(){try{var a=JSON.parse(localStorage.getItem(SNAPS)||"[]");return Array.isArray(a)?a:[]}catch(e){return[]}}
-function snapsWrite(a){try{localStorage.setItem(SNAPS,JSON.stringify(a));return true}catch(e){return false}}
+/* النسخ بتتخزن في IndexedDB مش في localStorage: النسخة الواحدة نسخة كاملة من البيانات،
+   وفيه جهاز بيشتغل سنة كاملة، فالنسخ على localStorage كانت بتوصل لسقف التخزين.
+   الشكل نفسه ({id, at, day, reason, payload}) والضمانات نفسها، والقراءة بقت من كاش
+   في الذاكرة بيتحمّل أول ما الصفحة تفتح، فباقي الكود بيقرا ويكتب زي ما هو. */
+var SNAPS = "vetora_snapshots_v1";          /* المفتاح القديم: بيتنقل منه مرة واحدة وبعدها بيتشال */
+var SNAPS_DB = "vetora_snaps", SNAPS_STORE = "snapshots", SNAPS_KEY = "all";
+var SNAPS_CACHE = [], SNAPS_LOADED = false, SNAPS_IDB_OK = true, SNAPS_HYDRATING = null;
+
+function snapsIdbOpen(){
+  return new Promise(function(res,rej){
+    try{
+      if(!window.indexedDB) return rej(new Error('no-idb'));
+      var r=indexedDB.open(SNAPS_DB,1);
+      r.onupgradeneeded=function(){ try{ if(!r.result.objectStoreNames.contains(SNAPS_STORE)) r.result.createObjectStore(SNAPS_STORE) }catch(e){} };
+      r.onsuccess=function(){ res(r.result) };
+      r.onerror=function(){ rej(r.error||new Error('idb-open')) };
+      r.onblocked=function(){ rej(new Error('idb-blocked')) };
+    }catch(e){ rej(e) }
+  });
+}
+function snapsIdbReadAll(){
+  return snapsIdbOpen().then(function(db){ return new Promise(function(res,rej){
+    try{
+      var tx=db.transaction(SNAPS_STORE,'readonly');
+      var g=tx.objectStore(SNAPS_STORE).get(SNAPS_KEY);
+      g.onsuccess=function(){ var v=g.result; res(Array.isArray(v)?v:[]) };
+      g.onerror=function(){ rej(g.error||new Error('idb-get')) };
+    }catch(e){ rej(e) }
+  }) });
+}
+function snapsIdbWriteAll(a){
+  return snapsIdbOpen().then(function(db){ return new Promise(function(res,rej){
+    try{
+      var tx=db.transaction(SNAPS_STORE,'readwrite');
+      tx.objectStore(SNAPS_STORE).put(a,SNAPS_KEY);
+      tx.oncomplete=function(){ res(true) };
+      tx.onerror=function(){ rej(tx.error||new Error('idb-put')) };
+    }catch(e){ rej(e) }
+  }) });
+}
+function snapsLegacyRead(){ try{var a=JSON.parse(localStorage.getItem(SNAPS)||"[]");return Array.isArray(a)?a:[]}catch(e){return[]} }
+function snapsLegacyDrop(){ try{ localStorage.removeItem(SNAPS) }catch(e){} }
+function snapsHydrate(){
+  if(SNAPS_HYDRATING) return SNAPS_HYDRATING;
+  var legacy=snapsLegacyRead();
+  SNAPS_HYDRATING=snapsIdbReadAll().then(function(fromDb){
+    if(fromDb.length){
+      SNAPS_CACHE=fromDb; snapsLegacyDrop();
+      if(legacy.length) snapsIdbWriteAll(fromDb).catch(function(){});
+    }else if(legacy.length){
+      SNAPS_CACHE=legacy;
+      return snapsIdbWriteAll(legacy).then(function(){ snapsLegacyDrop(); return legacy }).catch(function(){ SNAPS_IDB_OK=false; return legacy });
+    }else{
+      SNAPS_CACHE=[];
+    }
+    SNAPS_LOADED=true;
+    return SNAPS_CACHE;
+  }).catch(function(){
+    SNAPS_IDB_OK=false; SNAPS_CACHE=legacy; SNAPS_LOADED=true; SNAPS_HYDRATING=null; return SNAPS_CACHE;
+  });
+  return SNAPS_HYDRATING;
+}
+function snapsReady(){ return SNAPS_LOADED ? Promise.resolve(SNAPS_CACHE) : snapsHydrate() }
+try{ snapsHydrate() }catch(e){}
+function snapsRead(){ return SNAPS_CACHE }
+function snapsWrite(a){
+  a=Array.isArray(a)?a:[];
+  if(!SNAPS_LOADED){
+    /* أول كتابة ممكن تحصل قبل ما القايمة القديمة تتحمّل (ترحيل فواتير الزيارات مثلاً):
+       بنلم اللي في المفتاح القديم معاها ونشيله، بدل ما نكتب فوقه ونضيّعه */
+    try{
+      var lg=snapsLegacyRead();
+      if(lg.length){
+        var seen={}; a.forEach(function(x){ if(x&&x.id) seen[x.id]=1 });
+        lg.forEach(function(x){ if(x&&x.id&&!seen[x.id]){ a.push(x); seen[x.id]=1 } });
+      }
+      snapsLegacyDrop();
+    }catch(e){}
+  }
+  SNAPS_CACHE=a;
+  SNAPS_LOADED=true;
+  if(!SNAPS_IDB_OK){ try{ localStorage.setItem(SNAPS,JSON.stringify(SNAPS_CACHE)); return true }catch(e){ return false } }
+  snapsIdbWriteAll(SNAPS_CACHE).catch(function(){
+    /* لو IndexedDB مش متاح (وضع خاص أو متصفح قديم): بنرجع للمفتاح القديم بدل ما نضيع النسخ */
+    SNAPS_IDB_OK=false;
+    try{ localStorage.setItem(SNAPS,JSON.stringify(SNAPS_CACHE)) }catch(e){}
+  });
+  return true;
+}
+function snapsAdd(snap){
+  if(!snap) return null;
+  var a=snapsRead().slice();
+  a.unshift(snap);
+  a=snapsTrim(a);
+  snapsWrite(a);
+  return snap.id||null;
+}
 function snapTake(reason){
   var p=currentPayload();
   var __d=new Date(),__day=__d.getFullYear()+"-"+("0"+(__d.getMonth()+1)).slice(-2)+"-"+("0"+__d.getDate()).slice(-2);
   var snap={id:"snap-"+Date.now()+"-"+Math.random().toString(36).slice(2,6),at:__d.toISOString(),day:__day,reason:String(reason||""),payload:p};
-  var a=snapsRead();
-  a.unshift(snap);
-  a=snapsTrim(a);
+  var a=snapsTrim([snap].concat(snapsRead()));
   var ok=snapsWrite(a);
   while(!ok&&a.length>1){a.pop();ok=snapsWrite(a)}
   return ok?snap.id:null;
@@ -256,6 +351,7 @@ function snapUI(){
   wrap.addEventListener("click",function(e){if(e.target===wrap&&wrap.parentNode)wrap.parentNode.removeChild(wrap)});
   document.body.appendChild(wrap);
 }
+async function snapUIAsync(){ try{ await snapsReady() }catch(e){} snapUI() }
 async function refreshCloudSnaps(wrap){
   var off=window.__vetoraOffline;
   if(!off||typeof off.readRemote!=="function"){ await info("مش متاح","الصفحة دي مش بتوصل للسحابة. اعمل تحديث وجرّب."); return; }
@@ -276,6 +372,7 @@ async function refreshCloudSnaps(wrap){
   snapUI();
 }
 async function restoreFromSnap(id,wrap){
+  try{ await snapsReady() }catch(e){}
   var arr=snapsRead(),sp=null;
   for(var i=0;i<arr.length;i++)if(arr[i].id===id)sp=arr[i];
   if(!sp)return;
@@ -824,7 +921,7 @@ window.__vetoraEditVisit=__vetoraEditVisit;
 window.VetoraVisitMigration={run:migrateVisits};
 try{window.__vetoraMigrationResult=migrateVisits()}catch(e){}
 
-window.VetoraSnapshots={take:snapTake,daily:snapDaily,list:snapsRead,counts:snapCounts,ui:snapUI};
+window.VetoraSnapshots={take:snapTake,daily:snapDaily,list:snapsRead,counts:snapCounts,ui:snapUIAsync,ready:snapsReady,add:snapsAdd,where:function(){return SNAPS_IDB_OK?"indexeddb":"localstorage"}};
 try{if(document.body)mountSnapButton();else document.addEventListener("DOMContentLoaded",mountSnapButton)}catch(e){}
 
 function modal(cfg){
