@@ -16,5 +16,6 @@ var ALLOWTXT=["فتح وردية","فتح الوردية","تأكيد ودخول
 function allowTxt(txt){for(var i=0;i<ALLOWTXT.length;i++){if(txt.indexOf(ALLOWTXT[i])>=0)return true}return false}
 document.addEventListener("click",function(e){if(!on)return;var el=e.target.closest("button,a,[role=button],label");if(!el)return;if(el.closest("#ro-banner"))return;if(el.closest("aside,nav"))return;var txt=((el.innerText||el.textContent||"")+"").trim();if(allowTxt(txt))return;if(hits(txt)){block(e);return}if(!tabOK()){block(e);return}if(!txt&&el.querySelector("svg")){block(e);return}},true);
 document.addEventListener("submit",function(e){if(!on)return;var s=e.submitter;if(s){var t=((s.innerText||s.textContent||"")+"").trim();if(allowTxt(t))return;if(hits(t)){block(e);return}if(!tabOK()){block(e);return}return}var f=e.target;var b=f?f.querySelector('button[type=submit]'):null;var bt=b?((b.innerText||b.textContent||"")+"").trim():"";if(hits(bt)){block(e);return}if(!tabOK()){block(e)}},true);
+try{window.__vetoraReadonly=!!on;}catch(e){}
 if(on){document.addEventListener("DOMContentLoaded",banner);if(document.readyState!=="loading")banner()}else{if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",toggleBtn);else toggleBtn()}
 }catch(e){}})();

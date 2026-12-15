@@ -1681,6 +1681,23 @@
     if (restoring) return;
     if (!origFetch) return;
     if (!online()) { meta.dirty = true; saveMeta(); setState('pending'); return; }
+    /* جهاز في وضع العرض فقط: بيقرا من السحابة ومش بيرفع أي حاجة. جهاز بيتفرج على
+       الأرقام مكانش المفروض يقدر يكتب نسخته القديمة فوق نسخة العيادة. */
+    var __ro = false;
+    try { __ro = !!window.__vetoraReadonly } catch (e) { __ro = false }
+    if (__ro) {
+      busy = true;
+      setState('syncing');
+      try {
+        var __rowRo = await fetchRemote(BRANCH);
+        if (__rowRo && __rowRo.payload) { adoptRemote(__rowRo.payload); }
+        meta.dirty = false; saveMeta(); setState('live');
+      } catch (eRo) {
+        lastError = 'قراءة فقط: ' + String(eRo && eRo.message ? eRo.message : eRo);
+        setState('pending');
+      } finally { busy = false }
+      return;
+    }
     busy = true;
     setState('syncing');
     try {
@@ -2443,6 +2460,7 @@
     state: function () { return state; },
     setDirty: function () { meta.dirty = true; saveMeta(); },
     readRemote: function () { return fetchRemote(); },
+    readRemoteShared: function () { return fetchRemote(BRANCH_SHARED); },
     devices: function () {
       var out = [], list = devicesGet(), i;
       for (i = 0; i < list.length; i++) {

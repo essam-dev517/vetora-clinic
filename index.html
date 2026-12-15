@@ -53,7 +53,20 @@
     };
   }
   return {role:role,can:can,canScreen:canScreen,require:require,wrap:wrap,deny:deny,caps:CAPS};
-})();</script><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><title>Vetora</title><link rel="icon" type="image/svg+xml" href="favicon.svg"/><link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png"/><link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png"/><meta name="theme-color" content="#059669"/><script src="offline.js"></script><script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js",{scope:"./"}).catch(function(e){console.warn("SW register failed",e);});});}</script>  <script>
+})();</script><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><title>Vetora</title><link rel="icon" type="image/svg+xml" href="favicon.svg"/><link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png"/><link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png"/><meta name="theme-color" content="#059669"/><script src="offline.js"></script><script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js",{scope:"./"}).catch(function(e){console.warn("SW register failed",e);});});
+/* جهاز فاتح الصفحة من قبل نشر جديد بيفضل شغال على البناء القديم لحد ما يتعمل تحديث.
+   أول ما نسخة جديدة تاخد السيطرة، بنعمل تحديث مرة واحدة، فكل الأجهزة بتبقى على نفس البناء. */
+try{
+  var __swReloaded=false;
+  navigator.serviceWorker.addEventListener("controllerchange",function(){
+    if(__swReloaded)return;
+    try{var last=Number(sessionStorage.getItem("vetora_sw_reload_at")||0);if(Date.now()-last<30000)return;}catch(e){}
+    __swReloaded=true;
+    try{sessionStorage.setItem("vetora_sw_reload_at",String(Date.now()))}catch(e){}
+    location.reload();
+  });
+}catch(e){}
+}</script>  <script>
 (function(){
 "use strict";
 /* Vetora PIN storage: salted hash only (SHA-256 via crypto.subtle PBKDF2).

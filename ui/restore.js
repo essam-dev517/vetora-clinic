@@ -102,9 +102,9 @@ window.__vetoraWipe = {
           .then(function () { return off.wipeSharedRow ? off.wipeSharedRow(cleared) : null; })
           .then(function () { out.sharedCleared = true; })
           .catch(function (e) { out.sharedError = String((e && e.message) ? e.message : e); });
-      }).then(function () {
+      }).then(async function () {
         out.step = 'verify';
-        return off.readRemote().then(function (row) {
+        return off.readRemote().then(async function (row) {
           var rp = (row && row.payload) || {};
           var hasBk = false, list = rp.backups;
           if (Array.isArray(list)) { for (var q = 0; q < list.length; q++) { if (list[q] && list[q].id === bid) hasBk = true } }
@@ -113,8 +113,26 @@ window.__vetoraWipe = {
           for (var w = 0; w < work.length; w++) { left += Array.isArray(rp[work[w]]) ? rp[work[w]].length : 0 }
           out.cloudBackupOnCloud = hasBk;
           out.cloudRowsLeft = left;
-          if (!hasBk) { out.error = 'النسخة الاحتياطية اتأكدت على الجهاز لكن مش ظاهرة في السحابة — راجع الإعدادات قبل ما تكمل'; return out }
-          if (left > 0) { out.error = 'السحابة لسه فيها ' + left + ' صف — المسح محتاج يتكرر بعد ما النت يستقر'; return out }
+          /* الصف المشترك بيشيل العملاء والمخزن والمبيعات والوردية، والجهاز الموظف بيقرا منه.
+             لو فضل فيه صفوف، أي جهاز بيفتح بعد كده بيرجّعها تاني للجهاز اللي اتمسح. */
+          var leftS = 0;
+          try {
+            var srow2 = off.readRemoteShared ? await off.readRemoteShared() : null;
+            var sp2 = (srow2 && srow2.payload) || {};
+            for (var w2 = 0; w2 < work.length; w2++) { leftS += Array.isArray(sp2[work[w2]]) ? sp2[work[w2]].length : 0 }
+          } catch (eS) { leftS = 0 }
+          out.cloudRowsLeftShared = leftS;
+          /* لو التأكيد فشل، الجهاز بيرجع لصورته اللي كان عليها قبل المسح: مسح محلي
+             ونسخة مش متأكدة معناها جهاز فاضي وسحابة لسه فيها الداتا، وأي جهاز تاني
+             يرفع النسخة القديمة بعدها. الرجوع بيخلي الجهاز والسحابة متطابقين. */
+          var __rollback = function () {
+            try {
+              return Promise.resolve(off.replaceAll(p)).then(function () { out.rolledBack = true; return out; }).catch(function () { return out; });
+            } catch (e) { return out }
+          };
+          if (!hasBk) { out.error = 'النسخة الاحتياطية مش ظاهرة في السحابة — المسح اتوقف والبيانات رجعت زي ما كانت. اتأكد من النت وجرّب تاني'; return __rollback() }
+          if (left > 0) { out.error = 'السحابة لسه فيها ' + left + ' صف — المسح اتوقف والبيانات رجعت زي ما كانت. جرّب تاني لما النت يستقر'; return __rollback() }
+          if (leftS > 0) { out.error = 'الصف المشترك لسه فيه ' + leftS + ' صف — المسح اتوقف والبيانات رجعت زي ما كانت. جرّب تاني'; return __rollback() }
           out.ok = true;
           return out;
         });
