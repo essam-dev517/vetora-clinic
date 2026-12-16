@@ -146,6 +146,18 @@ function cashGate(stale){
   });
   stopTab();
 }
+function unlockPrompt(){
+  var rec=pinRec();
+  if(!rec){toast("مفيش كلمة مرور إدارة متظبطة على الجهاز ده — ظبطها من الإعدادات");return}
+  var v=null;try{v=window.prompt("ادخل كلمة مرور الإدارة")}catch(e){v=null}
+  if(v===null||v==="")return;
+  P.verify(rec,String(v)).then(function(ok){
+    if(!ok){toast("كلمة المرور غلط");return}
+    var b=document.getElementById("vm-owner-bar");if(b){try{b.remove()}catch(e){}}
+    var h=document.getElementById("vm-side-hint");if(h){try{h.remove()}catch(e){}}
+    M.unlock();
+  },function(){toast("مش قادر أتحقق من كلمة المرور")});
+}
 function chrome(){
   var old=document.getElementById("vm-owner");if(old){try{old.remove()}catch(e){}}
   var old2=document.getElementById("vm-chip");if(old2){try{old2.remove()}catch(e){}}
@@ -164,22 +176,50 @@ function chrome(){
     document.body.appendChild(b);
     tick();
   }else{
+    /* وضع المالك بيتقفل مع أي تحديث صفحة، والشاشات اللي للمالك بتختفي من القايمة من غير
+       ما تقول. الشريط ده بيقول إنها موجودة ومقفولة، وبيفتح نفس نافذة كلمة المرور. */
     var o=document.createElement("button");
     o.id="vm-owner";
     o.setAttribute("dir","rtl");
     o.textContent="وضع المالك 🔒";
     o.style.cssText="position:fixed;bottom:"+bottom+";left:14px;z-index:99997;background:#0b2447;color:#7CC7FF;border:1px solid #1E498A;border-radius:10px;padding:7px 11px;font:800 11px system-ui;cursor:pointer;opacity:.95";
-    o.onclick=function(){
-      var rec=pinRec();
-      if(!rec){toast("مفيش كلمة مرور إدارة متظبطة على الجهاز ده");return}
-      var v=null;try{v=window.prompt("ادخل كلمة مرور الإدارة")}catch(e){v=null}
-      if(v===null||v==="")return;
-      P.verify(rec,String(v)).then(function(ok){
-        if(!ok){toast("كلمة المرور غلط");return}
-        M.unlock();
-      },function(){toast("مش قادر أتحقق من كلمة المرور")});
-    };
+    o.onclick=unlockPrompt;
     document.body.appendChild(o);
+    var barOld=document.getElementById("vm-owner-bar");if(barOld){try{barOld.remove()}catch(e){}}
+    var bar=document.createElement("div");
+    bar.id="vm-owner-bar";
+    bar.setAttribute("dir","rtl");
+    bar.style.cssText="position:fixed;left:10px;right:10px;top:8px;z-index:99996;display:flex;gap:10px;align-items:center;justify-content:center;background:rgba(11,36,71,.97);border:1px solid #1E498A;border-radius:12px;padding:7px 10px;font:800 11px/1.6 system-ui;color:#7CC7FF;box-shadow:0 8px 24px rgba(0,0,0,.35)";
+    var txt=document.createElement("span");
+    txt.textContent="وضع المالك مقفول — شاشات المخزن والمبيعات والفلوس والموظفين والمراجعة موجودة بس مقفولة";
+    txt.style.cssText="flex:1;text-align:center";
+    var btn=document.createElement("button");
+    btn.textContent="افتح بكلمة المرور";
+    btn.style.cssText="flex:0 0 auto;background:#0077FF;color:#fff;border:0;border-radius:9px;padding:6px 11px;font:800 11px system-ui;cursor:pointer";
+    btn.onclick=unlockPrompt;
+    bar.appendChild(txt);bar.appendChild(btn);
+    document.body.appendChild(bar);
+    /* سطر جوه القايمة نفسها: اللي بيدور على شاشة مش لاقيها يلاقي السبب مكانها.
+       القايمة بتترسم بعدنا بشوية، فبنحاول تاني بدل ما نفوتها. */
+    try{
+      if(window.__vmHintTimer){try{clearInterval(window.__vmHintTimer)}catch(e){};window.__vmHintTimer=null}
+      window.__vmHintTimer=setInterval(function(){
+        try{
+          if(M.isOwner()){var h0=document.getElementById("vm-side-hint");if(h0){try{h0.remove()}catch(e){}}
+            if(window.__vmHintTimer){clearInterval(window.__vmHintTimer);window.__vmHintTimer=null}return}
+          if(document.getElementById("vm-side-hint"))return;
+          var nav=document.querySelector("aside") || document.querySelector("nav");
+          if(!nav)return;
+          var hint=document.createElement("div");
+          hint.id="vm-side-hint";
+          hint.setAttribute("dir","rtl");
+          hint.style.cssText="margin:10px 4px 4px;padding:8px 10px;border:1px dashed #1E498A;border-radius:10px;color:#7CC7FF;font:800 11px/1.7 system-ui;background:rgba(11,36,71,.6);cursor:pointer;text-align:center";
+          hint.textContent="فيه شاشات مقفولة (المخزن، المبيعات، الفلوس، الموظفين، المراجعة) — اضغط لفتح وضع المالك";
+          hint.onclick=unlockPrompt;
+          nav.appendChild(hint);
+        }catch(e){}
+      },1200);
+    }catch(e){}
   }
 }
 function tick(){
