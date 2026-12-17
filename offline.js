@@ -54,6 +54,8 @@
    * minting its own; recovery is a request that ripens after a day and any other device can cancel */
   var PIN_KEY = 'vetora_admin_pin_v6';
   var PIN_RESET_KEY = 'vetora_pin_reset_v1';
+  /* the one device allowed to write: the choice travels in the row so every device sees it */
+  var CLINIC_KEY = 'vetora_clinic_device_v1';
   var LOCKS_KEY = 'vetora_period_locks_v1';
   var PIN_RESET_WAIT = 24 * 3600000;
 
@@ -119,6 +121,37 @@
     if (/Windows/i.test(ua)) return 'كمبيوتر ويندوز';
     if (/Linux/i.test(ua)) return 'كمبيوتر لينكس';
     return 'جهاز';
+  }
+  /* ---------- the one clinic device ----------
+     One device is the clinic device, and it is the only one that writes. The choice is made on
+     a device in owner mode (the admin password), it is stamped into the synced row so every
+     device reads the same answer, and a device that is not the clinic device keeps working as a
+     reader: it pulls the cloud copy, refuses to push, and says on screen why it cannot save.
+     Until a device is designated every device behaves as before, so an install that has never
+     made the choice is never locked out by an update. */
+  function clinicGet() {
+    var v = readJSON(CLINIC_KEY, null);
+    return (v && v.deviceId && v.at) ? v : null;
+  }
+  function clinicSet(rec, force) {
+    if (!rec || !rec.deviceId || !rec.at) return false;
+    var cur = clinicGet();
+    if (!force && cur && String(cur.at) > String(rec.at)) return false;
+    return writeJSON(CLINIC_KEY, rec);
+  }
+  function isClinicDevice() {
+    var c = clinicGet();
+    return !c || String(c.deviceId) === String(devId);
+  }
+  function clinicInfo() {
+    var c = clinicGet();
+    return {
+      designated: !!c,
+      mine: isClinicDevice(),
+      label: c ? String(c.label || 'جهاز تاني') : '',
+      at: c ? String(c.at) : '',
+      by: c ? String(c.by || '') : ''
+    };
   }
   function deviceEmail() {
     try {
@@ -285,6 +318,13 @@
           }
         }
         if (p.pinReset && p.pinReset.at) pinResetSet(p.pinReset);
+        if (p.clinic && p.clinic.deviceId && p.clinic.at) {
+          var __cPrev = clinicGet();
+          var __cNow = clinicSet(p.clinic, false);
+          if (__cNow && (!__cPrev || String(__cPrev.deviceId) !== String(p.clinic.deviceId))) {
+            try { window.dispatchEvent(new CustomEvent('vetora-clinic-changed')); } catch (e) {}
+          }
+        }
         if (Array.isArray(p.locks) && p.locks.length) {
           /* a closed month is final: a month that is already locked on this device keeps the
            * figures it was locked with, and only a month this device has never locked is taken
@@ -342,6 +382,8 @@
      * a record an older build published back off the row on the next shared write. */
     if (m.pin && !isShared) p.pin = pinStamp(m.pin); else delete p.pin;
     p.pinReset = m.pinReset;
+    var __cl = clinicGet();
+    if (__cl) p.clinic = __cl; else delete p.clinic;
     p.locks = m.locks || [];
     p.tomb = (meta && meta.tomb && meta.tomb.ids) ? { at: Number(meta.tomb.at || 0), ids: meta.tomb.ids } : null;
     return p;
@@ -722,6 +764,22 @@
           setTimeout(function () { location.reload(); }, 400);
         }
       } catch (e) {}
+    } catch (e) {}
+  }
+
+  /* a device that may only read the shared row must not write the owner's fields back as empty:
+     it takes the shared slice and nothing else */
+  function adoptSharedSlice(p) {
+    try {
+      if (!p) return;
+      for (var i = 0; i < SHARED_KEYS.length; i++) {
+        var k = SHARED_KEYS[i];
+        if (!Object.prototype.hasOwnProperty.call(p, k)) continue;
+        writeJSON(LS[k], p[k] == null ? null : p[k]);
+      }
+      meta.dirty = false;
+      saveMeta();
+      try { window.dispatchEvent(new CustomEvent('vetora-remote-change')); } catch (e) {}
     } catch (e) {}
   }
 
@@ -1685,15 +1743,26 @@
        الأرقام مكانش المفروض يقدر يكتب نسخته القديمة فوق نسخة العيادة. */
     var __ro = false;
     try { __ro = !!window.__vetoraReadonly } catch (e) { __ro = false }
-    if (__ro) {
+    /* a device that is not the clinic device reads and never writes: it must not push a payload,
+       so nothing it does can reach the cloud, and it never becomes the source of a merge */
+    var __clinicDev = isClinicDevice();
+    if (__ro || !__clinicDev) {
       busy = true;
       setState('syncing');
       try {
-        var __rowRo = await fetchRemote(BRANCH);
-        if (__rowRo && __rowRo.payload) { adoptRemote(__rowRo.payload); }
-        meta.dirty = false; saveMeta(); setState('live');
+        /* an employee device may not read the owner row: it reads the shared one instead */
+        var __brRo = roleAllowedOwner() ? BRANCH : BRANCH_SHARED;
+        var __rowRo = await fetchRemote(__brRo);
+        if (__rowRo && __rowRo.payload) {
+          if (__brRo === BRANCH_SHARED) adoptSharedSlice(__rowRo.payload); else adoptRemote(__rowRo.payload);
+        }
+        meta.dirty = false; saveMeta();
+        lastError = !__clinicDev
+          ? ('الجهاز ده للعرض بس — التعديل من جهاز العيادة' + (clinicInfo().label ? ' (' + clinicInfo().label + ')' : ''))
+          : '';
+        setState('live');
       } catch (eRo) {
-        lastError = 'قراءة فقط: ' + String(eRo && eRo.message ? eRo.message : eRo);
+        lastError = (!__clinicDev ? 'عرض فقط: ' : 'قراءة فقط: ') + String(eRo && eRo.message ? eRo.message : eRo);
         setState('pending');
       } finally { busy = false }
       return;
@@ -2565,6 +2634,30 @@
       registerDevice();
       syncNow('signout');
       return rec;
+    },
+    /* making this device the clinic device: owner mode only (the admin password), and the
+       answer is stamped into the row so the other devices stop writing on their next sync */
+    clinicState: function () { return clinicInfo(); },
+    clinicClaim: function () {
+      var owner = false;
+      try { owner = !!(window.__vetoraMode && window.__vetoraMode.isOwner && window.__vetoraMode.isOwner()); } catch (e) { owner = false; }
+      if (!owner) return { ok: false, reason: 'owner-only' };
+      var rec = { deviceId: devId, label: deviceLabel(), at: new Date().toISOString(), by: 'owner' };
+      if (!clinicSet(rec, true)) return { ok: false, reason: 'write-failed' };
+      try { window.dispatchEvent(new CustomEvent('vetora-clinic-changed')); } catch (e) {}
+      meta.dirty = true;
+      saveMeta();
+      syncNow('clinic-claim');
+      return { ok: true, label: rec.label };
     }
   };
+  try {
+    window.__vetoraDevice = {
+      isClinic: isClinicDevice,
+      info: clinicInfo,
+      claim: function () { return window.__vetoraOffline.clinicClaim(); },
+      devId: function () { return devId; },
+      label: deviceLabel
+    };
+  } catch (e) {}
 })();
