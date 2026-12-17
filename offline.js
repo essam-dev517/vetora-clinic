@@ -2267,7 +2267,11 @@
        * the exact harm the queued guard exists to prevent. The file has landed on this device
        * already; the cloud waits for the owner's answer. */
       var __rowAt = row ? Date.parse(String(row.updated_at || '')) : 0;
-      var __movedNow = __rowAt && (__backupAt ? (__rowAt > __backupAt + 2000) : true);
+      /* a wipe is not a restore: it carries the copy it just took (__wipeMeta), the owner has
+         already confirmed it and there is no older backup to compare against, so the question
+         this guard asks does not apply. Anything else still asks it. */
+      var __isWipe = !!(payload && payload.__wipeMeta && payload.__wipeMeta.at);
+      var __movedNow = __isWipe ? false : (__rowAt && (__backupAt ? (__rowAt > __backupAt + 2000) : true));
       if (__movedNow) {
         meta.base = baseOf(next);
         cacheSet(next);

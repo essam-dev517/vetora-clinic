@@ -125,7 +125,7 @@ window.__vetoraWipe = {
          replace goes through without the "the cloud moved after the backup" question a file
          restore gets. Without this the wipe queued a pending replace and then verified against a
          cloud row it had never written. */
-      try { cleared.__backupMeta = { at: d.toISOString() } } catch (e) {}
+      try { cleared.__wipeMeta = { at: d.toISOString() } } catch (e) {}
 
       /* the month locks go with the data they froze: a wiped clinic reads as day one, not as a
          month still locked over figures that no longer exist (the old lock rows stay inside the
