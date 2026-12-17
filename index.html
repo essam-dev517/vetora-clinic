@@ -128,8 +128,16 @@ function rawGet(){try{return localStorage.getItem(SLOT)}catch(e){return null}}
 function isRec(v){return !!v&&typeof v==="object"&&typeof v.hash==="string"&&typeof v.salt==="string"&&typeof v.alg==="string"}
 function write(rec){try{localStorage.setItem(SLOT,JSON.stringify(rec));return true}catch(e){return false}}
 function peek(){var r=read();return isRec(r)?r:null}
+/* الأرقام العربية الهندية (١٩١١) والفارسية (۱۹۱۱) بتتحول لأرقام لاتينية قبل الهاش،
+   علشان الرقم اللي بيتكتب بلوحة مفاتيح عربية يبقى هو نفسه اللي بيتكتب بالإنجليزية. */
+function digits(p){
+  var s=String(p==null?"":p);
+  s=s.replace(/[\u0660-\u0669]/g,function(d){return String(d.charCodeAt(0)-0x0660)});
+  s=s.replace(/[\u06F0-\u06F9]/g,function(d){return String(d.charCodeAt(0)-0x06F0)});
+  return s.trim();
+}
 function make(pin){
-  var p=String(pin==null?"":pin).trim();
+  var p=digits(pin);
   if(!p)return Promise.reject(new Error("empty pin"));
   var salt=new Uint8Array(SALTLEN);
   if(window.crypto&&window.crypto.getRandomValues)window.crypto.getRandomValues(salt);
@@ -149,7 +157,20 @@ function same(a,b){
   var d=0,i;for(i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);
   return d===0;
 }
+/* بندخل الشكل اللي اتكتب زي ما هو الأول (نسخة قديمة ممكن تكون اتخزنت بأرقام عربية)،
+   وبعدين الشكل الموحّد. الاتنين بيرجعوا نفس النتيجة لو الرقم لاتيني أصلًا. */
 function verify(rec,pin){
+  if(!isRec(rec))return Promise.resolve(false);
+  var raw=String(pin==null?"":pin).trim();
+  if(!raw)return Promise.resolve(false);
+  var norm=digits(raw);
+  return verifyOne(rec,raw).then(function(ok){
+    if(ok)return true;
+    if(norm===raw)return false;
+    return verifyOne(rec,norm);
+  });
+}
+function verifyOne(rec,pin){
   if(!isRec(rec))return Promise.resolve(false);
   var p=String(pin==null?"":pin).trim();
   if(!p)return Promise.resolve(false);
