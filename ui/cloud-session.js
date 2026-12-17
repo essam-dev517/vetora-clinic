@@ -6,6 +6,23 @@ function cfg(){try{var c=JSON.parse(localStorage.getItem("vetora_cloud_cfg_v5")|
 function sess(){try{var s=JSON.parse(localStorage.getItem(AUTH_KEY)||"null");return (s&&s.access_token)?s:null}catch(e){return null}}
 function saveSess(d){try{var u=(d.user&&d.user.email)||"";var s={access_token:d.access_token,refresh_token:d.refresh_token,expires_at:Date.now()+((d.expires_in||3600)*1000),email:u};localStorage.setItem(AUTH_KEY,JSON.stringify(s))}catch(e){}}
 window.addEventListener("vetora-auth-expired",function(){try{localStorage.removeItem(AUTH_KEY)}catch(e){};try{location.reload()}catch(e){}});
+/* الجلسة موجودة على الجهاز بس مش بتتجدد (السيرفر مش بيرد، أو الشبكة قاطعة في نص التجديد).
+   بدل ما البرنامج يفضل في حالة خطأ من غير أي مخرج، بنقول له ونحط زرار دخول تاني. */
+window.addEventListener("vetora-session-stale",function(){try{reloginBar()}catch(e){}});
+function reloginBar(){
+  if(document.getElementById("vt-relogin"))return;
+  var d=document.createElement("div");
+  d.id="vt-relogin";d.setAttribute("dir","rtl");
+  d.style.cssText="position:fixed;top:44px;left:50%;transform:translateX(-50%);z-index:2147482500;background:#4c0519;color:#ffe4e6;border:1px solid rgba(244,63,94,.6);border-radius:12px;padding:9px 13px;font:800 12px/1.7 system-ui,-apple-system,sans-serif;display:flex;align-items:center;gap:10px;box-shadow:0 10px 30px rgba(0,0,0,.45);max-width:92vw";
+  var t=document.createElement("span");
+  t.textContent="الجلسة محتاجة دخول تاني — الحفظ شغال على الجهاز، والرفع بيستنى.";
+  var b=document.createElement("button");
+  b.textContent="دخول تاني";
+  b.style.cssText="background:#ffe4e6;color:#7f1d1d;border:0;border-radius:9px;font:800 11px system-ui;padding:5px 11px;cursor:pointer;white-space:nowrap";
+  b.onclick=function(){try{localStorage.removeItem(AUTH_KEY)}catch(e){};try{location.reload()}catch(e){}};
+  d.appendChild(t);d.appendChild(b);
+  try{document.body.appendChild(d)}catch(e){}
+}
 /* a sale written by a device still on the old version was folded into the shared row */
 window.addEventListener('vetora-old-sale-folded', function (ev) {
   try {

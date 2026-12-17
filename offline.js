@@ -415,8 +415,15 @@
         try { window.dispatchEvent(new CustomEvent('vetora-auth-expired')); } catch (e) {}
         return null;
       }
+      /* the server did not say the session is dead (a 5xx, a rate limit, a proxy): the session
+         is still there but it cannot be renewed. Say so on screen instead of sitting in a red
+         badge with no way out; the app keeps retrying on its own. */
+      try { window.dispatchEvent(new CustomEvent('vetora-session-stale', { detail: { status: res.status } })); } catch (e) {}
       return null;
-    }).catch(function () { return null; }).then(function (v) { refreshing = null; return v; });
+    }).catch(function () {
+      try { window.dispatchEvent(new CustomEvent('vetora-session-stale', { detail: { status: 0 } })); } catch (e) {}
+      return null;
+    }).then(function (v) { refreshing = null; return v; });
     return refreshing;
   }
   async function token() {
@@ -426,7 +433,11 @@
     var t = await refreshToken();
     if (t) return t;
     s = authSession();
-    return (s && s.expires_at && Date.now() < s.expires_at) ? s.access_token : null;
+    if (s && s.expires_at && Date.now() < s.expires_at) return s.access_token;
+    /* a session that is on the device but cannot be renewed is not the same as no session:
+       one needs a fresh sign-in, the other needs the login screen. Say which. */
+    if (s) throw new Error('الجلسة خلصت — اضغط «دخول تاني»');
+    return null;
   }
 
   function cloudCfg() {
