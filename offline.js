@@ -2501,6 +2501,84 @@
   }
   window.__vetoraRestoreQty = restoreQuantities;
 
+  /* ---------- backups in their own table ---------- */
+  /* A backup is a full copy of the clinic's state, and it used to live inside the payload: in
+   * localStorage, in every push, and in the row. At 2000 invoices that is ~778k characters a
+   * copy and five copies on top of the data, which is what drove a device to the storage cap.
+   * The bodies now go to vetora_backup, one row each, and the payload carries only the index
+   * {id, day, at, reason, bytes}.
+   * A project that has not run sql/04 yet has no such table. Every path below says so and the
+   * old in-payload shape stays in charge, so the app works before the migration as well as after. */
+  var BK_TABLE = '/rest/v1/vetora_backup';
+  var bkAvail = null, bkAvailAt = 0, BK_PROBE_MS = 10 * 60 * 1000;
+  function bkUrl(q) { var cfg = cloudCfg(); return cfg.url + BK_TABLE + (q || ''); }
+  function bkBytes(body) { try { return JSON.stringify(body || {}).length } catch (e) { return 0 } }
+  /* Three answers, because "no table yet" and "the table is broken" are not the same thing:
+   *   yes       the table is there, use it
+   *   no-table  a project that has not run sql/04: the old in-payload shape stays in charge
+   *   error     the table is there but would not answer: a wipe must stop, not fall back
+   * Asked once per ten minutes, and forced before a wipe: a cached "no-table" must not make a
+   * wipe fall back to the old shape after the table has been created. */
+  async function bkProbe(force) {
+    if (!force && bkAvail !== null && (Date.now() - bkAvailAt) < BK_PROBE_MS) return bkAvail;
+    var state = 'error';
+    try {
+      var tok = await token();
+      if (!tok) state = 'error';
+      else {
+        var res = await origFetch(bkUrl('?select=id&limit=1'), { headers: headers({ Accept: 'application/json' }, tok), cache: 'no-store' });
+        if (res.ok) state = 'yes';
+        else if (res.status === 404) state = 'no-table';
+        else if (res.status === 400) {
+          var t = '';
+          try { t = await res.text() } catch (e) {}
+          state = (t.indexOf('PGRST205') >= 0 || t.indexOf('does not exist') >= 0) ? 'no-table' : 'error';
+        } else state = 'error';
+      }
+    } catch (e) { state = 'error'; }
+    bkAvail = { state: state }; bkAvailAt = Date.now();
+    return bkAvail;
+  }
+  async function bkPut(entry) {
+    var tok = await token();
+    if (!tok) throw new Error('مفيش جلسة دخول');
+    var row = {
+      clinic_id: workspaceId(), id: entry.id, day: entry.day, at: entry.at,
+      reason: entry.reason || null, bytes: bkBytes(entry.payload), payload: entry.payload
+    };
+    var res = await origFetch(bkUrl('?on_conflict=clinic_id,id'), {
+      method: 'POST',
+      headers: headers({ Prefer: 'resolution=merge-duplicates,return=minimal' }, tok),
+      body: JSON.stringify(row)
+    });
+    if (!res.ok) {
+      var t = '';
+      try { t = await res.text() } catch (e) {}
+      throw new Error('backup ' + res.status + ' ' + t.slice(0, 160));
+    }
+    return { id: row.id, day: row.day, at: row.at, reason: row.reason, bytes: row.bytes };
+  }
+  async function bkGet(id) {
+    var tok = await token();
+    if (!tok) throw new Error('مفيش جلسة دخول');
+    var q = '?select=id,day,at,reason,bytes,payload&clinic_id=eq.' + encodeURIComponent(workspaceId()) +
+            '&id=eq.' + encodeURIComponent(id) + '&limit=1';
+    var res = await origFetch(bkUrl(q), { headers: headers({ Accept: 'application/json' }, tok), cache: 'no-store' });
+    if (!res.ok) throw new Error('backup read ' + res.status);
+    var rows = await res.json();
+    var row = Array.isArray(rows) ? rows[0] : rows;
+    return row || null;
+  }
+  async function bkIndex() {
+    var tok = await token();
+    if (!tok) return [];
+    var q = '?select=id,day,at,reason,bytes&clinic_id=eq.' + encodeURIComponent(workspaceId()) + '&order=at.desc';
+    var res = await origFetch(bkUrl(q), { headers: headers({ Accept: 'application/json' }, tok), cache: 'no-store' });
+    if (!res.ok) return [];
+    var rows = await res.json();
+    return Array.isArray(rows) ? rows : [];
+  }
+
   window.__vetoraOffline = {
     /* switching the device role: employee drops the owner sections from this phone and
        only ever syncs the shared row; owner claims the role and pulls the full row again */
@@ -2561,6 +2639,15 @@
     state: function () { return state; },
     setDirty: function () { meta.dirty = true; saveMeta(); },
     readRemote: function () { return fetchRemote(); },
+    /* the backup bodies, out of the payload: probe, put one, read one back, list the index */
+    backupTable: {
+      probe: bkProbe,
+      put: bkPut,
+      get: bkGet,
+      index: bkIndex,
+      available: function () { return !!(bkAvail && bkAvail.state === 'yes') },
+      bytes: bkBytes
+    },
     readRemoteShared: function () { return fetchRemote(BRANCH_SHARED); },
     devices: function () {
       var out = [], list = devicesGet(), i;

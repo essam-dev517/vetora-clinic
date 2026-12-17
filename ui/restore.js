@@ -16,7 +16,13 @@ try{window.__mvRestoreOpt=mvApply}catch(e){}
    device can still be recovered from a device that synced that day */
 function cloudBackupsRead(){try{var a=JSON.parse(localStorage.getItem("vetora_backups_v1")||"[]");return Array.isArray(a)?a:[]}catch(e){return[]}}
 function cloudBackupsWrite(a){try{localStorage.setItem("vetora_backups_v1",JSON.stringify(a));return true}catch(e){return false}}
-function syncBackupsToLocal(){
+/* the bodies live in vetora_backup now; the array above carries the index only. A project that
+   has not run sql/04 has no table, so an entry can still carry its own payload and both shapes
+   are read the same way. */
+function bkTable(){ try{ var off=window.__vetoraOffline; return (off&&off.backupTable)||null }catch(e){ return null } }
+/* the index entry the payload carries: no body, so the payload stops growing with every copy */
+function bkIndexEntry(e){ return {id:e.id,day:e.day,at:e.at,reason:e.reason,bytes:e.bytes} }
+async function syncBackupsToLocal(){
   try{
     var cb=cloudBackupsRead(); if(!cb.length)return;
     var loc=snapsRead(), ids={}, days={}, added=false;
@@ -26,9 +32,14 @@ function syncBackupsToLocal(){
       /* a day that already has a snapshot on this device needs no second copy of the same day */
       if(loc[i]&&loc[i].reason!=="قبل استعادة نسخة"&&loc[i].reason!=="قبل مسح البيانات التجريبية") days[dayOf(loc[i])]=1;
     }
+    var bt=bkTable();
     for(var j=0;j<cb.length;j++){
       var s2=cb[j]; if(!s2||!s2.id||ids[s2.id]) continue;
       var d2=dayOf(s2); if(days[d2]) continue;
+      /* an index entry has no body: fetch it before it becomes a snapshot on this device, and
+         skip it if the fetch fails rather than leaving an empty copy that looks restorable */
+      if(!s2.payload&&bt){ try{ var row=await bt.get(s2.id); if(row&&row.payload) s2=Object.assign({},s2,{payload:row.payload}) }catch(e){} }
+      if(!s2.payload) continue;
       loc.push(s2); ids[s2.id]=1; days[d2]=1; added=true;
     }
     if(added){ loc.sort(function(a,b){return String((b&&b.at)||"").localeCompare(String((a&&a.at)||""))}); loc=snapsTrim(loc); snapsWrite(loc) }
@@ -40,7 +51,7 @@ window.__vetoraWipe = {
   run: function () {
     var out = { ok: false, step: 'start' };
     if (window.__vetoraCaps && !window.__vetoraCaps.can('wipe')) { out.error = 'المسح للمالك بس — كلمة مرور الإدارة مطلوبة'; return Promise.resolve(out); }
-    return Promise.resolve().then(function () {
+    return Promise.resolve().then(async function () {
       var off = window.__vetoraOffline;
       if (!off || typeof off.replaceAll !== 'function' || typeof off.readRemote !== 'function') {
         out.error = 'المزامنة السحابية مش جاهزة على الجهاز ده — اعمل تحديث للصفحة وجرب تاني';
@@ -68,13 +79,33 @@ window.__vetoraWipe = {
       var cb = cloudBackupsRead();
       var __locks = [];
       try { __locks = (off.locksList && off.locksList()) || [] } catch (__e) {}
-      cb.unshift({ id: bid, at: d.toISOString(), day: day, reason: 'نسخة قبل مسح البيانات التجريبية', payload: p, periodLocks: __locks });
+      var reason = 'نسخة قبل مسح البيانات التجريبية';
+      /* the body goes to vetora_backup first, and the local index entry is written only after
+         the row is on the server. With no table yet (a project that has not run sql/04) the body
+         stays in the entry exactly as before, so the wipe works either way. */
+      var bt = bkTable(), btOk = false, btErr = null, btEntry = null;
+      if (bt) {
+        var st = { state: 'no-table' };
+        try { st = await bt.probe(true) } catch (e) { st = { state: 'error' } }
+        /* the table is there but would not answer: stop. A wipe that falls back to the old shape
+           on a broken table is a wipe whose copy nobody checked. */
+        if (st.state === 'error') { out.error = 'جدول النسخ مش بيرد — المسح اتوقف والبيانات زي ما هي. جرّب تاني بعد شوية'; return out }
+        if (st.state === 'yes') {
+          try { btEntry = await bt.put({ id: bid, day: day, at: d.toISOString(), reason: reason, payload: p }); btOk = true }
+          catch (e) { btErr = String((e && e.message) ? e.message : e) }
+          if (btErr) { out.error = 'مش قادر أحفظ نسخة السحابة (' + btErr + ') — المسح اتوقف'; return out }
+        }
+      }
+      var entry = btOk ? Object.assign({ id: bid, at: d.toISOString(), day: day, reason: reason }, bkIndexEntry(btEntry))
+                       : { id: bid, at: d.toISOString(), day: day, reason: reason, payload: p, periodLocks: __locks };
+      cb.unshift(entry);
       while (cb.length > 8) cb.pop();
       if (!cloudBackupsWrite(cb)) { out.error = 'مش قادر أحفظ نسخة السحابة — المسح اتوقف'; return out }
       var cb2 = cloudBackupsRead(), okC = false;
       for (var j = 0; j < cb2.length; j++) { if (cb2[j] && cb2[j].id === bid) okC = true }
       if (!okC) { out.error = 'نسخة السحابة مش موجودة بعد الحفظ — المسح اتوقف'; return out }
       out.cloudBackup = bid;
+      out.cloudBackupTable = btOk;
       out.wipeId = 'wipe-' + d.getTime();
 
       out.step = 'clear';
@@ -90,6 +121,11 @@ window.__vetoraWipe = {
       var cp = null;
       try { cp = JSON.parse(localStorage.getItem('vetora_clinic_profile_v5') || 'null') } catch (e) { cp = null }
       cleared.clinicProfile = (cp && typeof cp === 'object' && !Array.isArray(cp)) ? cp : null;
+      /* the copy above was taken a moment ago, so nothing on the cloud can be newer than it: the
+         replace goes through without the "the cloud moved after the backup" question a file
+         restore gets. Without this the wipe queued a pending replace and then verified against a
+         cloud row it had never written. */
+      try { cleared.__backupMeta = { at: d.toISOString() } } catch (e) {}
 
       /* the month locks go with the data they froze: a wiped clinic reads as day one, not as a
          month still locked over figures that no longer exist (the old lock rows stay inside the
@@ -108,6 +144,12 @@ window.__vetoraWipe = {
           var rp = (row && row.payload) || {};
           var hasBk = false, list = rp.backups;
           if (Array.isArray(list)) { for (var q = 0; q < list.length; q++) { if (list[q] && list[q].id === bid) hasBk = true } }
+          /* with the table, the proof is the row read back from the server with its body in it */
+          if (btOk && bt) {
+            hasBk = false;
+            try { var bkRow = await bt.get(bid); hasBk = !!(bkRow && bkRow.payload) } catch (e) { hasBk = false }
+            out.cloudBackupRowRead = hasBk;
+          }
           var left = 0;
           var work = ['sales', 'inventory', 'clients', 'expenses', 'payables', 'grooming', 'movements', 'wasteLogs', 'staffList', 'instapayPurchases'];
           for (var w = 0; w < work.length; w++) { left += Array.isArray(rp[work[w]]) ? rp[work[w]].length : 0 }
@@ -143,12 +185,23 @@ window.__vetoraWipe = {
     });
   }
 };
-function snapDailyCloud(p){
+async function snapDailyCloud(p){
   try{
     var d=new Date(), today=d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);
     var cb=cloudBackupsRead();
     for(var i=0;i<cb.length;i++){ if(cb[i]&&cb[i].day===today) return }
-    var snap={id:"bk-"+today,at:d.toISOString(),day:today,reason:"نسخة سحابية يومية",payload:p};
+    var id="bk-"+today, at=d.toISOString(), reason="نسخة سحابية يومية";
+    /* the body goes to the table; only its index travels in the payload. If the table is not
+       there yet (or the write fails) the old shape is used, so a day is never left without a copy. */
+    var bt=bkTable(), entry=null, putOk=false;
+    if(bt){
+      try{
+        var st=await bt.probe();
+        if(st&&st.state==='yes'){ entry=await bt.put({id:id,day:today,at:at,reason:reason,payload:p}); putOk=true }
+      }catch(e){ putOk=false }
+    }
+    var snap = putOk ? Object.assign({id:id,at:at,day:today,reason:reason},bkIndexEntry(entry))
+                     : {id:id,at:at,day:today,reason:reason,payload:p};
     cb.unshift(snap);
     while(cb.length>5)cb.pop();
     if(cloudBackupsWrite(cb)){
@@ -158,11 +211,11 @@ function snapDailyCloud(p){
 }
 setTimeout(function(){
   snapsReady().then(function(){
-  try{ syncBackupsToLocal() }catch(e){}
+  try{ syncBackupsToLocal().catch(function(){}) }catch(e){}
   try{
     var p=currentPayload(), n=0, k;
     for(k in p){ if(Object.prototype.hasOwnProperty.call(p,k)&&Array.isArray(p[k])) n+=p[k].length }
-    if(n>0){ snapDaily(); snapDailyCloud(p) }
+    if(n>0){ snapDaily(); snapDailyCloud(p).catch(function(){}) }
   }catch(e){}
   }).catch(function(){});
   /* الجهاز ممكن يفضل مفتوح باليوم كله: نفس الفحص كل ٥ دقايق، وبياخد مرة واحدة في اليوم بس */
@@ -170,7 +223,7 @@ setTimeout(function(){
     setInterval(function(){
       try{
         var sid=snapDaily();
-        if(sid){ snapDailyCloud(currentPayload()) }
+        if(sid){ snapDailyCloud(currentPayload()).catch(function(){}) }
       }catch(e){}
     }, 300000);
   }catch(e){}
@@ -385,7 +438,7 @@ async function refreshCloudSnaps(wrap){
   while(merged.length>5) merged.pop();
   if(!merged.length){ await info("مفيش نسخ سحابية","السحابة مفيهاش نسخ محفوظة دلوقتي. النسخ بتتاخد أول فتح وردية كل يوم."); return; }
   cloudBackupsWrite(merged);
-  syncBackupsToLocal();
+  await syncBackupsToLocal();
   if(wrap&&wrap.parentNode) wrap.parentNode.removeChild(wrap);
   snapUI();
 }
