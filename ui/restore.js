@@ -197,7 +197,14 @@ async function snapDailyCloud(p){
     if(bt){
       try{
         var st=await bt.probe();
-        if(st&&st.state==='yes'){ entry=await bt.put({id:id,day:today,at:at,reason:reason,payload:p}); putOk=true }
+        if(st&&st.state==='yes'){
+          /* one retry: a body this size can lose its connection, and a second attempt costs a
+             moment where falling back puts the whole copy back into the payload for the day */
+          for(var tryN=0; tryN<2 && !putOk; tryN++){
+            try{ entry=await bt.put({id:id,day:today,at:at,reason:reason,payload:p}); putOk=true }
+            catch(e){ if(tryN===1) putOk=false }
+          }
+        }
       }catch(e){ putOk=false }
     }
     var snap = putOk ? Object.assign({id:id,at:at,day:today,reason:reason},bkIndexEntry(entry))
