@@ -778,6 +778,17 @@
     } catch (e) {}
   }
 
+  /* a reader takes the stock numbers from the shared row: the owner row never holds them */
+  function adoptSharedQty(sp) {
+    try {
+      if (!sp) return;
+      var inv = readJSON(LS.inventory, []);
+      if (!Array.isArray(inv) || !inv.length) return;
+      var patched = attachQty({ inventory: inv }, sp).inventory;
+      writeJSON(LS.inventory, patched);
+    } catch (e) {}
+  }
+
   /* a device that may only read the shared row must not write the owner's fields back as empty:
      it takes the shared slice and nothing else */
   function adoptSharedSlice(p) {
@@ -1765,7 +1776,17 @@
         var __brRo = roleAllowedOwner() ? BRANCH : BRANCH_SHARED;
         var __rowRo = await fetchRemote(__brRo);
         if (__rowRo && __rowRo.payload) {
-          if (__brRo === BRANCH_SHARED) adoptSharedSlice(__rowRo.payload); else adoptRemote(__rowRo.payload);
+          if (__brRo === BRANCH_SHARED) adoptSharedSlice(__rowRo.payload);
+          else {
+            adoptRemote(__rowRo.payload);
+            /* the owner row carries no stock quantities on purpose: the number lives on the
+               shared row. A device that only reads used to show every quantity empty until it
+               folded the shared copy, so it folds it here. */
+            try {
+              var __sro = await fetchRemote(BRANCH_SHARED);
+              if (__sro && __sro.payload) adoptSharedQty(__sro.payload);
+            } catch (eQ) {}
+          }
         }
         meta.dirty = false; saveMeta();
         lastError = !__clinicDev
