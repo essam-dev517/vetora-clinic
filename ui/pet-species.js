@@ -8,7 +8,29 @@
   var KEY = 'vetora_pet_species_v1';
   var CLIENTS = 'vetora_clients_v5';
   var ALL = 'الكل';
-  var SPECIES = ['كلاب', 'قطط', 'طيور', 'أرانب', 'غيرها'];
+  var SPECIES = ['كلاب', 'قطط', 'طيور', 'أرانب'];
+  var OTHER = 'غيرها';        /* النوع مش معروف */
+  var OTHER_PICK = 'أخرى';    /* اختيار «اكتب النوع بنفسك» */
+  var MAXLEN = 24;
+  function norm(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, MAXLEN); }
+  function valid(v) { v = norm(v); return !!v && v !== OTHER_PICK && v !== 'اكتب النوع'; }
+  /* الأنواع اللي اتكتبت بإيده على الأجهزة: بتظهر زي الثابتة بالظبط */
+  function extras() {
+    var seen = {}, out = [];
+    var all = records().map(function (r) { return r && r.species; })
+      .concat(clients().reduce(function (a, c) {
+        var ps = (c && Array.isArray(c.pets)) ? c.pets : [];
+        for (var i = 0; i < ps.length; i++) a.push(ps[i] && ps[i].species);
+        return a;
+      }, []));
+    all.forEach(function (v) {
+      v = norm(v);
+      if (!v || SPECIES.indexOf(v) >= 0 || v === OTHER || seen[v]) return;
+      seen[v] = 1; out.push(v);
+    });
+    return out;
+  }
+  function allSpecies() { return SPECIES.concat(extras()); }
   var filter = ALL;
 
   function rd(k, d) { try { var v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }
@@ -35,7 +57,7 @@
       for (var j = 0; j < ps.length; j++) {
         var p = ps[j]; if (!p || !p.name) continue;
         var id = String(p.id || '');
-        var sp = (id && m[id] && m[id].species) || (SPECIES.indexOf(String(p.species || '')) >= 0 ? String(p.species) : '') || defaultSpecies(p);
+        var sp = norm((id && m[id] && m[id].species) || '') || norm(p.species || '') || defaultSpecies(p);
         out.push({ id: id, name: String(p.name), type: String(p.type || ''), species: sp, clientId: String(c.id || ''), client: String(c.name || ''), phone: String(c.phone || '') });
       }
     }
@@ -60,7 +82,8 @@
 
   /* one writer: keeps the array and the pet field in step */
   function setSpecies(petId, species) {
-    if (!petId || SPECIES.indexOf(species) < 0) return false;
+    species = norm(species);
+    if (!petId || !valid(species)) return false;
     var arr = records(), hit = false, at = new Date().toISOString();
     for (var i = 0; i < arr.length; i++) {
       if (arr[i] && String(arr[i].id) === String(petId)) { arr[i].species = species; arr[i].updatedAt = at; hit = true; }
@@ -95,8 +118,8 @@
         var pet = p[j]; if (!pet || !pet.name) continue;
         var id = String(pet.id || '');
         if (!id) continue;
-        var have = byId[id] && SPECIES.indexOf(String(byId[id].species || '')) >= 0 ? byId[id].species : '';
-        var own = SPECIES.indexOf(String(pet.species || '')) >= 0 ? pet.species : '';
+        var have = byId[id] && valid(byId[id].species) ? norm(byId[id].species) : '';
+        var own = valid(pet.species) ? norm(pet.species) : '';
         var pick = have || own || defaultSpecies(pet);
         if (!have) { arr.push({ id: id, species: pick, updatedAt: at }); changed = true; }
         if (own !== pick) { pet.species = pick; cs[i].updatedAt = at; touched = true; }
@@ -163,6 +186,8 @@
     bar.appendChild(t);
     bar.appendChild(chip(ALL, ALL, c[ALL] || 0));
     SPECIES.forEach(function (s) { bar.appendChild(chip(s, s, c[s] || 0)); });
+    extras().forEach(function (s) { bar.appendChild(chip(s, s, c[s] || 0)); });
+    if (c[OTHER]) bar.appendChild(chip(OTHER, OTHER, c[OTHER] || 0));
     if (filter !== ALL) {
       var shownTag = document.createElement('span');
       shownTag.textContent = 'ظاهر ' + shown;
@@ -195,6 +220,40 @@
       };
       box.appendChild(b);
     });
+    var ob = document.createElement('button');
+    ob.type = 'button';
+    ob.textContent = OTHER_PICK + ' (اكتب النوع)';
+    ob.style.cssText = 'display:block;width:100%;text-align:start;margin:3px 0;padding:7px 9px;border-radius:9px;border:1px dashed #F59E0B;background:#07182F;color:#FBBF24;font:800 12px system-ui;cursor:pointer';
+    ob.onclick = function (e) {
+      e.preventDefault(); e.stopPropagation();
+      var wrap = document.createElement('div');
+      wrap.style.cssText = 'margin-top:6px;display:flex;gap:6px';
+      var inp = document.createElement('input');
+      inp.type = 'text';
+      inp.maxLength = MAXLEN;
+      inp.placeholder = 'اكتب نوع الحيوان';
+      inp.setAttribute('dir', 'rtl');
+      inp.style.cssText = 'flex:1;min-width:0;padding:7px 9px;border-radius:9px;border:1px solid #1E498A;background:#041129;color:#E6F1FF;font:800 12px system-ui';
+      var sv = document.createElement('button');
+      sv.type = 'button';
+      sv.textContent = 'حفظ';
+      sv.style.cssText = 'padding:7px 11px;border-radius:9px;border:0;background:#0077FF;color:#fff;font:800 12px system-ui;cursor:pointer';
+      sv.onclick = function (ev) {
+        ev.preventDefault(); ev.stopPropagation();
+        var v = norm(inp.value);
+        if (!valid(v)) { inp.style.borderColor = '#fb7185'; inp.focus(); return; }
+        setSpecies(petId, v);
+        box.remove();
+      };
+      inp.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); sv.click(); }
+      });
+      wrap.appendChild(inp); wrap.appendChild(sv);
+      box.appendChild(wrap);
+      ob.remove();
+      setTimeout(function () { try { inp.focus(); } catch (e) {} }, 40);
+    };
+    box.appendChild(ob);
     var x = document.createElement('button');
     x.type = 'button'; x.textContent = 'إلغاء';
     x.style.cssText = 'margin-top:6px;width:100%;padding:6px;border-radius:9px;border:0;background:#0B2545;color:#94B8E8;font:800 11px system-ui;cursor:pointer';
@@ -262,6 +321,7 @@
     set: setSpecies,
     filter: function (f) { filter = f; paint(); return applyFilter(); },
     getFilter: function () { return filter; },
+    species: allSpecies,
     reconcile: reconcile
   };
 
