@@ -18,7 +18,10 @@ const ENTRIES = [
   { in: 'src/role-chip/index.js', out: 'ui/role-chip.js' },
   { in: 'src/due-reminders/index.js', out: 'ui/due-reminders.js' },
   { in: 'src/report-export/index.js', out: 'ui/report-export.js' },
-  { in: 'src/audit-export/index.js', out: 'ui/audit-export.js' }
+  { in: 'src/audit-export/index.js', out: 'ui/audit-export.js' },
+  { in: 'src/period-lock/index.js', out: 'ui/period-lock.js' },
+  { in: 'src/pet-species/index.js', out: 'ui/pet-species.js' },
+  { in: 'src/readonly-mode/index.js', out: 'ui/readonly-mode.js' }
 ];
 
 const watch = process.argv.includes('--watch');
