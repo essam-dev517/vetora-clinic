@@ -2505,6 +2505,61 @@
   }
   window.__vetoraRestoreQty = restoreQuantities;
 
+  /* A new build normally takes over and the page reloads at once (index.html's controllerchange).
+   * That is wrong while an invoice is half written: the basket lives in memory, so the reload
+   * throws it away. This holds the reload until the POS screen is closed, shows a small bar in the
+   * meantime with a button for whoever wants it now, and then reloads on its own.
+   * It only ever delays a reload; it never skips one, and the manual button always works. */
+  var __swPending = false, __swTimer = null;
+  function posOpen() {
+    try {
+      var bs = document.querySelectorAll('button');
+      for (var i = 0; i < bs.length; i++) {
+        var t = (bs[i].textContent || '').replace(/\s+/g, ' ').trim();
+        if (t.indexOf('إتمام الفاتورة') >= 0) return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+  function swBar(show) {
+    try {
+      var b = document.getElementById('vt-sw-pending');
+      if (!show) { if (b && b.parentNode) b.parentNode.removeChild(b); return }
+      if (b) return;
+      b = document.createElement('div');
+      b.id = 'vt-sw-pending';
+      b.setAttribute('dir', 'rtl');
+      b.style.cssText = 'position:fixed;bottom:14px;left:50%;transform:translateX(-50%);z-index:2147483001;' +
+        'background:#0b2447;color:#93c5fd;border:1px solid rgba(0,163,255,.5);border-radius:12px;' +
+        'padding:8px 14px;font:800 12px system-ui;display:flex;align-items:center;gap:10px;' +
+        'box-shadow:0 8px 24px rgba(0,0,0,.45)';
+      var t = document.createElement('span');
+      t.textContent = 'فيه تحديث جديد للبرنامج — هيتم أول ما تقفل شاشة الكاشير';
+      var btn = document.createElement('button');
+      btn.textContent = 'حدّث دلوقتي';
+      btn.style.cssText = 'background:#93c5fd;color:#0b2447;border:0;border-radius:9px;padding:4px 10px;font:800 12px system-ui;cursor:pointer';
+      btn.onclick = function () { location.reload() };
+      b.appendChild(t);
+      b.appendChild(btn);
+      document.body.appendChild(b);
+    } catch (e) {}
+  }
+  function swTick() {
+    if (!__swPending) return;
+    if (posOpen()) return;
+    __swPending = false;
+    if (__swTimer) { clearInterval(__swTimer); __swTimer = null }
+    swBar(false);
+    location.reload();
+  }
+  window.__vetoraSwUpdate = function () {
+    if (!posOpen()) return false;            /* nothing at risk: let the page reload at once */
+    __swPending = true;
+    swBar(true);
+    if (!__swTimer) __swTimer = setInterval(swTick, 4000);
+    return true;                             /* held */
+  };
+
   /* Screens that are built from src/ are loaded here, not in index.html: adding one never means
      editing the shipped bundle, and a device that already has this file gets the new screen on its
      next load. Each one is a plain script, so it needs no module loader in the page. */

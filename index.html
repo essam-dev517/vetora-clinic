@@ -67,6 +67,9 @@ try{
     try{var last=Number(sessionStorage.getItem("vetora_sw_reload_at")||0);if(Date.now()-last<30000)return;}catch(e){}
     __swReloaded=true;
     try{sessionStorage.setItem("vetora_sw_reload_at",String(Date.now()))}catch(e){}
+    /* a new build must not reload the page out from under a half-written invoice: offline.js
+       decides, and it holds the reload until the POS screen is closed */
+    try{ if(window.__vetoraSwUpdate&&window.__vetoraSwUpdate())return; }catch(e){}
     location.reload();
   });
 }catch(e){}
