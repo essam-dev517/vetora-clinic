@@ -1,246 +1,552 @@
-(function(){try{
-/* the gate: no code, no opening cash, no work. Owner mode is a PIN session on top. */
-var S=window.__vetoraStaff,M=window.__vetoraMode,P=window.VetoraPin;
-if(!S||!M||!P)return;
-function rd(k,d){try{var v=JSON.parse(localStorage.getItem(k)||"null");return v==null?d:v}catch(e){return d}}
-function wr(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
-function day(){var d=new Date();return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2)}
-function hhmm(){var d=new Date();return ("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2)}
-function pinRec(){return rd("vetora_admin_pin_v6",null)}
-function toast(m){try{var t=document.createElement("div");t.setAttribute("dir","rtl");t.style.cssText="position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#7f1d1d;color:#fff;padding:12px 18px;border-radius:12px;font:700 13px system-ui;z-index:100001;max-width:90vw;text-align:center";t.textContent=m;document.body.appendChild(t);setTimeout(function(){try{t.remove()}catch(e){}},3200)}catch(e){}}
-function blocked(){return !!(document.getElementById("vt-login")||document.getElementById("vt-wscode"))}
-function reload(){try{location.reload()}catch(e){}}
-var ov=null;
-function close(){if(ov){try{ov.remove()}catch(e){};ov=null}}
-function show(html,mount){
-  close();
-  ov=document.createElement("div");
-  ov.id="vm-gate";
-  ov.setAttribute("dir","rtl");
-  ov.style.cssText="position:fixed;inset:0;z-index:99998;background:#020814;display:flex;align-items:center;justify-content:center;font-family:system-ui,-apple-system,sans-serif;padding:20px";
-  ov.innerHTML='<div style="max-width:440px;width:100%;background:#061838;border:1px solid rgba(0,163,255,.4);border-radius:18px;padding:24px;color:#fff;box-shadow:0 0 50px rgba(0,119,255,.25)">'+html+'</div>';
-  document.body.appendChild(ov);
-  try{mount&&mount()}catch(e){}
-}
-function stopTab(){
-  try{document.addEventListener("keydown",function(e){if(e.key==="Tab"&&ov){e.preventDefault()}},true)}catch(e){}
-}
-function attIn(st){
-  if(!st||String(st.id)==="owner")return;
-  var a=rd("vetora_attendance_v1",[]);a=Array.isArray(a)?a:[];
-  var open=null;for(var i=0;i<a.length;i++){if(a[i]&&String(a[i].staffId)===String(st.id)&&!a[i].outAt){open=a[i];break}}
-  if(open)return;
-  a.unshift({id:"att-"+Date.now(),staffId:String(st.id||""),staffName:String(st.name||""),day:day(),inAt:hhmm(),inMs:Date.now(),outAt:"",outMs:0,hours:null,closedBy:""});
-  wr("vetora_attendance_v1",a);
-}
-function codeGate(){
-  var names=(function(){try{return S.roster().map(function(x){return x.name}).join(" • ")}catch(e){return ""}})();
-  show('<div style="font-size:22px;font-weight:900;text-align:center">Vet<span style="color:#00A3FF">ora</span></div>'+
-    '<h3 style="margin:14px 0 6px;font-size:17px;font-weight:900;text-align:center">مين اللي شغال دلوقتي؟</h3>'+
-    '<p style="margin:0 0 14px;font-size:12px;color:#94B8E8;line-height:1.8;text-align:center">اكتب الكود بتاعك (٤ أرقام). مفيش بيع ولا مرتجع ولا حركة مخزن ولا عميل قبل كده.</p>'+
-    '<input id="vm-code" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="off" style="width:100%;box-sizing:border-box;padding:13px;border-radius:12px;border:1px solid #1E498A;background:#041129;color:#fff;font-size:24px;font-weight:900;letter-spacing:.6em;text-align:center;outline:none">'+
-    '<div id="vm-err" style="color:#fb7185;font-size:12px;min-height:18px;margin-top:8px;text-align:center"></div>'+
-    '<button id="vm-go" style="width:100%;padding:13px;border-radius:12px;border:0;background:#0077FF;color:#fff;font-weight:800;font-size:15px;cursor:pointer">دخول</button>'+
-    '<div style="font-size:11px;color:#5b7ba6;margin-top:12px;line-height:1.8;text-align:center">الشغالين هنا: '+(names||"مفيش حد ليه كود — المالك يظبط الأكواد من «الأطباء والجرومرز»")+'</div>',
-  function(){
-    var inp=document.getElementById("vm-code"),err=document.getElementById("vm-err"),go=document.getElementById("vm-go");
-    function fail(m){err.textContent=m}
-    function run(){
-      var c=String(inp.value||"").replace(/[^0-9]/g,"").slice(0,4);
-      if(c.length!==4){fail("الكود ٤ أرقام");return}
-      var st=null;try{st=S.byCode(c)}catch(e){st=null}
-      if(st){try{window.__vetoraRestoreHold=Date.now()+120000}catch(e){};S.setSigned({id:st.id,name:st.name,at:new Date().toISOString()});attIn(st);reload();return}
-      var rec=pinRec();
-      if(!rec){fail("الكود مش صح، أو الشخص ده مش شغال هنا");return}
-      go.disabled=true;
-      P.verify(rec,c).then(function(ok){
-        go.disabled=false;
-        if(!ok){fail("الكود مش صح، أو الشخص ده مش شغال هنا");return}
-        try{window.__vetoraRestoreHold=Date.now()+120000}catch(e){}
-        var __own=String(window.__vetoraOwnerName||"").trim();if(!__own){try{var __cp2=JSON.parse(localStorage.getItem("vetora_clinic_profile_v5")||"null");__own=__cp2&&String(__cp2.ownerName||"").trim()}catch(e){}}
-        S.setSigned({id:"owner",name:(__own||"المالك"),at:new Date().toISOString()});
-        reload();
-      },function(){go.disabled=false;fail("مش قادر أتحقق من كلمة المرور")});
-    }
-    go.onclick=run;
-    inp.addEventListener("keydown",function(e){if(e.key==="Enter")run()});
-    inp.addEventListener("input",function(){inp.value=String(inp.value||"").replace(/[^0-9]/g,"").slice(0,4);err.textContent=""});
-    try{inp.focus()}catch(e){}
-  });
-  stopTab();
-}
-function cashGate(stale){
-  var who=null;try{who=S.who()}catch(e){who=null}
-  var title=stale?"تقفيل وردية "+stale.date:"رصيد بداية اليوم";
-  var sub=stale?"الوردية اللي فتحت من يوم "+stale.date+" لسه مفتوحة. اكتب الكاش اللي عدّه عشان تتقفل، وبعدها نفتح يوم جديد."
-                :"اكتب الكاش اللي في الدرج دلوقتي. مفيش بيع قبل ما الوردية تفتح.";
-  show('<h3 style="margin:4px 0 6px;font-size:17px;font-weight:900;text-align:center">'+title+'</h3>'+
-    '<p style="margin:0 0 14px;font-size:12px;color:#94B8E8;line-height:1.8;text-align:center">'+sub+'</p>'+
-    '<div style="font-size:12px;color:#7CC7FF;text-align:center;margin-bottom:10px">الشغال: '+((who&&who.name)||"—")+'</div>'+
-    '<input id="vm-cash" type="number" min="0" step="0.01" placeholder="الكاش في الدرج" style="width:100%;box-sizing:border-box;padding:13px;border-radius:12px;border:1px solid #1E498A;background:#041129;color:#fff;font-size:20px;font-weight:900;text-align:center;outline:none">'+
-    '<div id="vm-cerr" style="color:#fb7185;font-size:12px;min-height:18px;margin-top:8px;text-align:center"></div>'+
-    '<button id="vm-cgo" style="width:100%;padding:13px;border-radius:12px;border:0;background:#0077FF;color:#fff;font-weight:800;font-size:15px;cursor:pointer">'+(stale?"اقفل وافتح يوم جديد":"فتح الوردية")+'</button>'+
-    '<button id="vm-cout" style="width:100%;margin-top:8px;padding:10px;border-radius:12px;border:1px solid #1E498A;background:#0A224A;color:#94B8E8;font-weight:800;font-size:12px;cursor:pointer">تسجيل خروج</button>',
-  function(){
-    var inp=document.getElementById("vm-cash"),err=document.getElementById("vm-cerr"),go=document.getElementById("vm-cgo"),out=document.getElementById("vm-cout");
-    out.onclick=function(){try{S.setSigned(null)}catch(e){};reload()};
-    function run(){
-      var v=Number(inp.value);
-      if(!isFinite(v)||v<0){err.textContent="اكتب رقم صحيح";return}
-      var sh=rd("vetora_shift_v5",{})||{};
-      var hist=Array.isArray(sh.history)?sh.history.slice():[];
-      if(stale){
-        var closed={};for(var k in stale){if(Object.prototype.hasOwnProperty.call(stale,k))closed[k]=stale[k]}
-        /* a day closed here has to carry the same reconciliation the dashboard close writes:
-           the expected cash of the shift window, the counted cash, and the gap. Without it the
-           closing log showed «المتوقع: ٠» and «مظبوط ✓» for every day closed from this gate. */
-        var __fromMs=Number(stale.openedAtMs||0);
-        var __gTs=function(r){if(!r)return NaN;if(r.ts!=null&&isFinite(Number(r.ts)))return Number(r.ts);var m=/(\d{13})/.exec(String(r.id||""));return m?Number(m[1]):NaN};
-        var __gPays=function(x){if(!x)return [];if(Array.isArray(x.payments)&&x.payments.length)return x.payments.map(function(q){return {m:String((q&&q.method)||"كاش"),a:Number((q&&q.amount)||0)}}).filter(function(q){return q.a>0});var mm=String(x.paymentMethod||"كاش"),aa=Number(x.paid||0);return aa>0?[{m:mm,a:aa}]:[]};
-        var __gWin=function(r){var ms=__gTs(r);if(isFinite(ms))return ms>=__fromMs;return String((r&&r.date)||"")>=String(stale.date||"")};
-        var __gRd=function(k){try{var v2=JSON.parse(localStorage.getItem(k)||"[]");return Array.isArray(v2)?v2:[]}catch(e){return []}};
-        var __cs=0,__vs=0,__is=0,__de=0,__sc=0;
-        __gRd("vetora_sales_v5").forEach(function(x){if(!x||x.status==="مرتجع"||!__gWin(x))return;__gPays(x).forEach(function(q){if(q.m==="كاش")__cs+=q.a;else if(q.m==="فيزا")__vs+=q.a;else if(q.m==="إنستاباي")__is+=q.a})});
-        __gRd("vetora_expenses_v5").forEach(function(x){if(x&&x.source==="درج الكاش"&&__gWin(x))__de+=Number(x.amount||0)});
-        __gRd("vetora_payables_v5").forEach(function(x){(x&&x.payments||[]).forEach(function(q){if(q&&q.source==="درج الكاش"&&__gWin(q))__sc+=Number(q.amount||0)})});
-        var __ref=__gRd("vetora_movements_v1").filter(function(m){return m&&m.type==="refund"&&__gWin(m)});
-        var __exp=Number((Number(stale.openingCash||0)+__cs+Number(stale.debtCollectionsCash||0)-__de-__sc-Number(stale.refundsCash||0)).toFixed(2));
-        closed.isOpen=false;closed.closedAt=hhmm();closed.closedAtMs=Date.now();closed.actualCash=v;closed.closedBy="gate";
-        closed.expectedCash=__exp;closed.diff=Number((Number(v)-__exp).toFixed(2));
-        closed.cashSales=Number(__cs.toFixed(2));closed.visaTotal=Number(__vs.toFixed(2));closed.instapayTotal=Number(__is.toFixed(2));
-        closed.expensesTotal=Number(__de.toFixed(2));closed.supplierCash=Number(__sc.toFixed(2));
-        closed.debtCollections=Number(Number(stale.debtCollectionsCash||0).toFixed(2));closed.refunds=Number(Number(stale.refundsCash||0).toFixed(2));
-        closed.refundCount=__ref.length;closed.refundTotal=Number(__ref.reduce(function(n,m){return n+Number(m.amount||0)},0).toFixed(2));
-        closed.refundList=__ref.map(function(m){return {num:String(m.refLabel||m.refId||""),amount:Number(m.amount||0),method:String(m.method||""),time:String(m.time||"")}});
-        hist.unshift(closed);
-      }
-      var nm=(who&&who.name)||"";
-      var nxt={isOpen:true,date:day(),openedAt:hhmm(),openedAtMs:Date.now(),openingCash:v,openingCashDiff:0,openingCashReason:"",debtCollectionsCash:0,refundsCash:0,staffName:nm,staffId:(who&&who.id)||"",history:hist};
-      try{window.__vetoraRestoreHold=Date.now()+120000}catch(e){}
-      wr("vetora_shift_v5",nxt);
-      /* the day that was just closed and the day that opened are money events: they belong in
-         the audit trail exactly like the dashboard open and close do */
-      try{
-        var __mkAud=function(t,tg,d,sev){return {id:"aud-"+Date.now()+"-"+Math.random().toString(36).slice(2,6),date:day(),time:hhmm(),ts:Date.now(),actionType:t,target:tg,details:d,severity:sev,by:nm}};
-        var __newAud=[];
-        if(stale&&hist[0]){
-          var __cl=hist[0];
-          __newAud.push(__mkAud("تقفيل وردية (بداية يوم جديد)","درج الكاش","المتوقع: "+String(__cl.expectedCash)+" | الفعلي: "+String(__cl.actualCash)+" | الفرق: "+(Number(__cl.diff)>=0?"+":"")+String(__cl.diff),Number(__cl.diff)<0?"danger":"warning"));
+/* built from src/staff-gate/index.js by scripts/build.mjs - edit the source, not this file */
+(() => {
+  // src/staff-gate/index.js
+  (function() {
+    try {
+      let rd2 = function(k, d) {
+        try {
+          var v = JSON.parse(localStorage.getItem(k) || "null");
+          return v == null ? d : v;
+        } catch (e) {
+          return d;
         }
-        __newAud.push(__mkAud("فتح وردية (بداية اليوم)","درج الكاش","تم فتح اليوم برصيد افتتاحي "+String(v)+" — الموظف: "+nm,"info"));
-        var __oldAud=[];try{__oldAud=JSON.parse(localStorage.getItem("vetora_audit_log_v5")||"[]")||[]}catch(e){__oldAud=[]}
-        wr("vetora_audit_log_v5",__newAud.concat(__oldAud).slice(0,2000));
-      }catch(e){}
-      /* the row is the source of truth on boot, so the opening cash has to land there too,
-         not only on this device */
-      var off=null;try{off=window.__vetoraOffline}catch(e){off=null}
-      if(off&&off.syncNow){
-        try{off.setDirty&&off.setDirty()}catch(e){}
-        try{off.syncNow("gate-open-shift").then(function(){reload()},function(){reload()});return}catch(e){}
+      }, wr2 = function(k, v) {
+        try {
+          localStorage.setItem(k, JSON.stringify(v));
+        } catch (e) {
+        }
+      }, day2 = function() {
+        var d = /* @__PURE__ */ new Date();
+        return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
+      }, hhmm2 = function() {
+        var d = /* @__PURE__ */ new Date();
+        return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+      }, pinRec2 = function() {
+        return rd2("vetora_admin_pin_v6", null);
+      }, toast2 = function(m) {
+        try {
+          var t = document.createElement("div");
+          t.setAttribute("dir", "rtl");
+          t.style.cssText = "position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#7f1d1d;color:#fff;padding:12px 18px;border-radius:12px;font:700 13px system-ui;z-index:100001;max-width:90vw;text-align:center";
+          t.textContent = m;
+          document.body.appendChild(t);
+          setTimeout(function() {
+            try {
+              t.remove();
+            } catch (e) {
+            }
+          }, 3200);
+        } catch (e) {
+        }
+      }, blocked2 = function() {
+        return !!(document.getElementById("vt-login") || document.getElementById("vt-wscode"));
+      }, reload2 = function() {
+        try {
+          location.reload();
+        } catch (e) {
+        }
+      }, close2 = function() {
+        if (ov) {
+          try {
+            ov.remove();
+          } catch (e) {
+          }
+          ;
+          ov = null;
+        }
+      }, show2 = function(html, mount) {
+        close2();
+        ov = document.createElement("div");
+        ov.id = "vm-gate";
+        ov.setAttribute("dir", "rtl");
+        ov.style.cssText = "position:fixed;inset:0;z-index:99998;background:#020814;display:flex;align-items:center;justify-content:center;font-family:system-ui,-apple-system,sans-serif;padding:20px";
+        ov.innerHTML = '<div style="max-width:440px;width:100%;background:#061838;border:1px solid rgba(0,163,255,.4);border-radius:18px;padding:24px;color:#fff;box-shadow:0 0 50px rgba(0,119,255,.25)">' + html + "</div>";
+        document.body.appendChild(ov);
+        try {
+          mount && mount();
+        } catch (e) {
+        }
+      }, stopTab2 = function() {
+        try {
+          document.addEventListener("keydown", function(e) {
+            if (e.key === "Tab" && ov) {
+              e.preventDefault();
+            }
+          }, true);
+        } catch (e) {
+        }
+      }, attIn2 = function(st) {
+        if (!st || String(st.id) === "owner") return;
+        var a = rd2("vetora_attendance_v1", []);
+        a = Array.isArray(a) ? a : [];
+        var open = null;
+        for (var i = 0; i < a.length; i++) {
+          if (a[i] && String(a[i].staffId) === String(st.id) && !a[i].outAt) {
+            open = a[i];
+            break;
+          }
+        }
+        if (open) return;
+        a.unshift({ id: "att-" + Date.now(), staffId: String(st.id || ""), staffName: String(st.name || ""), day: day2(), inAt: hhmm2(), inMs: Date.now(), outAt: "", outMs: 0, hours: null, closedBy: "" });
+        wr2("vetora_attendance_v1", a);
+      }, codeGate2 = function() {
+        var names = (function() {
+          try {
+            return S.roster().map(function(x) {
+              return x.name;
+            }).join(" • ");
+          } catch (e) {
+            return "";
+          }
+        })();
+        show2(
+          '<div style="font-size:22px;font-weight:900;text-align:center">Vet<span style="color:#00A3FF">ora</span></div><h3 style="margin:14px 0 6px;font-size:17px;font-weight:900;text-align:center">مين اللي شغال دلوقتي؟</h3><p style="margin:0 0 14px;font-size:12px;color:#94B8E8;line-height:1.8;text-align:center">اكتب الكود بتاعك (٤ أرقام). مفيش بيع ولا مرتجع ولا حركة مخزن ولا عميل قبل كده.</p><input id="vm-code" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="off" style="width:100%;box-sizing:border-box;padding:13px;border-radius:12px;border:1px solid #1E498A;background:#041129;color:#fff;font-size:24px;font-weight:900;letter-spacing:.6em;text-align:center;outline:none"><div id="vm-err" style="color:#fb7185;font-size:12px;min-height:18px;margin-top:8px;text-align:center"></div><button id="vm-go" style="width:100%;padding:13px;border-radius:12px;border:0;background:#0077FF;color:#fff;font-weight:800;font-size:15px;cursor:pointer">دخول</button><div style="font-size:11px;color:#5b7ba6;margin-top:12px;line-height:1.8;text-align:center">الشغالين هنا: ' + (names || "مفيش حد ليه كود — المالك يظبط الأكواد من «الأطباء والجرومرز»") + "</div>",
+          function() {
+            var inp = document.getElementById("vm-code"), err = document.getElementById("vm-err"), go = document.getElementById("vm-go");
+            function fail(m) {
+              err.textContent = m;
+            }
+            function run() {
+              var c = String(inp.value || "").replace(/[^0-9]/g, "").slice(0, 4);
+              if (c.length !== 4) {
+                fail("الكود ٤ أرقام");
+                return;
+              }
+              var st = null;
+              try {
+                st = S.byCode(c);
+              } catch (e) {
+                st = null;
+              }
+              if (st) {
+                try {
+                  window.__vetoraRestoreHold = Date.now() + 12e4;
+                } catch (e) {
+                }
+                ;
+                S.setSigned({ id: st.id, name: st.name, at: (/* @__PURE__ */ new Date()).toISOString() });
+                attIn2(st);
+                reload2();
+                return;
+              }
+              var rec = pinRec2();
+              if (!rec) {
+                fail("الكود مش صح، أو الشخص ده مش شغال هنا");
+                return;
+              }
+              go.disabled = true;
+              P.verify(rec, c).then(function(ok) {
+                go.disabled = false;
+                if (!ok) {
+                  fail("الكود مش صح، أو الشخص ده مش شغال هنا");
+                  return;
+                }
+                try {
+                  window.__vetoraRestoreHold = Date.now() + 12e4;
+                } catch (e) {
+                }
+                var __own = String(window.__vetoraOwnerName || "").trim();
+                if (!__own) {
+                  try {
+                    var __cp2 = JSON.parse(localStorage.getItem("vetora_clinic_profile_v5") || "null");
+                    __own = __cp2 && String(__cp2.ownerName || "").trim();
+                  } catch (e) {
+                  }
+                }
+                S.setSigned({ id: "owner", name: __own || "المالك", at: (/* @__PURE__ */ new Date()).toISOString() });
+                reload2();
+              }, function() {
+                go.disabled = false;
+                fail("مش قادر أتحقق من كلمة المرور");
+              });
+            }
+            go.onclick = run;
+            inp.addEventListener("keydown", function(e) {
+              if (e.key === "Enter") run();
+            });
+            inp.addEventListener("input", function() {
+              inp.value = String(inp.value || "").replace(/[^0-9]/g, "").slice(0, 4);
+              err.textContent = "";
+            });
+            try {
+              inp.focus();
+            } catch (e) {
+            }
+          }
+        );
+        stopTab2();
+      }, cashGate2 = function(stale) {
+        var who = null;
+        try {
+          who = S.who();
+        } catch (e) {
+          who = null;
+        }
+        var title = stale ? "تقفيل وردية " + stale.date : "رصيد بداية اليوم";
+        var sub = stale ? "الوردية اللي فتحت من يوم " + stale.date + " لسه مفتوحة. اكتب الكاش اللي عدّه عشان تتقفل، وبعدها نفتح يوم جديد." : "اكتب الكاش اللي في الدرج دلوقتي. مفيش بيع قبل ما الوردية تفتح.";
+        show2(
+          '<h3 style="margin:4px 0 6px;font-size:17px;font-weight:900;text-align:center">' + title + '</h3><p style="margin:0 0 14px;font-size:12px;color:#94B8E8;line-height:1.8;text-align:center">' + sub + '</p><div style="font-size:12px;color:#7CC7FF;text-align:center;margin-bottom:10px">الشغال: ' + (who && who.name || "—") + '</div><input id="vm-cash" type="number" min="0" step="0.01" placeholder="الكاش في الدرج" style="width:100%;box-sizing:border-box;padding:13px;border-radius:12px;border:1px solid #1E498A;background:#041129;color:#fff;font-size:20px;font-weight:900;text-align:center;outline:none"><div id="vm-cerr" style="color:#fb7185;font-size:12px;min-height:18px;margin-top:8px;text-align:center"></div><button id="vm-cgo" style="width:100%;padding:13px;border-radius:12px;border:0;background:#0077FF;color:#fff;font-weight:800;font-size:15px;cursor:pointer">' + (stale ? "اقفل وافتح يوم جديد" : "فتح الوردية") + '</button><button id="vm-cout" style="width:100%;margin-top:8px;padding:10px;border-radius:12px;border:1px solid #1E498A;background:#0A224A;color:#94B8E8;font-weight:800;font-size:12px;cursor:pointer">تسجيل خروج</button>',
+          function() {
+            var inp = document.getElementById("vm-cash"), err = document.getElementById("vm-cerr"), go = document.getElementById("vm-cgo"), out = document.getElementById("vm-cout");
+            out.onclick = function() {
+              try {
+                S.setSigned(null);
+              } catch (e) {
+              }
+              ;
+              reload2();
+            };
+            function run() {
+              var v = Number(inp.value);
+              if (!isFinite(v) || v < 0) {
+                err.textContent = "اكتب رقم صحيح";
+                return;
+              }
+              var sh = rd2("vetora_shift_v5", {}) || {};
+              var hist = Array.isArray(sh.history) ? sh.history.slice() : [];
+              if (stale) {
+                var closed = {};
+                for (var k in stale) {
+                  if (Object.prototype.hasOwnProperty.call(stale, k)) closed[k] = stale[k];
+                }
+                var __fromMs = Number(stale.openedAtMs || 0);
+                var __gTs = function(r) {
+                  if (!r) return NaN;
+                  if (r.ts != null && isFinite(Number(r.ts))) return Number(r.ts);
+                  var m = /(\d{13})/.exec(String(r.id || ""));
+                  return m ? Number(m[1]) : NaN;
+                };
+                var __gPays = function(x) {
+                  if (!x) return [];
+                  if (Array.isArray(x.payments) && x.payments.length) return x.payments.map(function(q) {
+                    return { m: String(q && q.method || "كاش"), a: Number(q && q.amount || 0) };
+                  }).filter(function(q) {
+                    return q.a > 0;
+                  });
+                  var mm = String(x.paymentMethod || "كاش"), aa = Number(x.paid || 0);
+                  return aa > 0 ? [{ m: mm, a: aa }] : [];
+                };
+                var __gWin = function(r) {
+                  var ms = __gTs(r);
+                  if (isFinite(ms)) return ms >= __fromMs;
+                  return String(r && r.date || "") >= String(stale.date || "");
+                };
+                var __gRd = function(k2) {
+                  try {
+                    var v2 = JSON.parse(localStorage.getItem(k2) || "[]");
+                    return Array.isArray(v2) ? v2 : [];
+                  } catch (e) {
+                    return [];
+                  }
+                };
+                var __cs = 0, __vs = 0, __is = 0, __de = 0, __sc = 0;
+                __gRd("vetora_sales_v5").forEach(function(x) {
+                  if (!x || x.status === "مرتجع" || !__gWin(x)) return;
+                  __gPays(x).forEach(function(q) {
+                    if (q.m === "كاش") __cs += q.a;
+                    else if (q.m === "فيزا") __vs += q.a;
+                    else if (q.m === "إنستاباي") __is += q.a;
+                  });
+                });
+                __gRd("vetora_expenses_v5").forEach(function(x) {
+                  if (x && x.source === "درج الكاش" && __gWin(x)) __de += Number(x.amount || 0);
+                });
+                __gRd("vetora_payables_v5").forEach(function(x) {
+                  (x && x.payments || []).forEach(function(q) {
+                    if (q && q.source === "درج الكاش" && __gWin(q)) __sc += Number(q.amount || 0);
+                  });
+                });
+                var __ref = __gRd("vetora_movements_v1").filter(function(m) {
+                  return m && m.type === "refund" && __gWin(m);
+                });
+                var __exp = Number((Number(stale.openingCash || 0) + __cs + Number(stale.debtCollectionsCash || 0) - __de - __sc - Number(stale.refundsCash || 0)).toFixed(2));
+                closed.isOpen = false;
+                closed.closedAt = hhmm2();
+                closed.closedAtMs = Date.now();
+                closed.actualCash = v;
+                closed.closedBy = "gate";
+                closed.expectedCash = __exp;
+                closed.diff = Number((Number(v) - __exp).toFixed(2));
+                closed.cashSales = Number(__cs.toFixed(2));
+                closed.visaTotal = Number(__vs.toFixed(2));
+                closed.instapayTotal = Number(__is.toFixed(2));
+                closed.expensesTotal = Number(__de.toFixed(2));
+                closed.supplierCash = Number(__sc.toFixed(2));
+                closed.debtCollections = Number(Number(stale.debtCollectionsCash || 0).toFixed(2));
+                closed.refunds = Number(Number(stale.refundsCash || 0).toFixed(2));
+                closed.refundCount = __ref.length;
+                closed.refundTotal = Number(__ref.reduce(function(n, m) {
+                  return n + Number(m.amount || 0);
+                }, 0).toFixed(2));
+                closed.refundList = __ref.map(function(m) {
+                  return { num: String(m.refLabel || m.refId || ""), amount: Number(m.amount || 0), method: String(m.method || ""), time: String(m.time || "") };
+                });
+                hist.unshift(closed);
+              }
+              var nm = who && who.name || "";
+              var nxt = { isOpen: true, date: day2(), openedAt: hhmm2(), openedAtMs: Date.now(), openingCash: v, openingCashDiff: 0, openingCashReason: "", debtCollectionsCash: 0, refundsCash: 0, staffName: nm, staffId: who && who.id || "", history: hist };
+              try {
+                window.__vetoraRestoreHold = Date.now() + 12e4;
+              } catch (e) {
+              }
+              wr2("vetora_shift_v5", nxt);
+              try {
+                var __mkAud = function(t, tg, d, sev) {
+                  return { id: "aud-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6), date: day2(), time: hhmm2(), ts: Date.now(), actionType: t, target: tg, details: d, severity: sev, by: nm };
+                };
+                var __newAud = [];
+                if (stale && hist[0]) {
+                  var __cl = hist[0];
+                  __newAud.push(__mkAud("تقفيل وردية (بداية يوم جديد)", "درج الكاش", "المتوقع: " + String(__cl.expectedCash) + " | الفعلي: " + String(__cl.actualCash) + " | الفرق: " + (Number(__cl.diff) >= 0 ? "+" : "") + String(__cl.diff), Number(__cl.diff) < 0 ? "danger" : "warning"));
+                }
+                __newAud.push(__mkAud("فتح وردية (بداية اليوم)", "درج الكاش", "تم فتح اليوم برصيد افتتاحي " + String(v) + " — الموظف: " + nm, "info"));
+                var __oldAud = [];
+                try {
+                  __oldAud = JSON.parse(localStorage.getItem("vetora_audit_log_v5") || "[]") || [];
+                } catch (e) {
+                  __oldAud = [];
+                }
+                wr2("vetora_audit_log_v5", __newAud.concat(__oldAud).slice(0, 2e3));
+              } catch (e) {
+              }
+              var off = null;
+              try {
+                off = window.__vetoraOffline;
+              } catch (e) {
+                off = null;
+              }
+              if (off && off.syncNow) {
+                try {
+                  off.setDirty && off.setDirty();
+                } catch (e) {
+                }
+                try {
+                  off.syncNow("gate-open-shift").then(function() {
+                    reload2();
+                  }, function() {
+                    reload2();
+                  });
+                  return;
+                } catch (e) {
+                }
+              }
+              reload2();
+            }
+            go.onclick = run;
+            inp.addEventListener("keydown", function(e) {
+              if (e.key === "Enter") run();
+            });
+            try {
+              inp.focus();
+            } catch (e) {
+            }
+          }
+        );
+        stopTab2();
+      }, unlockPrompt2 = function() {
+        var rec = pinRec2();
+        if (!rec) {
+          toast2("مفيش كلمة مرور إدارة متظبطة على الجهاز ده — ظبطها من الإعدادات");
+          return;
+        }
+        var v = null;
+        try {
+          v = window.prompt("ادخل كلمة مرور الإدارة");
+        } catch (e) {
+          v = null;
+        }
+        if (v === null || v === "") return;
+        P.verify(rec, String(v)).then(function(ok) {
+          if (!ok) {
+            toast2("كلمة المرور غلط");
+            return;
+          }
+          var b = document.getElementById("vm-owner-bar");
+          if (b) {
+            try {
+              b.remove();
+            } catch (e) {
+            }
+          }
+          var h = document.getElementById("vm-side-hint");
+          if (h) {
+            try {
+              h.remove();
+            } catch (e) {
+            }
+          }
+          M.unlock();
+        }, function() {
+          toast2("مش قادر أتحقق من كلمة المرور");
+        });
+      }, chrome2 = function() {
+        var old = document.getElementById("vm-owner");
+        if (old) {
+          try {
+            old.remove();
+          } catch (e) {
+          }
+        }
+        var old2 = document.getElementById("vm-chip");
+        if (old2) {
+          try {
+            old2.remove();
+          } catch (e) {
+          }
+        }
+        var shift = document.getElementById("ro-on");
+        var bottom = shift ? "58px" : "14px";
+        if (M.isOwner()) {
+          var b = document.createElement("div");
+          b.id = "vm-chip";
+          b.setAttribute("dir", "rtl");
+          b.style.cssText = "position:fixed;bottom:" + bottom + ";left:14px;z-index:99997;display:flex;gap:8px;align-items:center;background:#3b1d00;color:#fbbf24;border:1px solid #b45309;border-radius:12px;padding:7px 10px;font:800 11px system-ui;box-shadow:0 8px 24px rgba(0,0,0,.4)";
+          var left = document.createElement("span");
+          left.id = "vm-left";
+          var ex = document.createElement("button");
+          ex.textContent = "خروج من وضع المالك";
+          ex.style.cssText = "background:#fbbf24;color:#3b1d00;border:0;border-radius:8px;font:800 11px system-ui;padding:5px 9px;cursor:pointer";
+          ex.onclick = function() {
+            M.lock("exit");
+          };
+          b.appendChild(left);
+          b.appendChild(ex);
+          document.body.appendChild(b);
+          tick2();
+        } else {
+          var o = document.createElement("button");
+          o.id = "vm-owner";
+          o.setAttribute("dir", "rtl");
+          o.textContent = "وضع المالك 🔒";
+          o.style.cssText = "position:fixed;bottom:" + bottom + ";left:14px;z-index:99997;background:#0b2447;color:#7CC7FF;border:1px solid #1E498A;border-radius:10px;padding:7px 11px;font:800 11px system-ui;cursor:pointer;opacity:.95";
+          o.onclick = unlockPrompt2;
+          document.body.appendChild(o);
+          var barOld = document.getElementById("vm-owner-bar");
+          if (barOld) {
+            try {
+              barOld.remove();
+            } catch (e) {
+            }
+          }
+          var bar = document.createElement("div");
+          bar.id = "vm-owner-bar";
+          bar.setAttribute("dir", "rtl");
+          bar.style.cssText = "position:fixed;left:10px;right:10px;top:8px;z-index:99996;display:flex;gap:10px;align-items:center;justify-content:center;background:rgba(11,36,71,.97);border:1px solid #1E498A;border-radius:12px;padding:7px 10px;font:800 11px/1.6 system-ui;color:#7CC7FF;box-shadow:0 8px 24px rgba(0,0,0,.35)";
+          var txt = document.createElement("span");
+          txt.textContent = "وضع المالك مقفول — شاشات المخزن والمبيعات والفلوس والموظفين والمراجعة موجودة بس مقفولة";
+          txt.style.cssText = "flex:1;text-align:center";
+          var btn = document.createElement("button");
+          btn.textContent = "افتح بكلمة المرور";
+          btn.style.cssText = "flex:0 0 auto;background:#0077FF;color:#fff;border:0;border-radius:9px;padding:6px 11px;font:800 11px system-ui;cursor:pointer";
+          btn.onclick = unlockPrompt2;
+          bar.appendChild(txt);
+          bar.appendChild(btn);
+          document.body.appendChild(bar);
+          try {
+            if (window.__vmHintTimer) {
+              try {
+                clearInterval(window.__vmHintTimer);
+              } catch (e) {
+              }
+              ;
+              window.__vmHintTimer = null;
+            }
+            window.__vmHintTimer = setInterval(function() {
+              try {
+                if (M.isOwner()) {
+                  var h0 = document.getElementById("vm-side-hint");
+                  if (h0) {
+                    try {
+                      h0.remove();
+                    } catch (e) {
+                    }
+                  }
+                  if (window.__vmHintTimer) {
+                    clearInterval(window.__vmHintTimer);
+                    window.__vmHintTimer = null;
+                  }
+                  return;
+                }
+                if (document.getElementById("vm-side-hint")) return;
+                var nav = document.querySelector("aside") || document.querySelector("nav");
+                if (!nav) return;
+                var hint = document.createElement("div");
+                hint.id = "vm-side-hint";
+                hint.setAttribute("dir", "rtl");
+                hint.style.cssText = "margin:10px 4px 4px;padding:8px 10px;border:1px dashed #1E498A;border-radius:10px;color:#7CC7FF;font:800 11px/1.7 system-ui;background:rgba(11,36,71,.6);cursor:pointer;text-align:center";
+                hint.textContent = "فيه شاشات مقفولة (المخزن، المبيعات، الفلوس، الموظفين، المراجعة) — اضغط لفتح وضع المالك";
+                hint.onclick = unlockPrompt2;
+                nav.appendChild(hint);
+              } catch (e) {
+              }
+            }, 1200);
+          } catch (e) {
+          }
+        }
+      }, tick2 = function() {
+        var l = document.getElementById("vm-left");
+        if (!l || !M.isOwner()) return;
+        var ms = M.idleMs(), mins = Math.floor(ms / 6e4);
+        var ar = String(mins).replace(/[0-9]/g, function(d) {
+          return "٠١٢٣٤٥٦٧٨٩".charAt(Number(d));
+        });
+        l.textContent = "وضع المالك — بيتقفل بعد " + ar + " دقايق سكون";
+        setTimeout(tick2, 15e3);
+      }, boot2 = function() {
+        if (blocked2()) {
+          setTimeout(boot2, 1500);
+          return;
+        }
+        var who = null;
+        try {
+          who = S.who();
+        } catch (e) {
+          who = null;
+        }
+        if (!who) {
+          codeGate2();
+          chrome2();
+          return;
+        }
+        var sh = rd2("vetora_shift_v5", {}) || {};
+        if (sh.isOpen && sh.date !== day2()) {
+          cashGate2(sh);
+          chrome2();
+          return;
+        }
+        if (!(sh.isOpen && sh.date === day2())) {
+          cashGate2(null);
+          chrome2();
+          return;
+        }
+        close2();
+        chrome2();
+      };
+      var rd = rd2, wr = wr2, day = day2, hhmm = hhmm2, pinRec = pinRec2, toast = toast2, blocked = blocked2, reload = reload2, close = close2, show = show2, stopTab = stopTab2, attIn = attIn2, codeGate = codeGate2, cashGate = cashGate2, unlockPrompt = unlockPrompt2, chrome = chrome2, tick = tick2, boot = boot2;
+      var S = window.__vetoraStaff, M = window.__vetoraMode, P = window.VetoraPin;
+      if (!S || !M || !P) return;
+      var ov = null;
+      try {
+        window.addEventListener("vetora-mode-changed", function() {
+          try {
+            chrome2();
+          } catch (e) {
+          }
+        });
+      } catch (e) {
       }
-      reload();
+      try {
+        window.addEventListener("vetora-staff-changed", function() {
+          try {
+            setTimeout(boot2, 400);
+          } catch (e) {
+          }
+        });
+      } catch (e) {
+      }
+      if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot2);
+      else boot2();
+    } catch (e) {
     }
-    go.onclick=run;
-    inp.addEventListener("keydown",function(e){if(e.key==="Enter")run()});
-    try{inp.focus()}catch(e){}
-  });
-  stopTab();
-}
-function unlockPrompt(){
-  var rec=pinRec();
-  if(!rec){toast("مفيش كلمة مرور إدارة متظبطة على الجهاز ده — ظبطها من الإعدادات");return}
-  var v=null;try{v=window.prompt("ادخل كلمة مرور الإدارة")}catch(e){v=null}
-  if(v===null||v==="")return;
-  P.verify(rec,String(v)).then(function(ok){
-    if(!ok){toast("كلمة المرور غلط");return}
-    var b=document.getElementById("vm-owner-bar");if(b){try{b.remove()}catch(e){}}
-    var h=document.getElementById("vm-side-hint");if(h){try{h.remove()}catch(e){}}
-    M.unlock();
-  },function(){toast("مش قادر أتحقق من كلمة المرور")});
-}
-function chrome(){
-  var old=document.getElementById("vm-owner");if(old){try{old.remove()}catch(e){}}
-  var old2=document.getElementById("vm-chip");if(old2){try{old2.remove()}catch(e){}}
-  var shift=document.getElementById("ro-on");
-  var bottom=shift?"58px":"14px";
-  if(M.isOwner()){
-    var b=document.createElement("div");
-    b.id="vm-chip";b.setAttribute("dir","rtl");
-    b.style.cssText="position:fixed;bottom:"+bottom+";left:14px;z-index:99997;display:flex;gap:8px;align-items:center;background:#3b1d00;color:#fbbf24;border:1px solid #b45309;border-radius:12px;padding:7px 10px;font:800 11px system-ui;box-shadow:0 8px 24px rgba(0,0,0,.4)";
-    var left=document.createElement("span");left.id="vm-left";
-    var ex=document.createElement("button");
-    ex.textContent="خروج من وضع المالك";
-    ex.style.cssText="background:#fbbf24;color:#3b1d00;border:0;border-radius:8px;font:800 11px system-ui;padding:5px 9px;cursor:pointer";
-    ex.onclick=function(){M.lock("exit")};
-    b.appendChild(left);b.appendChild(ex);
-    document.body.appendChild(b);
-    tick();
-  }else{
-    /* وضع المالك بيتقفل مع أي تحديث صفحة، والشاشات اللي للمالك بتختفي من القايمة من غير
-       ما تقول. الشريط ده بيقول إنها موجودة ومقفولة، وبيفتح نفس نافذة كلمة المرور. */
-    var o=document.createElement("button");
-    o.id="vm-owner";
-    o.setAttribute("dir","rtl");
-    o.textContent="وضع المالك 🔒";
-    o.style.cssText="position:fixed;bottom:"+bottom+";left:14px;z-index:99997;background:#0b2447;color:#7CC7FF;border:1px solid #1E498A;border-radius:10px;padding:7px 11px;font:800 11px system-ui;cursor:pointer;opacity:.95";
-    o.onclick=unlockPrompt;
-    document.body.appendChild(o);
-    var barOld=document.getElementById("vm-owner-bar");if(barOld){try{barOld.remove()}catch(e){}}
-    var bar=document.createElement("div");
-    bar.id="vm-owner-bar";
-    bar.setAttribute("dir","rtl");
-    bar.style.cssText="position:fixed;left:10px;right:10px;top:8px;z-index:99996;display:flex;gap:10px;align-items:center;justify-content:center;background:rgba(11,36,71,.97);border:1px solid #1E498A;border-radius:12px;padding:7px 10px;font:800 11px/1.6 system-ui;color:#7CC7FF;box-shadow:0 8px 24px rgba(0,0,0,.35)";
-    var txt=document.createElement("span");
-    txt.textContent="وضع المالك مقفول — شاشات المخزن والمبيعات والفلوس والموظفين والمراجعة موجودة بس مقفولة";
-    txt.style.cssText="flex:1;text-align:center";
-    var btn=document.createElement("button");
-    btn.textContent="افتح بكلمة المرور";
-    btn.style.cssText="flex:0 0 auto;background:#0077FF;color:#fff;border:0;border-radius:9px;padding:6px 11px;font:800 11px system-ui;cursor:pointer";
-    btn.onclick=unlockPrompt;
-    bar.appendChild(txt);bar.appendChild(btn);
-    document.body.appendChild(bar);
-    /* سطر جوه القايمة نفسها: اللي بيدور على شاشة مش لاقيها يلاقي السبب مكانها.
-       القايمة بتترسم بعدنا بشوية، فبنحاول تاني بدل ما نفوتها. */
-    try{
-      if(window.__vmHintTimer){try{clearInterval(window.__vmHintTimer)}catch(e){};window.__vmHintTimer=null}
-      window.__vmHintTimer=setInterval(function(){
-        try{
-          if(M.isOwner()){var h0=document.getElementById("vm-side-hint");if(h0){try{h0.remove()}catch(e){}}
-            if(window.__vmHintTimer){clearInterval(window.__vmHintTimer);window.__vmHintTimer=null}return}
-          if(document.getElementById("vm-side-hint"))return;
-          var nav=document.querySelector("aside") || document.querySelector("nav");
-          if(!nav)return;
-          var hint=document.createElement("div");
-          hint.id="vm-side-hint";
-          hint.setAttribute("dir","rtl");
-          hint.style.cssText="margin:10px 4px 4px;padding:8px 10px;border:1px dashed #1E498A;border-radius:10px;color:#7CC7FF;font:800 11px/1.7 system-ui;background:rgba(11,36,71,.6);cursor:pointer;text-align:center";
-          hint.textContent="فيه شاشات مقفولة (المخزن، المبيعات، الفلوس، الموظفين، المراجعة) — اضغط لفتح وضع المالك";
-          hint.onclick=unlockPrompt;
-          nav.appendChild(hint);
-        }catch(e){}
-      },1200);
-    }catch(e){}
-  }
-}
-function tick(){
-  var l=document.getElementById("vm-left");
-  if(!l||!M.isOwner())return;
-  var ms=M.idleMs(),mins=Math.floor(ms/60000);
-  var ar=String(mins).replace(/[0-9]/g,function(d){return "٠١٢٣٤٥٦٧٨٩".charAt(Number(d))});
-  l.textContent="وضع المالك — بيتقفل بعد "+ar+" دقايق سكون";
-  setTimeout(tick,15000);
-}
-function boot(){
-  if(blocked()){setTimeout(boot,1500);return}
-  var who=null;try{who=S.who()}catch(e){who=null}
-  if(!who){codeGate();chrome();return}
-  var sh=rd("vetora_shift_v5",{})||{};
-  if(sh.isOpen&&sh.date!==day()){cashGate(sh);chrome();return}
-  if(!(sh.isOpen&&sh.date===day())){cashGate(null);chrome();return}
-  close();
-  chrome();
-}
-try{window.addEventListener("vetora-mode-changed",function(){try{chrome()}catch(e){}})}catch(e){}
-try{window.addEventListener("vetora-staff-changed",function(){try{setTimeout(boot,400)}catch(e){}})}catch(e){}
-if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",boot);else boot();
-}catch(e){}})();
+  })();
+})();
