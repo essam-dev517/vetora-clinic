@@ -2506,21 +2506,41 @@
   window.__vetoraRestoreQty = restoreQuantities;
 
   /* A new build normally takes over and the page reloads at once (index.html's controllerchange).
-   * That is wrong while an invoice is half written: the basket lives in memory, so the reload
-   * throws it away. This holds the reload until the POS screen is closed, shows a small bar in the
-   * meantime with a button for whoever wants it now, and then reloads on its own.
-   * It only ever delays a reload; it never skips one, and the manual button always works. */
-  var __swPending = false, __swTimer = null;
+   * That is wrong while an invoice is half written: the basket lives in memory, so a reload throws
+   * it away - and it survives leaving the POS screen, so "the POS screen is closed" is not a safe
+   * moment either. What is safe is the basket itself: reload while there is nothing in it, hold
+   * while there is, and reload as soon as it is saved or cleared. A small bar says so and offers a
+   * button for whoever does not want to wait. The hold only ever delays a reload; it never skips
+   * one, and when the screen cannot be read it assumes there is something to lose. */
+  var __swPending = false, __swTimer = null, __swBasket = 'unknown'; /* unknown | empty | busy */
   function posOpen() {
     try {
       var bs = document.querySelectorAll('button');
       for (var i = 0; i < bs.length; i++) {
-        var t = (bs[i].textContent || '').replace(/\s+/g, ' ').trim();
+        var t = bs[i].textContent || '';
         if (t.indexOf('إتمام الفاتورة') >= 0) return true;
       }
     } catch (e) {}
     return false;
   }
+  function basketEmpty() {
+    try {
+      var t = (document.body && document.body.innerText) || '';
+      if (t.indexOf('اختر خدمات أو منتجات لإضافتها للفاتورة') >= 0) return true;
+      var i = t.indexOf('إجمالي الفاتورة');
+      if (i >= 0) {
+        var seg = t.slice(i + 15, i + 40), ar = '٠١٢٣٤٥٦٧٨٩', fa = '۰۱۲۳۴۵۶۷۸۹';
+        var d = seg.replace(/[٠-٩۰-۹]/g, function (c) {
+          var k = ar.indexOf(c);
+          return String(k >= 0 ? k : fa.indexOf(c));
+        }).replace(/[^0-9]/g, '');
+        return d === '' || Number(d) === 0;
+      }
+    } catch (e) {}
+    return false;                      /* cannot tell: assume there is something to lose */
+  }
+  function swRead() { if (posOpen()) __swBasket = basketEmpty() ? 'empty' : 'busy'; return __swBasket }
+  setInterval(function () { try { if (document.visibilityState === 'visible') swRead() } catch (e) {} }, 1500);
   function swBar(show) {
     try {
       var b = document.getElementById('vt-sw-pending');
@@ -2534,7 +2554,7 @@
         'padding:8px 14px;font:800 12px system-ui;display:flex;align-items:center;gap:10px;' +
         'box-shadow:0 8px 24px rgba(0,0,0,.45)';
       var t = document.createElement('span');
-      t.textContent = 'فيه تحديث جديد للبرنامج — هيتم أول ما تقفل شاشة الكاشير';
+      t.textContent = 'فيه تحديث جديد — هيتم أول ما تخلّص الفاتورة';
       var btn = document.createElement('button');
       btn.textContent = 'حدّث دلوقتي';
       btn.style.cssText = 'background:#93c5fd;color:#0b2447;border:0;border-radius:9px;padding:4px 10px;font:800 12px system-ui;cursor:pointer';
@@ -2546,19 +2566,20 @@
   }
   function swTick() {
     if (!__swPending) return;
-    if (posOpen()) return;
+    if (swRead() === 'busy') return;
     __swPending = false;
     if (__swTimer) { clearInterval(__swTimer); __swTimer = null }
     swBar(false);
     location.reload();
   }
   window.__vetoraSwUpdate = function () {
-    if (!posOpen()) return false;            /* nothing at risk: let the page reload at once */
+    if (swRead() !== 'busy') return false;   /* nothing at risk: let the page reload at once */
     __swPending = true;
     swBar(true);
-    if (!__swTimer) __swTimer = setInterval(swTick, 4000);
+    if (!__swTimer) __swTimer = setInterval(swTick, 3000);
     return true;                             /* held */
   };
+
 
   /* Screens that are built from src/ are loaded here, not in index.html: adding one never means
      editing the shipped bundle, and a device that already has this file gets the new screen on its
