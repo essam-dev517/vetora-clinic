@@ -11,6 +11,12 @@
 --      insert was refused, that workspace keeps its bodies and is reported, never half-moved.
 --
 -- Run it once. Read the two notices at the end: they are the proof of what it did.
+--
+-- IT IS NOT FILTERED BY DEFAULT: it moves every workspace that still carries bodies, which is the
+-- whole point on a single-clinic project and the wrong thing on a project that also holds test
+-- clinics. Set the workspace on the same tab, before running it:
+--     set vetora.migrate_ws = 'vtr-wtaygzclwlmguurxlnl1ho';
+-- With that set, only that workspace is touched. Without it, every one is.
 
 do $$
 declare
@@ -31,6 +37,8 @@ begin
   where s.branch_id = 'main'
     and b ? 'id'
     and b ? 'payload'
+    and (current_setting('vetora.migrate_ws', true) is null
+         or s.workspace_id = current_setting('vetora.migrate_ws', true))
   on conflict (clinic_id, id) do nothing;
   get diagnostics inserted = row_count;
 
@@ -50,12 +58,16 @@ begin
     /* every body of this workspace must already be a row, or the payload keeps its bodies */
     and (select count(*) from public.vetora_backup vb where vb.clinic_id = s.workspace_id)
         >= jsonb_array_length(s.payload->'backups');
+    and (current_setting('vetora.migrate_ws', true) is null
+         or s.workspace_id = current_setting('vetora.migrate_ws', true))
   get diagnostics shrunk = row_count;
 
   select string_agg(s.workspace_id, ', ') into skipped
   from public.vetora_state s
   where s.branch_id = 'main'
     and jsonb_array_length(coalesce(s.payload->'backups', '[]'::jsonb)) > 0
+    and (current_setting('vetora.migrate_ws', true) is null
+         or s.workspace_id = current_setting('vetora.migrate_ws', true))
     and exists (
       select 1 from jsonb_array_elements(s.payload->'backups') b
       where b ? 'payload' and not exists (
