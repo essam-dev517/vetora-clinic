@@ -5,7 +5,13 @@ project. This is the order for the morning, with the rollback named at each step
 
 ## What is already in place
 
-- `sql/04-backup-table.sql` — the table `vetora_backup` and its policy (member of the clinic).
+- `sql/04-backup-table.sql` — the table `vetora_backup` and a first policy (member of the clinic).
+  Superseded by 05: a membership policy let an employee read every backup of the clinic, measured.
+- `sql/05-backup-owner-policy.sql` — the policy that holds: role = owner on that clinic, nothing for
+  anyone else. Applied and measured.
+- `sql/06-backup-payload-guard.sql` — a trigger on `vetora_state` that moves any body still inside
+  `payload.backups` into the table and leaves the index, so an old client left open cannot put a
+  legacy body back. Applied and measured.
 - `sql/04-backup-migrate.sql` — one row per existing backup, then the payload keeps the index only.
 - `sql/04-backup-migrate-rollback.sql` — the bodies back into the payload. Runs FIRST if reverting.
 - `sql/04-backup-table-rollback.sql` — drops the policy and the table. Runs SECOND.
