@@ -39,10 +39,25 @@ and for him.
 3. **Deploy to the clinic's app** — `main` gets the branch, cache v91, smoke check. This must come
    BEFORE the migration: an old device still writes bodies into the payload, and a device on the old
    build would re-inflate the row the migration just cleaned.
-4. **The migration, his workspace only** — `sql/04-backup-migrate.sql`. It prints two notices:
-   rows inserted and payloads rewritten. If a workspace is listed as still carrying bodies, stop and
-   read it: it means a body could not be written as a row and nothing was removed.
+4. **The migration, one workspace, never unscoped.** In this order, on one tab:
+   1. `set vetora.migrate_ws = 'vtr-wtaygzclwlmguurxlnl1ho';` — without it the script moves every
+      workspace that carries bodies, which is what happened at 06:37 on 18 Dec and had to be undone.
+   2. Preview the one row and write the numbers down: `workspace_id`, `branch_id`, entry count,
+      entries carrying a body, `updated_at`, and the md5 of every body. Measured before the first
+      attempt: 5 entries, 5 with body, updated_at 2026-12-17 22:00:50.147+00, bodies 8480 / 17082 /
+      34288 / 68773 / 348866 characters.
+   3. Fingerprint every OTHER row so "nothing else changed" is provable, not claimed:
+      count of rows excluding his, plus
+      `md5(string_agg(workspace_id|branch_id|entries|with_body|updated_at, ';' order by ...))`.
+      Measured: 27 rows, `e8c4fe97a45d29818cd47b6c372faeac`. It must read the same after the run.
+   4. Run `sql/04-backup-migrate.sql` and read the two notices: rows inserted, payloads rewritten.
+      A workspace listed as still carrying bodies means a body could not be written as a row and
+      nothing was removed: stop there.
+   5. Compare every body's md5 to the preview, and the fingerprint of the other rows to the one
+      above. Both must match.
    Rollback: `04-backup-migrate-rollback.sql`, then `04-backup-table-rollback.sql`, in that order.
+   The trigger stays OFF until the new build is deployed and verified; with the payload carrying
+   bodies again an old client is exactly where it was before any of this.
 5. **The four proofs on his account** — read, a sale that reaches the cloud, one snapshot taken, and
    a restore of the newest backup. If any fails: run the two rollback files in order and say so.
 
