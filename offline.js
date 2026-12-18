@@ -1712,24 +1712,7 @@
         '<span style="opacity:.65;font-weight:600">· ' + fmtTime(lastSync) + '</span>';
       badgeEl.title = 'آخر مزامنة: ' + fmtTime(lastSync) + (lastError ? '\nآخر خطأ: ' + lastError : '');
 
-      /* a device that was wiped on purpose holds nothing: rows the cloud still carries are the
-         copy from before the wipe, not work from another device. Saying "new data from another
-         device" there is wrong and invites a reload that would put the wiped records back. A
-         wipe starts a quiet week; after it the banner is back to its normal job. */
-      var __justWiped = false;
-      try {
-        var __wAt = Number((meta && meta.locksWipedAt) || 0);
-        /* the wipe keeps its own copy and its audit row, so emptyPayload() is never true on a
-           wiped device: what matters here is whether any work row exists */
-        var __work = ['sales', 'clients', 'inventory', 'expenses', 'payables', 'grooming', 'movements', 'wasteLogs', 'staffList', 'instapayPurchases'];
-        var __lp = localPayload() || {}, __hasWork = false;
-        for (var __i = 0; __i < __work.length; __i++) {
-          var __a = __lp[__work[__i]];
-          if (Array.isArray(__a) && __a.length) { __hasWork = true; break }
-        }
-        __justWiped = __wAt > 0 && (Date.now() - __wAt) < 7 * 86400000 && !__hasWork;
-      } catch (e) {}
-      if (remoteOnlyPending > 0 && state !== 'offline' && !__justWiped) {
+      if (remoteOnlyPending > 0 && state !== 'offline') {
         if (!bannerEl) {
           bannerEl = document.createElement('div');
           bannerEl.id = 'vetora-sync-banner';
