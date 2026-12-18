@@ -1,0 +1,64 @@
+/* The build. One entry per screen that lives in src/, one output file per entry in ui/.
+ *
+ *   node scripts/build.mjs           build every entry
+ *   node scripts/build.mjs --watch   rebuild on change
+ *   node scripts/build.mjs --check   build, then fail if a committed output is out of date
+ *
+ * The output is a plain IIFE: the app loads it with a <script src>, exactly like the files that
+ * were written by hand, so nothing about the shipped page changes. `--check` is what keeps the
+ * committed output honest: a source edit without a rebuild fails the build, so the file in ui/
+ * and the file in src/ can never drift apart.
+ */
+import { build } from 'esbuild';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+
+const ENTRIES = [
+  { in: 'src/backup-status/index.js', out: 'ui/backup-status.js' }
+];
+
+const watch = process.argv.includes('--watch');
+const check = process.argv.includes('--check');
+
+const options = (entry) => ({
+  entryPoints: [entry.in],
+  outfile: entry.out,
+  bundle: true,
+  format: 'iife',
+  target: ['es2019'],
+  charset: 'utf8',
+  legalComments: 'none',
+  logLevel: 'warning',
+  banner: {
+    js: '/* built from ' + entry.in + ' by scripts/build.mjs - edit the source, not this file */'
+  }
+});
+
+async function main() {
+  let stale = [];
+  for (const entry of ENTRIES) {
+    if (watch) {
+      const ctx = await (await import('esbuild')).context(options(entry));
+      await ctx.watch();
+      console.log('watching ' + entry.in + ' -> ' + entry.out);
+      continue;
+    }
+    const result = await build({ ...options(entry), write: false, metafile: false });
+    const code = result.outputFiles[0].text;
+    const before = existsSync(entry.out) ? readFileSync(entry.out, 'utf8') : '';
+    const same = before === code;
+    if (!same) writeFileSync(entry.out, code);
+    console.log(
+      (same ? 'unchanged ' : 'built     ') + entry.out + '  ' + code.length + ' bytes'
+    );
+    if (check && !same) stale.push(entry.out);
+  }
+  if (check && stale.length) {
+    console.error('out of date: ' + stale.join(', ') + ' - run npm run build and commit the output');
+    process.exit(1);
+  }
+}
+
+main().catch((e) => {
+  console.error(e && e.message ? e.message : e);
+  process.exit(1);
+});

@@ -1,0 +1,14 @@
+{
+  "name": "vetora-clinic",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Vetora clinic app. index.html is the shipped bundle; src/ holds the screens that are built from source.",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "build:watch": "node scripts/build.mjs --watch",
+    "test": "node scripts/build.mjs --check"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

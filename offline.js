@@ -2505,6 +2505,26 @@
   }
   window.__vetoraRestoreQty = restoreQuantities;
 
+  /* Screens that are built from src/ are loaded here, not in index.html: adding one never means
+     editing the shipped bundle, and a device that already has this file gets the new screen on its
+     next load. Each one is a plain script, so it needs no module loader in the page. */
+  try {
+    var BUILT = ['ui/backup-status.js'];
+    var loadBuilt = function (src) {
+      if (document.querySelector('script[data-built="' + src + '"]')) return;
+      var s = document.createElement('script');
+      s.src = src;
+      s.defer = true;
+      s.setAttribute('data-built', src);
+      document.head.appendChild(s);
+    };
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', function () { BUILT.forEach(loadBuilt) });
+    } else {
+      BUILT.forEach(loadBuilt);
+    }
+  } catch (e) {}
+
   /* ---------- backups in their own table ---------- */
   /* A backup is a full copy of the clinic's state, and it used to live inside the payload: in
    * localStorage, in every push, and in the row. At 2000 invoices that is ~778k characters a
