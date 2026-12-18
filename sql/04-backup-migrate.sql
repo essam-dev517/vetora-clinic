@@ -57,9 +57,9 @@ begin
     and jsonb_array_length(coalesce(s.payload->'backups', '[]'::jsonb)) > 0
     /* every body of this workspace must already be a row, or the payload keeps its bodies */
     and (select count(*) from public.vetora_backup vb where vb.clinic_id = s.workspace_id)
-        >= jsonb_array_length(s.payload->'backups');
+        >= jsonb_array_length(s.payload->'backups')
     and (current_setting('vetora.migrate_ws', true) is null
-         or s.workspace_id = current_setting('vetora.migrate_ws', true))
+         or s.workspace_id = current_setting('vetora.migrate_ws', true));
   get diagnostics shrunk = row_count;
 
   select string_agg(s.workspace_id, ', ') into skipped
