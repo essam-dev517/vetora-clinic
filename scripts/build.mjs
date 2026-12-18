@@ -15,7 +15,10 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 const ENTRIES = [
   { in: 'src/backup-status/index.js', out: 'ui/backup-status.js' },
   { in: 'src/type-scale/index.js', out: 'ui/type-scale.js' },
-  { in: 'src/role-chip/index.js', out: 'ui/role-chip.js' }
+  { in: 'src/role-chip/index.js', out: 'ui/role-chip.js' },
+  { in: 'src/due-reminders/index.js', out: 'ui/due-reminders.js' },
+  { in: 'src/report-export/index.js', out: 'ui/report-export.js' },
+  { in: 'src/audit-export/index.js', out: 'ui/audit-export.js' }
 ];
 
 const watch = process.argv.includes('--watch');
