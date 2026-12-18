@@ -13,7 +13,9 @@ import { build } from 'esbuild';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 
 const ENTRIES = [
-  { in: 'src/backup-status/index.js', out: 'ui/backup-status.js' }
+  { in: 'src/backup-status/index.js', out: 'ui/backup-status.js' },
+  { in: 'src/type-scale/index.js', out: 'ui/type-scale.js' },
+  { in: 'src/role-chip/index.js', out: 'ui/role-chip.js' }
 ];
 
 const watch = process.argv.includes('--watch');
