@@ -482,6 +482,14 @@ function backupNotice(){
     var lb=null;
     try{ lb=JSON.parse(localStorage.getItem("vetora_last_manual_backup_v1")||"null") }catch(e){ lb=null }
     var at=(lb&&lb.at)?Date.parse(lb.at):0;
+    /* a wipe starts this reminder again: the clinic is empty, so a file copy from before the wipe
+       says nothing about whether the work done since is backed up. The clock restarts from the
+       wipe itself; no backup is touched and the notice never claims a file was downloaded. */
+    try{
+      var __m=JSON.parse(localStorage.getItem("vetora_offline_sync_v1")||"null")||{};
+      var __w=Number(__m.locksWipedAt||0);
+      if(__w>at) at=__w;
+    }catch(e){}
     var days=at?Math.floor((Date.now()-at)/86400000):null;
     if(days!==null&&days<7){ if(el&&el.parentNode) el.parentNode.removeChild(el); return }
     if(!el){
