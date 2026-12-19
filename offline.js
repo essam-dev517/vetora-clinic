@@ -1449,7 +1449,9 @@
       }
       if (shared && row && row.payload && row.payload.roles) syncedRoles = row.payload.roles;
       var __wid = wipeIdOf(row && row.payload);
-      if (!shared && __wid && __wid !== meta.wipeId) {
+      /* the same rule a read already follows: a restore that has not reached the cloud yet means
+       * this device's copy is the truth, so a wipe marker sitting on the row is not news */
+      if (!shared && !meta.pendingReplace && __wid && __wid !== meta.wipeId) {
         adoptWipe(row);
         return { payload: row.payload, stats: { adoptedWipe: 1 } };
       }
@@ -2242,6 +2244,10 @@
         if (Object.keys(__qmap).length) meta.qtyPending = __qmap;
       } catch (e) {}
       try { meta.tomb = __tomb; meta.seal = __seal; saveMeta() } catch (e) {}
+      /* a device that ran the wipe itself, or restored a copy from before it, knows which wipe
+       * it holds: recording it here is what stops the next push from adopting that same wipe as
+       * if another device had sent it - which emptied a restored clinic on the very next sync. */
+      try { meta.wipeId = wipeIdOf(next) || ''; saveMeta() } catch (eW) {}
       /* A restore must not delete what it just restored. The device that ran a wipe recorded a
        * deletion for every row it removed; restoring the copy from before the wipe brings those
        * rows back, and those stale deletions would delete them again on the very next merge -
