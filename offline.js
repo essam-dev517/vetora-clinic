@@ -399,7 +399,26 @@
     var __cl = clinicGet();
     if (__cl) p.clinic = __cl; else delete p.clinic;
     p.locks = m.locks || [];
-    p.tomb = (meta && meta.tomb && meta.tomb.ids) ? { at: Number(meta.tomb.at || 0), ids: meta.tomb.ids } : null;
+    /* a deletion for a row this very payload carries is a contradiction: it says the row is gone
+     * while sending it. That pair is what re-armed the wipe's deletions over a restored file and
+     * emptied the clinic on the next read, so the pushed copy never names a row it holds. Every
+     * other deletion travels untouched. */
+    if (meta && meta.tomb && meta.tomb.ids) {
+      var __ids = {}, __changed = false;
+      for (var __c in meta.tomb.ids) {
+        if (!Object.prototype.hasOwnProperty.call(meta.tomb.ids, __c) || !Array.isArray(meta.tomb.ids[__c])) continue;
+        var __held = {}, __arr = Array.isArray(p[__c]) ? p[__c] : [];
+        for (var __i = 0; __i < __arr.length; __i++) if (__arr[__i] && __arr[__i].id != null) __held[String(__arr[__i].id)] = 1;
+        var __keep = [];
+        for (var __j = 0; __j < meta.tomb.ids[__c].length; __j++) {
+          if (__held[String(meta.tomb.ids[__c][__j])]) { __changed = true; continue }
+          __keep.push(meta.tomb.ids[__c][__j]);
+        }
+        __ids[__c] = __keep;
+      }
+      p.tomb = { at: Number(meta.tomb.at || 0), ids: __ids };
+      if (__changed) { try { meta.tomb.ids = __ids; saveMeta() } catch (eT) {} }
+    } else p.tomb = null;
     return p;
   }
 
