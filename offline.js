@@ -1527,6 +1527,21 @@
           throw __cErr;
         }
         await putRemote(source, PUSH_OWNER, row ? row.version : null, branch, !row);
+        /* the shared row carries the invoices, the clients and the stock, and a restore that
+         * wrote only the owner row left it holding the wiped copy: the next shared read merged
+         * that empty copy back over the restored file and the clinic was empty again. It is
+         * written through sharedCopy, so the allowlist decides what may travel - never the whole
+         * owner copy - and a failure here keeps the device dirty instead of claiming success. */
+        try {
+          var __srow2 = null;
+          try { __srow2 = await fetchRemote(BRANCH_SHARED) } catch (eS1) { __srow2 = null }
+          await putRemote(sharedCopy(source), PUSH_OWNER, __srow2 ? __srow2.version : null, BRANCH_SHARED, !__srow2);
+        } catch (eS2) {
+          meta.dirty = true;
+          lastError = 'الاستعادة محلياً بس: الصف المشترك ما اتكتبش — جرّب المزامنة تاني';
+          try { saveMeta() } catch (eS3) {}
+          throw new Error('الاستعادة ناقصة: الصف المشترك ما اتوصلش للسحابة');
+        }
         delete meta.pendingReplace;
         meta.base = baseOf(source);
         cacheSet(source);
