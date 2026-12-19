@@ -1538,7 +1538,7 @@
           await putRemote(sharedCopy(source), PUSH_OWNER, __srow2 ? __srow2.version : null, BRANCH_SHARED, !__srow2);
         } catch (eS2) {
           meta.dirty = true;
-          lastError = 'الاستعادة محلياً بس: الصف المشترك ما اتكتبش — جرّب المزامنة تاني';
+          setLastError('الاستعادة محلياً بس: الصف المشترك ما اتكتبش — جرّب المزامنة تاني');
           try { saveMeta() } catch (eS3) {}
           throw new Error('الاستعادة ناقصة: الصف المشترك ما اتوصلش للسحابة');
         }
@@ -1722,7 +1722,19 @@
   /* ---------- state / badge ---------- */
   var state = 'idle'; // idle | live | offline | syncing | pending | error
   var lastSync = meta.lastSync || null;
-  var lastError = '';
+  var lastError = (meta && meta.lastError) ? String(meta.lastError) : '';
+  /* a failure that only lives in memory is gone on the next reload, and the device then looks
+   * clean while it still owes the cloud a write: keep it in the meta the badge reads at boot */
+  function setLastError(msg) {
+    lastError = String(msg || '');
+    try { meta.lastError = lastError || null; saveMeta() } catch (e) {}
+    return lastError;
+  }
+  function clearLastError() {
+    if (!lastError && !(meta && meta.lastError)) return;
+    lastError = '';
+    try { meta.lastError = null; saveMeta() } catch (e) {}
+  }
   var remoteOnlyPending = 0;
   var busy = false;
 
@@ -1879,7 +1891,7 @@
                device dirty: the row stays behind with nothing else to retry it, and the badge must
                not claim everything is in sync while it is not (V-06, V-07) */
             __sharedFailed = true;
-            lastError = 'الصف المشترك: ' + String(e2 && e2.message ? e2.message : e2);
+            setLastError('الصف المشترك: ' + String(e2 && e2.message ? e2.message : e2));
             if (meta.qtyPending) { meta.dirty = true; saveMeta() }
           }
           if (meta.qtyPending) { meta.dirty = true; saveMeta() }
@@ -1925,9 +1937,9 @@
       if (typeof __sharedFailed !== 'undefined' && __sharedFailed) meta.dirty = true;
       saveMeta();
       setState('live');
-      if (!(typeof __sharedFailed !== 'undefined' && __sharedFailed)) lastError = '';
+      if (!(typeof __sharedFailed !== 'undefined' && __sharedFailed)) clearLastError();
     } catch (e) {
-      lastError = String(e && e.message ? e.message : e);
+      setLastError(String(e && e.message ? e.message : e));
       meta.dirty = true;
       saveMeta();
       /* a write held back because it has no version to check against is not a failure the
@@ -2084,7 +2096,7 @@
       setState(changed ? 'syncing' : 'live');
       return new Response(JSON.stringify(outRow), { status: 200, headers: { 'Content-Type': 'application/json' } });
     } catch (e) {
-      lastError = String(e && e.message ? e.message : e);
+      setLastError(String(e && e.message ? e.message : e));
       // Offline: hand the app the state we already have locally so it opens normally.
       var local2 = localPayload();
       var cached = meta.cache && meta.cache.payload;
@@ -2151,7 +2163,7 @@
         try { await pushWithRetry(sharedCopy(localPayload()), BRANCH_SHARED); }
         catch (e2) { __sharedErr = e2; }
         if (__sharedErr) {
-          lastError = 'الصف المشترك: ' + String(__sharedErr && __sharedErr.message ? __sharedErr.message : __sharedErr);
+          setLastError('الصف المشترك: ' + String(__sharedErr && __sharedErr.message ? __sharedErr.message : __sharedErr));
           meta.dirty = true; saveMeta();
           setState(online() ? 'error' : 'pending');
           return writeFailed(lastError);
@@ -2169,7 +2181,7 @@
       setState(__qtyStill ? 'pending' : 'live');
       return fakeOk();
     } catch (e) {
-      lastError = String(e && e.message ? e.message : e);
+      setLastError(String(e && e.message ? e.message : e));
       meta.dirty = true; saveMeta();
       setState((e && (e.noGuard || e.restoreConflict)) ? 'pending' : (online() ? 'error' : 'pending'));
       /* the row is safe on this device and will be retried, but the app asked to save and the
@@ -2376,7 +2388,7 @@
           cloudAt: row ? row.updated_at : null,
           why: __backupAt ? 'moved' : 'unknown'
         };
-        lastError = 'الاستعادة مستنية موافقتك: السحابة اتغيرت بعد النسخة دي';
+        setLastError('الاستعادة مستنية موافقتك: السحابة اتغيرت بعد النسخة دي');
         try { saveMeta() } catch (e5) {}
         try { setState('pending') } catch (e5) {}
         try {
@@ -2392,7 +2404,7 @@
         await putRemote(next, PUSH_OWNER, row ? row.version : null, BRANCH, !row);
       } catch (e) {
         restoring = false;
-        lastError = 'الاستعادة محلياً بس: ' + String(e && e.message ? e.message : e);
+        setLastError('الاستعادة محلياً بس: ' + String(e && e.message ? e.message : e));
         meta.dirty = true;
         meta.pendingReplace = { at: Date.now(), backupAt: __backupAt || null };
         saveMeta();
@@ -2414,7 +2426,7 @@
       } catch (e) {
         /* the stock numbers stay queued in meta.qtyPending: the next sync pushes them */
         restoring = false;
-        lastError = 'الاستعادة ناقصة: أرقام المخزن ما وصلتش للسحابة — ' + String(e && e.message ? e.message : e);
+        setLastError('الاستعادة ناقصة: أرقام المخزن ما وصلتش للسحابة — ' + String(e && e.message ? e.message : e));
         meta.dirty = true;
         try { saveMeta() } catch (e7) {}
         setState('error');
