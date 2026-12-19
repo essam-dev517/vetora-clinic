@@ -2242,6 +2242,42 @@
         if (Object.keys(__qmap).length) meta.qtyPending = __qmap;
       } catch (e) {}
       try { meta.tomb = __tomb; meta.seal = __seal; saveMeta() } catch (e) {}
+      /* A restore must not delete what it just restored. The device that ran a wipe recorded a
+       * deletion for every row it removed; restoring the copy from before the wipe brings those
+       * rows back, and those stale deletions would delete them again on the very next merge -
+       * which is exactly how a restore-after-wipe ended up with an empty clinic. Only the ids the
+       * file actually contains are dropped: a deletion for a row the file does not carry is a
+       * real deletion and stays exactly as it was. A wipe is never pruned, and the conflict
+       * confirmation is untouched. */
+      (function () {
+        if (payload && payload.__wipeMeta && payload.__wipeMeta.at) return;
+        function presentOf(c) {
+          var seen = {}, arr = Array.isArray(next[c]) ? next[c] : [];
+          for (var i = 0; i < arr.length; i++) {
+            var row = arr[i];
+            if (row && row.id != null) seen[String(row.id)] = 1;
+          }
+          return seen;
+        }
+        function prune(t) {
+          if (!t || !t.ids) return false;
+          var changed = false;
+          for (var c in t.ids) {
+            if (!Object.prototype.hasOwnProperty.call(t.ids, c) || !Array.isArray(t.ids[c])) continue;
+            var seen = presentOf(c), keep = [];
+            for (var j = 0; j < t.ids[c].length; j++) {
+              if (seen[String(t.ids[c][j])]) { changed = true; continue }
+              keep.push(t.ids[c][j]);
+            }
+            t.ids[c] = keep;
+          }
+          return changed;
+        }
+        try {
+          var a = prune(meta.tomb), b = prune(next.tomb);
+          if (a || b) saveMeta();
+        } catch (e0) {}
+      })();
       // write locally first: if the push fails the device still shows the restored data
       for (var k = 0; k < ARRAYS.length; k++) writeJSON(LS[ARRAYS[k]], next[ARRAYS[k]]);
       for (var m = 0; m < OBJS.length; m++) writeJSON(LS[OBJS[m]], next[OBJS[m]]);
