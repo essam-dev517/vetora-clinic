@@ -358,6 +358,20 @@
           if (!Array.isArray(meta.tomb.ids[tc])) meta.tomb.ids[tc] = [];
           for (ti = 0; ti < rt[tc].length; ti++) {
             var tid = String(rt[tc][ti]);
+            /* a restore that is still owed to the cloud means this device holds the file's rows:
+               importing the deletion the row still carries for those very rows would delete them
+               again on the next merge. Only while a restore is owed, and only for rows the file
+               actually holds - an ordinary deletion still travels as it always did. */
+            if (meta.pendingReplace) {
+              var __held = false;
+              try {
+                var __lp = localPayload() || {}, __arr = Array.isArray(__lp[tc]) ? __lp[tc] : [];
+                for (var __hi = 0; __hi < __arr.length; __hi++) {
+                  if (__arr[__hi] && String(__arr[__hi].id) === tid) { __held = true; break }
+                }
+              } catch (eH) { __held = false }
+              if (__held) continue;
+            }
             if (meta.tomb.ids[tc].indexOf(tid) < 0) meta.tomb.ids[tc].push(tid);
           }
         }
