@@ -1578,14 +1578,22 @@
           /* the owner row already holds the restored copy: leaving it there while the shared row
              still carries the wipe's deletions is what let another device delete the restore.
              Put the owner row back and keep the file on this device. */
-          var __undone = await undoRestoreOwnerRow(row, branch);
+          /* the copy this attempt read is already the restored one when an earlier attempt wrote
+             it and could not undo: there is nothing of ours to put back then, and the cloud does
+             hold the owner row while the shared one is behind. Saying "the cloud is as it was"
+             there would be a plain lie, so that state is named instead. */
+          var __prevRestored = false;
+          try { __prevRestored = !!(row && row.payload && hash(row.payload) === hash(source)) } catch (eP) { __prevRestored = false }
+          var __undone = __prevRestored ? false : await undoRestoreOwnerRow(row, branch);
           /* the copy now on the row is our own undo, not someone's work: the retry must not stop
              to ask about it */
           try { if (__undone && meta.pendingReplace) meta.pendingReplace.forceAt = Date.now() } catch (eF) {}
           meta.dirty = true;
           setLastError(__undone
             ? 'الاستعادة محلياً بس: الصف المشترك ما اتكتبش، والسحابة رجعت زي ما كانت — جرّب المزامنة تاني'
-            : 'الاستعادة محلياً بس: الصف المشترك ما اتكتبش — جرّب المزامنة تاني');
+            : (__prevRestored
+              ? 'الاستعادة ناقصة: صف المالك على السحابة والصف المشترك لسه متأخر — ما تفتحش العيادة من جهاز تاني لحد ما المزامنة تنجح'
+              : 'الاستعادة محلياً بس: الصف المشترك ما اتكتبش — جرّب المزامنة تاني'));
           try { saveMeta() } catch (eS3) {}
           throw new Error(__undone
             ? 'الاستعادة ناقصة: الصف المشترك ما اتوصلش للسحابة، والسحابة رجعت زي ما كانت'
