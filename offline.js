@@ -1583,7 +1583,22 @@
              hold the owner row while the shared one is behind. Saying "the cloud is as it was"
              there would be a plain lie, so that state is named instead. */
           var __prevRestored = false;
-          try { __prevRestored = !!(row && row.payload && hash(row.payload) === hash(source)) } catch (eP) { __prevRestored = false }
+          try {
+            /* the pushed copy carries the device fields too, so compare what the clinic holds,
+               not the whole payload: same rows in every list means this row is already the
+               restored one and there is no earlier copy of ours left to put back */
+            function __idsOf(p) {
+              var out = [];
+              for (var ci = 0; ci < ARRAYS.length; ci++) {
+                var cc = ARRAYS[ci], arr = Array.isArray(p && p[cc]) ? p[cc] : [], ids = [];
+                for (var ii = 0; ii < arr.length; ii++) if (arr[ii] && arr[ii].id != null) ids.push(String(arr[ii].id));
+                ids.sort();
+                out.push(cc + ':' + ids.join(','));
+              }
+              return out.join('|');
+            }
+            __prevRestored = !!(row && row.payload && __idsOf(row.payload) === __idsOf(source));
+          } catch (eP) { __prevRestored = false }
           var __undone = __prevRestored ? false : await undoRestoreOwnerRow(row, branch);
           /* the copy now on the row is our own undo, not someone's work: the retry must not stop
              to ask about it */
