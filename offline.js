@@ -1942,7 +1942,10 @@
       // that lands between load and its first tick is still caught
       try { meta.stamp = String((row && row.updated_at) || '') + '|' + String(row && row.version === undefined ? '' : row.version); saveMeta(); } catch (e) {}
       var __wid2 = wipeIdOf(row && row.payload);
-      if (__wid2 && __wid2 !== meta.wipeId) {
+      /* a restore that is still owed to the cloud means this device's copy is the truth: reading
+       * a wipe marker off the row and adopting it here emptied a restored clinic before the
+       * confirmed replace could even run */
+      if (!meta.pendingReplace && __wid2 && __wid2 !== meta.wipeId) {
         adoptWipe(row);
         return new Response(JSON.stringify({ payload: (row && row.payload) || {}, updated_at: (row && row.updated_at) || new Date().toISOString() }),
           { status: 200, headers: { 'Content-Type': 'application/json' } });
