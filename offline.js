@@ -1453,6 +1453,42 @@
     } catch (e) { return out }
   }
 
+  /* A restore writes two rows: the owner row and the shared one. Nothing covers both in one
+   * transaction, so what has to be made safe is the second write failing. Left alone, the owner
+   * row landed restored while the shared row still carried the wipe's own deletions - and the
+   * next device that read the two applied those deletions and pushed them back, so the restore
+   * deleted itself from the cloud minutes after the owner made it. A restore is therefore
+   * written as one unit: whichever row lands first is put back when the other refuses, the
+   * device keeps the file and stays dirty, and the cloud is never left holding half a restore. */
+  async function writeSharedRowOfRestore(payload) {
+    var lastErr = null;
+    for (var attempt = 0; attempt < 3; attempt++) {
+      try {
+        var srow = null;
+        try { srow = await fetchRemote(BRANCH_SHARED) } catch (e0) { srow = null }
+        await putRemote(sharedCopy(payload), PUSH_OWNER, srow ? srow.version : null, BRANCH_SHARED, !srow);
+        return true;
+      } catch (e1) {
+        lastErr = e1;
+        if (attempt < 2) { try { await new Promise(function (r) { setTimeout(r, 600) }) } catch (e2) {} }
+      }
+    }
+    throw lastErr || new Error('shared row write failed');
+  }
+
+  /* put the owner row back to the copy it had before this restore touched it. A workspace whose
+   * row did not exist yet has nothing to put back, and nothing to contradict either: with no row
+   * there is no wipe sitting in the shared row to delete what was just written. */
+  async function undoRestoreOwnerRow(prevRow, branch) {
+    if (!prevRow || !prevRow.payload) return true;
+    try {
+      var cur = await fetchRemote(branch || BRANCH);
+      if (!cur) return false;
+      await putRemote(prevRow.payload, PUSH_OWNER, cur.version, branch || BRANCH, false);
+      return true;
+    } catch (e) { return false }
+  }
+
   async function pushWithRetry(source, branch) {
     branch = branch || BRANCH;
     var shared = branch === BRANCH_SHARED;
@@ -1533,14 +1569,20 @@
          * written through sharedCopy, so the allowlist decides what may travel - never the whole
          * owner copy - and a failure here keeps the device dirty instead of claiming success. */
         try {
-          var __srow2 = null;
-          try { __srow2 = await fetchRemote(BRANCH_SHARED) } catch (eS1) { __srow2 = null }
-          await putRemote(sharedCopy(source), PUSH_OWNER, __srow2 ? __srow2.version : null, BRANCH_SHARED, !__srow2);
+          await writeSharedRowOfRestore(source);
         } catch (eS2) {
+          /* the owner row already holds the restored copy: leaving it there while the shared row
+             still carries the wipe's deletions is what let another device delete the restore.
+             Put the owner row back and keep the file on this device. */
+          var __undone = await undoRestoreOwnerRow(row, branch);
           meta.dirty = true;
-          setLastError('الاستعادة محلياً بس: الصف المشترك ما اتكتبش — جرّب المزامنة تاني');
+          setLastError(__undone
+            ? 'الاستعادة محلياً بس: الصف المشترك ما اتكتبش، والسحابة رجعت زي ما كانت — جرّب المزامنة تاني'
+            : 'الاستعادة محلياً بس: الصف المشترك ما اتكتبش — جرّب المزامنة تاني');
           try { saveMeta() } catch (eS3) {}
-          throw new Error('الاستعادة ناقصة: الصف المشترك ما اتوصلش للسحابة');
+          throw new Error(__undone
+            ? 'الاستعادة ناقصة: الصف المشترك ما اتوصلش للسحابة، والسحابة رجعت زي ما كانت'
+            : 'الاستعادة ناقصة: الصف المشترك ما اتوصلش للسحابة');
         }
         delete meta.pendingReplace;
         meta.base = baseOf(source);
@@ -2417,18 +2459,24 @@
        * the old numbers is the one thing this procedure must never do. */
       try {
         if (meta.qtyPending) {
-          var __srow = null;
-          try { __srow = await fetchRemote(BRANCH_SHARED) } catch (e) { __srow = null }
-          var __sc = sharedCopy(next);
-          await putRemote(__sc, PUSH_OWNER, __srow ? __srow.version : null, BRANCH_SHARED, !__srow);
+          await writeSharedRowOfRestore(next);
           delete meta.qtyPending;
         }
       } catch (e) {
-        /* the stock numbers stay queued in meta.qtyPending: the next sync pushes them */
+        /* the stock numbers stay queued in meta.qtyPending: the next sync pushes them. The owner
+           row goes back to what it held, so the cloud is not left half restored. */
+        var __undone2 = await undoRestoreOwnerRow(row, BRANCH);
         restoring = false;
-        setLastError('الاستعادة ناقصة: أرقام المخزن ما وصلتش للسحابة — ' + String(e && e.message ? e.message : e));
+        setLastError(__undone2
+          ? 'الاستعادة ناقصة: أرقام المخزن ما وصلتش للسحابة، والسحابة رجعت زي ما كانت — جرّب المزامنة تاني'
+          : 'الاستعادة ناقصة: أرقام المخزن ما وصلتش للسحابة — ' + String(e && e.message ? e.message : e));
         meta.dirty = true;
-        try { saveMeta() } catch (e7) {}
+        if (__undone2) {
+          /* the row we just put back is newer than the file, so the owed push must not read this
+             device's own undo as "another device wrote after the backup" and stop to ask */
+          meta.pendingReplace = { at: Date.now(), backupAt: Date.now() };
+        }
+        try { saveMeta(); } catch (e7) {}
         setState('error');
         throw new Error('اترجعت على الجهاز ده بس — أرقام المخزن ما وصلتش للسحابة، جرّب المزامنة تاني');
       }
