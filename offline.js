@@ -1545,7 +1545,11 @@
            not say when it was made leaves us nothing to compare against, so it always asks:
            guessing "nothing changed" is exactly how work disappears without a word. */
         var __moved = __rowAt && (__bAt ? (__rowAt > __bAt + 2000) : true);
-        if (row && !__pr.force && __moved) {
+        /* the go-ahead holds while the cloud row is still the one he was looking at. Once a later
+           write lands on it - another device's sale, a retry that followed our own undo - the
+           question is asked again instead of replacing that work without a word. */
+        var __forceOk = !!__pr.force && !!__pr.forceAt && !(__rowAt && __rowAt > Number(__pr.forceAt) + 2000);
+        if (row && !__forceOk && __moved) {
           /* remember it on the device: a card that only lives in memory is lost on a reload,
              and the owner would be looking at a device that just says "pending" forever */
           try { __pr.conflict = true; __pr.cloudAt = row.updated_at; __pr.why = __bAt ? 'moved' : 'unknown'; meta.pendingReplace = __pr; } catch (e4) {}
@@ -1575,6 +1579,9 @@
              still carries the wipe's deletions is what let another device delete the restore.
              Put the owner row back and keep the file on this device. */
           var __undone = await undoRestoreOwnerRow(row, branch);
+          /* the copy now on the row is our own undo, not someone's work: the retry must not stop
+             to ask about it */
+          try { if (__undone && meta.pendingReplace) meta.pendingReplace.forceAt = Date.now() } catch (eF) {}
           meta.dirty = true;
           setLastError(__undone
             ? 'الاستعادة محلياً بس: الصف المشترك ما اتكتبش، والسحابة رجعت زي ما كانت — جرّب المزامنة تاني'
@@ -2872,6 +2879,9 @@
       if (!meta.pendingReplace) return false;
       meta.pendingReplace.force = true;
       meta.pendingReplace.confirmedAt = Date.now();
+      /* what he agreed to is the write in front of him, not every retry after it: the moment he
+         pressed it is kept, so a write that lands later is seen as someone's work */
+      meta.pendingReplace.forceAt = Date.now();
       meta.dirty = true;
       saveMeta();
       try { syncNow('restore-confirmed'); } catch (e) {}
