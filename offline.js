@@ -2533,44 +2533,31 @@
         next.__restoredLocallyOnly = true;
         return next;
       }
-      try {
-        await putRemote(next, PUSH_OWNER, row ? row.version : null, BRANCH, !row);
-      } catch (e) {
+      /* the same one call as the confirmed replace: both rows in one transaction, or neither.
+       * This path is the ordinary restore (the cloud has not moved since the backup), and it used
+       * to write the two rows with two requests and a compensating undo. */
+      var __rb2 = await restoreBoth(next);
+      if (!__rb2.ok) {
         restoring = false;
-        setLastError('الاستعادة محلياً بس: ' + String(e && e.message ? e.message : e));
+        var __rbMsg2 = 'الاستعادة محلياً بس: ما وصلتش للسحابة — جرّب المزامنة تاني';
+        if (__rb2.kind === 'missing') __rbMsg2 = 'الاستعادة محتاجة تحديث قاعدة البيانات (دالة الاستعادة مش موجودة) — ما اتحفظش حاجة';
+        else if (__rb2.kind === 'notOwner') __rbMsg2 = 'الاستعادة للأونر بس — ما اتحفظش حاجة';
+        else if (__rb2.kind === 'boundary') __rbMsg2 = 'الاستعادة اتوقفت: في حقل من حق المالك في بيانات الصف المشترك — ما اتحفظش حاجة';
+        else if (__rb2.kind === 'moved') __rbMsg2 = 'الاستعادة مستنية موافقتك: في شغل اتسجل على جهاز تاني بعد النسخة دي';
+        else if (__rb2.kind === 'half') __rbMsg2 = 'الاستعادة ناقصة: صف المالك على السحابة والصف المشترك لسه متأخر — ما تفتحش العيادة من جهاز تاني لحد ما المزامنة تنجح';
+        else if (__rb2.kind === 'other' && __rb2.detail) __rbMsg2 = 'الاستعادة محلياً بس: ' + __rb2.detail;
+        setLastError(__rbMsg2);
         meta.dirty = true;
-        meta.pendingReplace = { at: Date.now(), backupAt: __backupAt || null };
-        saveMeta();
-        setState(online() ? 'error' : 'pending');
-        throw new Error('اترجعت على الجهاز ده بس ومش وصلت للسحابة — جرّب تاني لما النت يرجع');
-      }
-      /* the shared row carries the stock: write it now, so the reload's own pull cannot
-       * put the old numbers back over the file. If it fails, the restore is NOT done: the file's
-       * stock is on this device only, and saying "restored" while every other device still shows
-       * the old numbers is the one thing this procedure must never do. */
-      try {
-        if (meta.qtyPending) {
-          await writeSharedRowOfRestore(next);
-          delete meta.qtyPending;
-        }
-      } catch (e) {
-        /* the stock numbers stay queued in meta.qtyPending: the next sync pushes them. The owner
-           row goes back to what it held, so the cloud is not left half restored. */
-        var __undone2 = await undoRestoreOwnerRow(row, BRANCH);
-        restoring = false;
-        setLastError(__undone2
-          ? 'الاستعادة ناقصة: أرقام المخزن ما وصلتش للسحابة، والسحابة رجعت زي ما كانت — جرّب المزامنة تاني'
-          : 'الاستعادة ناقصة: أرقام المخزن ما وصلتش للسحابة — ' + String(e && e.message ? e.message : e));
-        meta.dirty = true;
-        if (__undone2) {
-          /* the row we just put back is newer than the file, so the owed push must not read this
-             device's own undo as "another device wrote after the backup" and stop to ask */
-          meta.pendingReplace = { at: Date.now(), backupAt: Date.now() };
-        }
+        /* the file is on this device and the cloud is unchanged: the push is owed, and it must
+           not read its own retry as someone else's write */
+        meta.pendingReplace = { at: Date.now(), backupAt: Date.now() };
+        if (__rb2.kind === 'moved') meta.pendingReplace.conflict = true;
         try { saveMeta(); } catch (e7) {}
-        setState('error');
-        throw new Error('اترجعت على الجهاز ده بس — أرقام المخزن ما وصلتش للسحابة، جرّب المزامنة تاني');
+        setState(online() ? 'error' : 'pending');
+        throw new Error(__rbMsg2);
       }
+      delete meta.qtyPending;
+
       meta.base = baseOf(next);
       cacheSet(next);
       meta.dirty = false;
