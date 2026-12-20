@@ -1489,6 +1489,70 @@
     } catch (e) { return false }
   }
 
+  /* what the clinic holds, as ids per list: the pushed copy carries the device fields too, so a
+   * whole-payload hash cannot answer "is this the same clinic?" */
+  function rowIds(p) {
+    var out = [];
+    for (var ci = 0; ci < ARRAYS.length; ci++) {
+      var cc = ARRAYS[ci], arr = Array.isArray(p && p[cc]) ? p[cc] : [], ids = [];
+      for (var ii = 0; ii < arr.length; ii++) if (arr[ii] && arr[ii].id != null) ids.push(String(arr[ii].id));
+      ids.sort();
+      out.push(cc + ':' + ids.join(','));
+    }
+    return out.join('|');
+  }
+
+  /* One restore, both rows, or neither: public.vetora_restore does the two writes inside one
+   * transaction (docs/restore-all-or-nothing.md). The two-write path left the owner row restored
+   * next to a shared row still carrying the wipe's deletions, and the next device deleted the
+   * restore. Every answer here is named, so the caller never has to guess what happened. */
+  async function restoreBoth(sent) {
+    var tok = await token();
+    if (!tok) return { ok: false, kind: 'session' };
+    var mainRow = null, sharedRow = null;
+    try { mainRow = await fetchRemote(BRANCH) } catch (e0) { mainRow = null }
+    try { sharedRow = await fetchRemote(BRANCH_SHARED) } catch (e1) { sharedRow = null }
+    var body = JSON.stringify({
+      p_workspace: workspaceId(),
+      p_main: withMeta(sent, false),
+      p_main_ver: Number((mainRow && mainRow.version) || 0),
+      p_shared: withMeta(sharedCopy(sent), true),
+      p_shared_ver: Number((sharedRow && sharedRow.version) || 0)
+    });
+    var res = null, netErr = null;
+    try {
+      res = await origFetch(cloudCfg().url + '/rest/v1/rpc/vetora_restore', {
+        method: 'POST', headers: headers({}, tok), body: body, cache: 'no-store'
+      });
+    } catch (e2) { netErr = e2 }
+    if (netErr) return await settleRestore(sent);
+    if (res.ok) return { ok: true };
+    var code = '';
+    try { var j = await res.json(); code = String((j && (j.code || j.message)) || '') } catch (e3) {}
+    if (res.status === 404 || /PGRST202/.test(code)) return { ok: false, kind: 'missing' };
+    if (res.status === 409 || /40001/.test(code)) return { ok: false, kind: 'moved' };
+    if (res.status === 403 || /42501/.test(code)) return { ok: false, kind: 'notOwner' };
+    if (res.status === 400 && /22023/.test(code)) return { ok: false, kind: 'boundary' };
+    if (res.status >= 500) return await settleRestore(sent);
+    return { ok: false, kind: 'other', detail: code.slice(0, 120) };
+  }
+
+  /* a call that failed without an answer may still have committed. Read both rows and compare
+   * them with what was sent: both match means it landed, neither means it did not, one means the
+   * cloud holds half a restore and the person has to hear it in those words. */
+  async function settleRestore(sent) {
+    try {
+      var m = await fetchRemote(BRANCH);
+      var s = await fetchRemote(BRANCH_SHARED);
+      var wantMain = rowIds(sent), wantShared = rowIds(sharedCopy(sent));
+      var mainOk = !!(m && m.payload && rowIds(m.payload) === wantMain);
+      var sharedOk = !!(s && s.payload && rowIds(s.payload) === wantShared);
+      if (mainOk && sharedOk) return { ok: true, settled: 'both' };
+      if (!mainOk && !sharedOk) return { ok: false, kind: 'notSent' };
+      return { ok: false, kind: 'half', mainOk: mainOk, sharedOk: sharedOk };
+    } catch (e) { return { ok: false, kind: 'unknown' } }
+  }
+
   async function pushWithRetry(source, branch) {
     branch = branch || BRANCH;
     var shared = branch === BRANCH_SHARED;
@@ -1566,54 +1630,51 @@
           __cErr.restoreConflict = true;
           throw __cErr;
         }
-        await putRemote(source, PUSH_OWNER, row ? row.version : null, branch, !row);
-        /* the shared row carries the invoices, the clients and the stock, and a restore that
-         * wrote only the owner row left it holding the wiped copy: the next shared read merged
-         * that empty copy back over the restored file and the clinic was empty again. It is
-         * written through sharedCopy, so the allowlist decides what may travel - never the whole
-         * owner copy - and a failure here keeps the device dirty instead of claiming success. */
-        try {
-          await writeSharedRowOfRestore(source);
-        } catch (eS2) {
-          /* the owner row already holds the restored copy: leaving it there while the shared row
-             still carries the wipe's deletions is what let another device delete the restore.
-             Put the owner row back and keep the file on this device. */
-          /* the copy this attempt read is already the restored one when an earlier attempt wrote
-             it and could not undo: there is nothing of ours to put back then, and the cloud does
-             hold the owner row while the shared one is behind. Saying "the cloud is as it was"
-             there would be a plain lie, so that state is named instead. */
-          var __prevRestored = false;
-          try {
-            /* the pushed copy carries the device fields too, so compare what the clinic holds,
-               not the whole payload: same rows in every list means this row is already the
-               restored one and there is no earlier copy of ours left to put back */
-            function __idsOf(p) {
-              var out = [];
-              for (var ci = 0; ci < ARRAYS.length; ci++) {
-                var cc = ARRAYS[ci], arr = Array.isArray(p && p[cc]) ? p[cc] : [], ids = [];
-                for (var ii = 0; ii < arr.length; ii++) if (arr[ii] && arr[ii].id != null) ids.push(String(arr[ii].id));
-                ids.sort();
-                out.push(cc + ':' + ids.join(','));
-              }
-              return out.join('|');
-            }
-            __prevRestored = !!(row && row.payload && __idsOf(row.payload) === __idsOf(source));
-          } catch (eP) { __prevRestored = false }
-          var __undone = __prevRestored ? false : await undoRestoreOwnerRow(row, branch);
-          /* the copy now on the row is our own undo, not someone's work: the retry must not stop
-             to ask about it */
-          try { if (__undone && meta.pendingReplace) meta.pendingReplace.forceAt = Date.now() } catch (eF) {}
-          meta.dirty = true;
-          setLastError(__undone
-            ? 'الاستعادة محلياً بس: الصف المشترك ما اتكتبش، والسحابة رجعت زي ما كانت — جرّب المزامنة تاني'
-            : (__prevRestored
-              ? 'الاستعادة ناقصة: صف المالك على السحابة والصف المشترك لسه متأخر — ما تفتحش العيادة من جهاز تاني لحد ما المزامنة تنجح'
-              : 'الاستعادة محلياً بس: الصف المشترك ما اتكتبش — جرّب المزامنة تاني'));
-          try { saveMeta() } catch (eS3) {}
-          throw new Error(__undone
-            ? 'الاستعادة ناقصة: الصف المشترك ما اتوصلش للسحابة، والسحابة رجعت زي ما كانت'
-            : 'الاستعادة ناقصة: الصف المشترك ما اتوصلش للسحابة');
+        /* One call writes both rows or neither (docs/restore-all-or-nothing.md). The two writes
+         * this replaced could leave the owner row restored while the shared row still carried the
+         * wipe's deletions, and the next device that read the two deleted the restore. */
+        var __rb = await restoreBoth(source);
+        if (__rb.ok) {
+          delete meta.pendingReplace;
+          meta.base = baseOf(source);
+          cacheSet(source);
+          meta.dirty = false;
+          try { saveMeta(); } catch (e0) {}
+          return { payload: source, stats: { replaced: 1, settled: __rb.settled || 'ok' } };
         }
+        /* every other answer is named, and none of them claims the restore landed */
+        var __rbMsg = 'الاستعادة محلياً بس: ما وصلتش للسحابة — جرّب المزامنة تاني';
+        if (__rb.kind === 'moved') {
+          __rbMsg = 'الاستعادة مستنية موافقتك: في شغل اتسجل على جهاز تاني بعد النسخة دي';
+          try {
+            if (meta.pendingReplace) { meta.pendingReplace.conflict = true; meta.pendingReplace.why = 'moved' }
+          } catch (eM) {}
+        } else if (__rb.kind === 'missing') {
+          __rbMsg = 'الاستعادة محتاجة تحديث قاعدة البيانات (دالة الاستعادة مش موجودة) — ما اتحفظش حاجة';
+        } else if (__rb.kind === 'notOwner') {
+          __rbMsg = 'الاستعادة للأونر بس — ما اتحفظش حاجة';
+        } else if (__rb.kind === 'boundary') {
+          __rbMsg = 'الاستعادة اتوقفت: في حقل من حق المالك في بيانات الصف المشترك — ما اتحفظش حاجة';
+        } else if (__rb.kind === 'half') {
+          __rbMsg = 'الاستعادة ناقصة: صف المالك على السحابة والصف المشترك لسه متأخر — ما تفتحش العيادة من جهاز تاني لحد ما المزامنة تنجح';
+        } else if (__rb.kind === 'session') {
+          __rbMsg = 'الاستعادة محلياً بس: مفيش جلسة دخول — جرّب تاني بعد ما تسجّل الدخول';
+        } else if (__rb.kind === 'other' && __rb.detail) {
+          __rbMsg = 'الاستعادة محلياً بس: ' + __rb.detail;
+        }
+        meta.dirty = true;
+        setLastError(__rbMsg);
+        try { saveMeta() } catch (eS3) {}
+        try {
+          if (__rb.kind === 'moved') {
+            window.dispatchEvent(new CustomEvent('vetora-restore-conflict', {
+              detail: { cloudAt: row ? row.updated_at : null, restoreAt: __pr.at || null }
+            }));
+          }
+        } catch (eD) {}
+        var __rbErr = new Error(__rbMsg);
+        if (__rb.kind === 'moved') __rbErr.restoreConflict = true;
+        throw __rbErr;
         delete meta.pendingReplace;
         meta.base = baseOf(source);
         cacheSet(source);
