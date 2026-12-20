@@ -64,6 +64,10 @@ begin
 end;
 $$;
 
--- execute is granted to PUBLIC by default, so revoking it takes anon away as well
+-- the function is for signed-in clinic owners only. Supabase grants execute to anon and
+-- authenticated by default, so both are named: the PUBLIC revoke alone leaves anon in.
 revoke all on function public.vetora_restore(text, jsonb, bigint, jsonb, bigint) from public;
+do $$ begin
+  execute 'revoke all on function public.vetora_restore(text, jsonb, bigint, jsonb, bigint) from anon';
+exception when undefined_object then null; end $$;
 grant execute on function public.vetora_restore(text, jsonb, bigint, jsonb, bigint) to authenticated;
