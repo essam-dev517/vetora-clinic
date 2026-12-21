@@ -54,11 +54,69 @@
       }
       return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "_" + p(d.getHours()) + p(d.getMinutes());
     }
+    function fromData() {
+      var fn = window.__vetoraExportSections;
+      if (typeof fn !== "function") return null;
+      var d = null;
+      try {
+        d = fn();
+      } catch (e) {
+        d = null;
+      }
+      if (!d || !d.sections || !d.sections.length) return null;
+      var meta = d.meta || {};
+      var lines2 = [];
+      lines2.push([d.title || "تقرير فيتورا"]);
+      if (meta.period) lines2.push(["الفترة", meta.period]);
+      if (meta.from || meta.to) lines2.push(["من تاريخ", meta.from || "", "إلى تاريخ", meta.to || ""]);
+      if (meta.filter) lines2.push(["الفلتر", meta.filter]);
+      lines2.push(["اتولد في", (/* @__PURE__ */ new Date()).toLocaleString("ar-EG")]);
+      lines2.push(["الملف بيغطي", meta.covers || "كل الصفوف المطابقة للفترة والفلتر المكتوبين فوق"]);
+      var csvLines = lines2.map(function(r2) {
+        return r2.map(esc).join(",");
+      });
+      var htmlRows = lines2.map(function(r2) {
+        return "<tr>" + r2.map(function(c) {
+          return "<td>" + String(c).replace(/[<>&]/g, function(m) {
+            return { "<": "&lt;", ">": "&gt;", "&": "&amp;" }[m];
+          }) + "</td>";
+        }).join("") + "</tr>";
+      });
+      var total = 0;
+      for (var i = 0; i < d.sections.length; i++) {
+        var sec = d.sections[i], cols = sec.columns || [], rows = sec.rows || [];
+        total += rows.length;
+        csvLines.push("");
+        csvLines.push(esc("== " + (sec.name || "قسم") + " (" + rows.length + ") =="));
+        csvLines.push(cols.map(esc).join(","));
+        for (var r = 0; r < rows.length; r++) csvLines.push(rows[r].map(esc).join(","));
+        htmlRows.push('<tr><td colspan="' + (cols.length || 1) + '" style="background:#0B2545;color:#fff;font-weight:800">' + String(sec.name || "قسم").replace(/[<>&]/g, function(m) {
+          return { "<": "&lt;", ">": "&gt;", "&": "&amp;" }[m];
+        }) + " (" + rows.length + ")</td></tr>");
+        htmlRows.push("<tr>" + cols.map(function(c) {
+          return '<th style="border:1px solid #999;background:#eef3fb">' + String(c) + "</th>";
+        }).join("") + "</tr>");
+        for (var q = 0; q < rows.length; q++) htmlRows.push("<tr>" + rows[q].map(function(c) {
+          return "<td>" + String(c == null ? "" : c).replace(/[<>&]/g, function(m) {
+            return { "<": "&lt;", ">": "&gt;", "&": "&amp;" }[m];
+          }) + "</td>";
+        }).join("") + "</tr>");
+      }
+      var csv = "\uFEFF" + csvLines.join("\r\n") + "\r\n";
+      var html = '<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>' + (d.title || "تقرير فيتورا") + "</title><style>body{font-family:system-ui,Segoe UI,Tahoma,sans-serif;padding:18px;color:#111}h1{font-size:18px;margin:0 0 6px}table{width:100%;border-collapse:collapse;font-size:12px}td,th{border:1px solid #ccc;padding:5px 7px;vertical-align:top}@media print{@page{size:A4;margin:12mm}}</style></head><body><h1>" + (d.title || "تقرير فيتورا") + "</h1><table>" + htmlRows.join("") + "</table></body></html>";
+      return { rows: new Array(total), csv, html, name: d.fileName || null, data: true, sections: d.sections.length };
+    }
     function build() {
+      var d = fromData();
+      if (d) return d;
       var root = findRoot();
       if (!root) return null;
       var rows = lines(root);
-      var head = ["فيتورا — تقرير", "تاريخ التصدير: " + (/* @__PURE__ */ new Date()).toLocaleString("ar-EG")];
+      var head = [
+        "فيتورا — لقطة من الشاشة (مش تصدير بيانات)",
+        "تاريخ التصدير: " + (/* @__PURE__ */ new Date()).toLocaleString("ar-EG"),
+        "الملف ده اتقرأ من اللي ظاهر على الشاشة، فممكن الأعمدة مش مضبوطة — استخدمه للعرض بس"
+      ];
       var csv = "\uFEFF" + head.map(esc).join("\r\n") + "\r\n" + rows.map(function(r) {
         return r.map(esc).join(",");
       }).join("\r\n");
@@ -126,7 +184,8 @@
     }
     var bar = null;
     function paint() {
-      var root = findRoot();
+      var hasData = typeof window.__vetoraExportSections === "function";
+      var root = hasData ? true : findRoot();
       if (!root) {
         if (bar) bar.style.display = "none";
         return;
@@ -151,11 +210,11 @@
           if (!b) return toast("مفيش تقرير ظاهر");
           if (!showDoc(b.html)) toast("المتصفح منع فتح نافذة الطباعة");
         });
-        mk2("Excel (CSV)", "vt-exp-csv", function() {
+        mk2("تنزيل CSV (بيانات)", "vt-exp-csv", function() {
           var b = build();
           if (!b) return toast("مفيش تقرير ظاهر");
-          dl(b.csv, "vetora-report-" + stamp() + ".csv");
-          toast("تم تنزيل " + b.rows.length + " سطر");
+          dl(b.csv, (b.name ? b.name : "vetora-report-" + stamp()) + ".csv");
+          toast(b.data ? "تم تنزيل " + b.sections + " قسم — " + b.rows.length + " سطر" : "تم تنزيل لقطة شاشة — مش تصدير بيانات");
         });
         mk2("نسخ", "vt-exp-copy", function() {
           var b = build();
