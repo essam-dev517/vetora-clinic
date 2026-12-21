@@ -27345,7 +27345,8 @@ function wb({
   const [w, x] = E.useState("today"),
     [p, f] = E.useState(b.slice(0, 7) + "-01"),
     [v, j] = E.useState(b),
-    [k, N] = E.useState("all");
+    [k, N] = E.useState("all"),
+    [__q, __setQ] = E.useState("");
   if (!a)
     return o.jsxs("div", {
       className:
@@ -27468,6 +27469,19 @@ function wb({
               : !0
         : !1,
     H = t.filter((C) => $(C.date)),
+    /* searching looks through every invoice, not only the chosen period: the point is to find an
+       old one. The period totals above keep using H, so a search never changes the money. */
+    __norm = (z) => String(z == null ? "" : z).trim().toLowerCase(),
+    __hit = (C) => {
+      const q = __norm(__q);
+      if (!q) return !0;
+      const hay = [C.invoiceNum, C.clientName, C.date, C.time, C.cashierName, C.status]
+        .map(__norm)
+        .join(" ");
+      const bare = q.replace(/^vet[-\s]*/i, "");
+      return hay.indexOf(q) >= 0 || (!!bare && __norm(C.invoiceNum).replace(/^vet[-\s]*/i, "").indexOf(bare) >= 0);
+    },
+    HQ = __q.trim() ? t.filter(__hit) : H,
     ne = E.useMemo(() => {
       const C = H.filter((O) => O.status !== "مرتجع"),
         B = C.reduce((O, L) => O + Number(L.total || 0), 0),
@@ -28956,6 +28970,24 @@ function wb({
                 }),
               ],
             }),
+            o.jsxs("div", {
+              className: "flex flex-wrap items-center gap-3 bg-[#030D21] p-3 rounded-xl border border-[#1E498A]/60",
+              children: [
+                o.jsx("input", {
+                  type: "text",
+                  value: __q,
+                  onChange: (C) => __setQ(C.target.value),
+                  placeholder: "ابحث برقم الفاتورة أو اسم العميل أو التاريخ...",
+                  className: "flex-1 min-w-[240px] px-3 py-2 rounded-lg vetora-input text-sm",
+                }),
+                __q.trim()
+                  ? o.jsxs("span", { className: "text-xs font-bold text-[#94B8E8]", children: [
+                      String(HQ.length), " نتيجة في كل الفواتير",
+                      o.jsx("button", { onClick: () => __setQ(""), className: "ms-2 px-2 py-1 rounded-lg bg-[#1E498A]/40 text-white font-bold", children: "مسح" }),
+                    ] })
+                  : o.jsx("span", { className: "text-[11px] font-bold text-[#5D82B5]", children: "البحث بيدور في كل الفواتير القديمة مش الفترة بس" }),
+              ],
+            }),
             w === "custom" &&
               o.jsxs("div", {
                 className:
@@ -28983,10 +29015,10 @@ function wb({
                   }),
                 ],
               }),
-            H.length === 0
+            HQ.length === 0
               ? o.jsx("p", {
                   className: "text-center text-[#94B8E8] text-sm py-10",
-                  children: "لا توجد فواتير مسجلة في هذه الفترة",
+                  children: __q.trim() ? "مفيش فاتورة مطابقة للبحث — جرّب رقم الفاتورة أو اسم العميل أو التاريخ" : "لا توجد فواتير مسجلة في هذه الفترة",
                 })
               : o.jsx("div", {
                   className: "overflow-x-auto",
@@ -29039,16 +29071,17 @@ function wb({
                       }),
                       o.jsx("tbody", {
                         className: "divide-y divide-[#1E498A]/30",
-                        children: H.map((C) =>
+                        children: HQ.map((C) =>
                           o.jsxs(
                             "tr",
                             {
                               className: "hover:bg-[#0A224A]/40",
                               children: [
                                 o.jsx("td", {
-                                  className:
-                                    "py-3 px-3 font-extrabold text-[#00A3FF]",
-                                  children: C.invoiceNum,
+                                  className: "py-3 px-3 font-extrabold text-[#00A3FF]",
+                                  children: g
+                                    ? o.jsx("button", { onClick: () => g(C), className: "underline decoration-dotted underline-offset-4", children: C.invoiceNum })
+                                    : C.invoiceNum,
                                 }),
                                 o.jsxs("td", {
                                   className: "py-3 px-3 text-xs text-[#94B8E8]",
