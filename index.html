@@ -27510,6 +27510,79 @@ function wb({
         periodInstapayGoodsTotal: X,
       };
     }, [H, r, i, w, p, v, b]),
+    /* one place publishes the rows the export writes: real columns, the period it covers, and the
+       filter it was taken with. The file says what it covers instead of implying everything. */
+    __expPublish = E.useEffect(() => {
+      const __tok = "__vt_" + Math.random().toString(36).slice(2);
+      const __win =
+        w === "today" ? "اليوم (" + b + ")" :
+        w === "month" ? "الشهر " + String(b).slice(0, 7) :
+        w === "custom" ? "من " + (p || "البداية") + " إلى " + (v || "النهاردة") :
+        "كل الفواتير";
+      const __inWin = (d) => $(d);
+      const __build = () => {
+        const __live = H.filter((x) => x.status !== "مرتجع");
+        const __hv = (__hvA || []).filter((v2) => v2 && v2.status !== "cancelled" && __inWin(v2.date));
+        const __exp = (r || []).filter((e2) => __inWin(e2.date));
+        const __sum = (arr, k) => arr.reduce((a2, x2) => a2 + Number(x2[k] || 0), 0);
+        const __sections = [
+          {
+            name: "ملخص الفترة",
+            columns: ["البند", "القيمة"],
+            rows: [
+              ["مبيعات الفترة", ne.periodSalesTotal],
+              ["عدد الفواتير", ne.invoicesCount],
+              ["المصروفات", ne.periodExpensesTotal],
+              ["بضاعة إنستاباي", ne.periodInstapayGoodsTotal],
+              ["أرباح الزيارات المنزلية (خارج الدرج)", __sum(__hv, "fee")],
+              ["عدد الزيارات المنزلية", __hv.length],
+            ],
+          },
+          {
+            name: "الفواتير",
+            columns: ["رقم الفاتورة", "التاريخ", "الوقت", "العميل", "الكاشير", "الإجمالي", "المدفوع", "المتبقي", "طريقة الدفع", "الحالة"],
+            rows: H.map((x) => [
+              x.invoiceNum, x.date, x.time, x.clientName, x.cashierName || "",
+              Number(x.total || 0), Number(x.paid || 0), Number(x.remaining || 0),
+              String(x.paymentMethod || ""), String(x.status || ""),
+            ]),
+          },
+          {
+            name: "الزيارات المنزلية",
+            columns: ["التاريخ", "العميل", "النوع", "الطبيب", "القيمة", "طريقة الدفع", "الفواتير المرتبطة", "الحالة"],
+            rows: __hv.map((x) => [
+              x.date, x.clientName, x.kind, x.doctor || "", Number(x.fee || 0),
+              String(x.method || ""), (x.saleIds || []).length,
+              x.status === "paid" ? "مدفوعة" : x.status === "cancelled" ? "ملغاة" : x.status === "planned" ? "مخططة" : "تمت",
+            ]),
+          },
+          {
+            name: "المصروفات",
+            columns: ["التاريخ", "النوع", "المبلغ", "المصدر", "ملاحظة"],
+            rows: __exp.map((x) => [x.date, x.type || x.category || "", Number(x.amount || 0), x.source || "", x.note || ""]),
+          },
+        ];
+        return {
+          title: "فيتورا — تقرير الفترة",
+          fileName: "vetora-report-" + String(b || "") + "-" + w,
+          meta: {
+            period: __win,
+            from: w === "custom" ? p : (H.length ? String(H.map((x) => x.date).sort()[0]) : ""),
+            to: w === "custom" ? v : b,
+            filter: "بدون بحث — كل الفواتير والزيارات والمصروفات في الفترة",
+            covers: "كل صف في الفترة المختارة (مش اللي ظاهر على الشاشة)، والفواتير تشمل المرتجعات بحالتها",
+          },
+          sections: __sections.filter((s2) => s2.rows.length > 0),
+        };
+      };
+      window.__vetoraExportSections = __build;
+      window.__vetoraExportToken = __tok;
+      return () => {
+        if (window.__vetoraExportToken === __tok) {
+          try { delete window.__vetoraExportSections } catch (e) { window.__vetoraExportSections = void 0 }
+        }
+      };
+    }, [H, ne, r, __hvA, w, p, v, b]),
     __svcRep = E.useMemo(() => {
       const __types = [
         { key: "lab", label: "تحاليل" },
