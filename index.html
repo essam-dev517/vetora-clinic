@@ -22314,6 +22314,9 @@ const pb = {
       )
       .reduce((n, m) => n + Number(m.amount || 0), 0),
   __inWin = (r, sh, td) => {
+    /* a sale carries the identity of the shift it was rung in; a merge that moves the open time
+       must never move that sale out of its own shift */
+    if (r && r.shiftId && sh && Number(sh.openedAtMs) > 0 && String(r.shiftId) === String(sh.openedAtMs)) return true;
     if (sh && sh.isOpen && Number(sh.openedAtMs) > 0) {
       const ms = __recMs(r);
       if (isFinite(ms)) return ms >= Number(sh.openedAtMs);
@@ -25263,6 +25266,7 @@ function bb({
       const le = {
         id: `sale-${Date.now()}`,
         invoiceNum: Y,
+        shiftId: String((__sh && Number(__sh.openedAtMs)) || ""),
         date: g,
         time: wr(),
         clientId: r || null,
@@ -35892,7 +35896,8 @@ function Sb({
               `مش هينفع نحذف ${c.name} لأن عليه فواتير مسجّلة — عملناه "غير نشط" وكود الدخول بتاعه وقف على كل الأجهزة، وحساباته القديمة زي ما هي`,
               "warning",
             ))
-          : (e((h) => h.filter((m) => m.id !== c.id)),
+          : (window.__vetoraOffline && window.__vetoraOffline.recordDelete && window.__vetoraOffline.recordDelete('staffList', c.id),
+            e((h) => h.filter((m) => m.id !== c.id)),
             n(
               "حذف موظف",
               "إعدادات الموظفين",
@@ -37980,7 +37985,8 @@ function Tb({
         `حذف مصروف "${h.title}"`,
         "حذف المصاريف المسجلة يتطلب كلمة مرور الإدارة وسيتم توثيقه في سجل الرقابة",
         () => {
-          (e((m) => m.filter((g) => g.id !== h.id)),
+          (window.__vetoraOffline && window.__vetoraOffline.recordDelete && window.__vetoraOffline.recordDelete('expenses', h.id),
+            e((m) => m.filter((g) => g.id !== h.id)),
             s(
               "حذف مصروف يومي",
               h.title,

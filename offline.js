@@ -67,6 +67,34 @@
   function readJSON(k, d) { try { var v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }
   function writeJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
 
+  /* P-03: a row may only be tombstoned if this device really held it live and the removal reached
+   * the disk. A copy that comes back short (storage evicted, another tab, a write that failed) is
+   * data loss on this device, not a deletion by the user, and tombstoning it deletes the row from
+   * every device for 30 days. __liveIds is the id set of each collection as last saved or loaded
+   * here; it starts from the disk copy at boot, so a copy that arrived short never reads as a
+   * deletion, and it follows every save, so a row created and deleted in the same session does. */
+  function idsOf(list) {
+    var out = {};
+    try { if (Array.isArray(list)) for (var i = 0; i < list.length; i++) { var r = list[i]; if (r && r.id != null) out[String(r.id)] = 1 } } catch (e) {}
+    return out;
+  }
+  function noteLive(p) {
+    try {
+      if (!__liveIds) return;
+      for (var i = 0; i < ARRAYS.length; i++) { var c = ARRAYS[i]; if (p && Array.isArray(p[c])) __liveIds[c] = idsOf(p[c]) }
+    } catch (e) {}
+  }
+  function sameIds(a, b) {
+    try {
+      var x = {}, y = {}, i, n = 0, m = 0;
+      for (i = 0; i < a.length; i++) if (a[i] && a[i].id != null) { x[String(a[i].id)] = 1; n++ }
+      for (i = 0; i < b.length; i++) if (b[i] && b[i].id != null) { y[String(b[i].id)] = 1; m++ }
+      if (n !== m) return false;
+      for (var k in x) if (!y[k]) return false;
+      return true;
+    } catch (e) { return false; }
+  }
+
   function stable(v) {
     if (v === null || typeof v !== 'object') return JSON.stringify(v === undefined ? null : v);
     if (Array.isArray(v)) { var out = []; for (var i = 0; i < v.length; i++) out.push(stable(v[i])); return '[' + out.join(',') + ']'; }
@@ -82,6 +110,16 @@
   }
 
   var meta = readJSON(META_KEY, null) || {};
+  /* the copy this device loaded, before any save can shorten it: a delete later in the session
+     is measured against this, so a list that arrived short is never read as a deletion (P-03) */
+  var __liveIds = null;
+
+  function initLive() {
+    if (__liveIds) return;
+    __liveIds = {};
+    try { var d = localPayload(); for (var i = 0; i < ARRAYS.length; i++) __liveIds[ARRAYS[i]] = idsOf(d[ARRAYS[i]]) } catch (e) {}
+  }
+  try { initLive(); } catch (e) {}
   if (!meta.base || typeof meta.base !== 'object') meta.base = { a: {}, o: {} };
   if (!meta.base.a) meta.base.a = {};
   if (!meta.base.o) meta.base.o = {};
@@ -409,9 +447,15 @@
         if (!Object.prototype.hasOwnProperty.call(meta.tomb.ids, __c) || !Array.isArray(meta.tomb.ids[__c])) continue;
         var __held = {}, __arr = Array.isArray(p[__c]) ? p[__c] : [];
         for (var __i = 0; __i < __arr.length; __i++) if (__arr[__i] && __arr[__i].id != null) __held[String(__arr[__i].id)] = 1;
+        /* the contradiction is a row this device still holds and also calls deleted. A row that
+         * only the row being pushed still lists (the other row has not taken the deletion yet) is
+         * not a contradiction: pruning it here dropped the deletion from this device for good, so
+         * the other row kept the row and the next read handed it back (P-03). */
+        var __mine = {};
+        try { var __lp2 = localPayload(), __larr = Array.isArray(__lp2[__c]) ? __lp2[__c] : []; for (var __mi = 0; __mi < __larr.length; __mi++) if (__larr[__mi] && __larr[__mi].id != null) __mine[String(__larr[__mi].id)] = 1 } catch (eL) {}
         var __keep = [];
         for (var __j = 0; __j < meta.tomb.ids[__c].length; __j++) {
-          if (__held[String(meta.tomb.ids[__c][__j])]) { __changed = true; continue }
+          if (__held[String(meta.tomb.ids[__c][__j])] && __mine[String(meta.tomb.ids[__c][__j])]) { __changed = true; continue }
           __keep.push(meta.tomb.ids[__c][__j]);
         }
         __ids[__c] = __keep;
@@ -683,10 +727,14 @@
         else if (ss.isOpen && !os.isOpen) out.shift = Object.assign({}, ss, { history: joinHist(ohist, shist) });
         else if (ss.isOpen && os.isOpen) {
           var newer = Number(ss.openedAtMs || 0) > Number(os.openedAtMs || 0) ? ss : os;
-          /* both rows usually mirror the same opening; only a real second opening is superseded */
+          var older = newer === ss ? os : ss;
+          /* both rows usually mirror the same opening; only a real second opening is superseded.
+             the day keeps the EARLIEST opening: its window and its opening cash are what the
+             morning's sales were rung against, so a second opening cannot push those sales out of
+             every counted window and cannot replace the day's opening balance */
           out.shift = sameShift(ss, os)
             ? Object.assign({}, newer, { history: joinHist(ohist, shist) })
-            : Object.assign({}, newer, { history: supersedeInto(newer, newer === ss ? os : ss).history });
+            : pruneSelfSuperseded(Object.assign({}, older, { history: supersedeInto(older, newer).history }));
         } else if (shist.length) out.shift = Object.assign({}, os, { history: joinHist(ohist, shist) });
       }
     } catch (e) {}
@@ -745,6 +793,14 @@
         var known = base.a[c] || {}, gone = [], id;
         for (id in known) { if (known[id] && !have[String(id)]) gone.push(String(id)); }
         if (!gone.length || gone.length > 2) continue;
+        /* a deletion needs a live copy that lost the row and a save that landed on the disk */
+        initLive();
+        var __live = __liveIds[c] || {}, __kept = [];
+        for (j = 0; j < gone.length; j++) if (__live[gone[j]]) __kept.push(gone[j]);
+        gone = __kept;
+        if (!gone.length) continue;
+        var __disk = readJSON(LS[c], null);
+        if (Array.isArray(__disk) && !sameIds(__disk, rows)) continue;
         if (!meta.tomb || !meta.tomb.ids) meta.tomb = { at: Date.now(), ids: {} };
         if (!Array.isArray(meta.tomb.ids[c])) meta.tomb.ids[c] = [];
         for (j = 0; j < gone.length; j++) {
@@ -926,7 +982,25 @@
     var ba = (base && base.a) || {}, bo = (base && base.o) || {}, bq = (base && base.q) || {};
     var out = {}, stats = { remoteOnly: 0, localKept: 0, adjusted: 0 };
     var tomb = (meta && meta.tomb && meta.tomb.ids) || null;
-    function dead(c, id) { return !!(tomb && tomb[c] && tomb[c].indexOf && tomb[c].indexOf(id) >= 0) }
+    /* a staged deletion counts as dead from the moment the screen marked it: otherwise the merge
+     * unions the row straight back from the cloud, the screen shows it again, and the marker is
+     * dropped as "cancelled" before any save could confirm it. */
+    function dead(c, id) {
+      if (tomb && tomb[c] && tomb[c].indexOf && tomb[c].indexOf(id) >= 0) return true;
+      try {
+        var pend = meta && meta.tombPending && meta.tombPending[c];
+        if (pend && pend[String(id)]) {
+          var at = Number(pend[String(id)] || 0);
+          /* only while this device's own copy already lost the row: a marker whose removal never
+             reached the disk is a cancelled or failed action, and hiding the row would be the
+             loss this whole change exists to prevent */
+          var diskIds = null;
+          try { var d = readJSON(LS[c], null); diskIds = Array.isArray(d) ? idsOf(d) : null } catch (eD) { diskIds = null }
+          if (at && Date.now() - at < 600000 && diskIds && !diskIds[String(id)]) return true;
+        }
+      } catch (e) {}
+      return false;
+    }
     var seal = (meta && meta.seal && meta.seal.c && (Date.now() - Number(meta.seal.at || 0) < 1800000)) ? meta.seal.c : null;
     function sealedRow(c, id) { return (seal && seal[c] && seal[c][id] !== undefined) ? seal[c][id] : null }
 
@@ -1333,6 +1407,17 @@
     } catch (e) {}
     return { history: hist, added: added };
   }
+  /* the opening that won is never written as superseded, and no opening gets two lines */
+  function pruneSelfSuperseded(shift) {
+    try {
+      if (shift && Array.isArray(shift.history)) {
+        shift.history = shift.history.filter(function (h) {
+          return !(h && h.superseded && Number(h.openedAtMs || 0) === Number(shift.openedAtMs || 0));
+        });
+      }
+    } catch (e) {}
+    return shift;
+  }
   function keepOpenShift(merged, rowPayload, localShift) {
     try {
       var rs = rowPayload && rowPayload.shift;
@@ -1358,6 +1443,15 @@
         merged.shift = Object.assign({}, ls, { history: unionShiftHistory(ls.history, ms.history) });
         return merged;
       }
+      /* both open and not the same opening: the day keeps the EARLIEST opening (its window and
+         its opening cash are what the morning's sales were rung against) and the later opening is
+         recorded once as superseded with its own id */
+      if (rs.isOpen && ms.isOpen && !sameShift(rs, ms)) {
+        var __early = Number(rs.openedAtMs || 0) <= Number(ms.openedAtMs || 0) ? rs : ms;
+        var __late = __early === rs ? ms : rs;
+        merged.shift = Object.assign({}, __early, { history: supersedeInto(__early, __late).history });
+        return merged;
+      }
       if (!rs.isOpen || ms.isOpen) return merged;
       var hist = Array.isArray(ms.history) ? ms.history : [];
       for (var i = 0; i < hist.length; i++) {
@@ -1368,6 +1462,15 @@
       }
       if (Number(rs.openedAtMs || 0) > Number(ms.openedAtMs || 0)) merged.shift = rs;
     } catch (e) {}
+    /* the opening that won is never written as superseded, and no opening is written twice */
+    try {
+      var __w = merged && merged.shift;
+      if (__w && Array.isArray(__w.history)) {
+        __w.history = __w.history.filter(function (h) {
+          return !(h && h.superseded && Number(h.openedAtMs || 0) === Number(__w.openedAtMs || 0));
+        });
+      }
+    } catch (eH) {}
     return merged;
   }
 
@@ -1553,13 +1656,62 @@
     } catch (e) { return { ok: false, kind: 'unknown' } }
   }
 
-  async function pushWithRetry(source, branch) {
+  /* a staged deletion becomes real only when the save it rode on left the row out and the row is
+   * gone from the disk as well. Anything else (the screen put it back, the write failed, the state
+   * update never ran) drops the marker. Markers older than ten minutes expire: no save confirmed
+   * them. */
+  function settlePendingDeletes(source) {
+    var pend = meta.tombPending;
+    if (!pend || typeof pend !== 'object') return 0;
+    var n = 0, now = Date.now(), left = {};
+    for (var c in pend) {
+      if (!Object.prototype.hasOwnProperty.call(pend, c) || !pend[c] || typeof pend[c] !== 'object') continue;
+      var rows = Array.isArray(source && source[c]) ? source[c] : null;
+      var have = idsOf(rows || {});
+      var disk = null;
+      try { disk = readJSON(LS[c], null) } catch (eD) { disk = null }
+      var diskIds = Array.isArray(disk) ? idsOf(disk) : null;
+      var keep = {};
+      for (var id in pend[c]) {
+        if (!Object.prototype.hasOwnProperty.call(pend[c], id)) continue;
+        var at = Number(pend[c][id] || 0);
+        if (!rows || have[id]) continue;                         /* still in the payload: cancelled */
+        if (diskIds && diskIds[id]) {                            /* the removal never reached the disk */
+          if (!at || now - at > 600000) continue;                /* an old one with the row still here: expire */
+          keep[id] = at;
+          continue;
+        }
+        /* the row is gone from this device's own copy: the deletion is durable, so it travels
+           whenever the device next reaches the cloud, however long it was offline */
+        if (!meta.tomb || !meta.tomb.ids) meta.tomb = { at: now, ids: {} };
+        if (!Array.isArray(meta.tomb.ids[c])) meta.tomb.ids[c] = [];
+        if (meta.tomb.ids[c].indexOf(id) < 0) { meta.tomb.ids[c].push(id); n++ }
+        meta.tomb.at = now;
+      }
+      if (Object.keys(keep).length) left[c] = keep;
+    }
+    meta.tombPending = left;
+    try { saveMeta() } catch (eSM) {}
+    return n;
+  }
+
+  async function pushWithRetry(source, branch, opts) {
     branch = branch || BRANCH;
     var shared = branch === BRANCH_SHARED;
     if (!meta.baseS) meta.baseS = { a: {}, o: {}, q: {} };
     var base = shared ? meta.baseS : meta.base;
     var __deducted = false;
-    var deleted = recordDeletes(base, source, shared ? SHARED_KEYS : ARRAYS);
+    /* only a save the app made can carry a deletion. A retry, a timed sync or a shared push sends
+       state this device already had, and a list that came back short is data loss, not a delete:
+       reading it as one is how a missing local copy used to delete the row everywhere (P-03). */
+    /* staged markers meet the save that decides them: one whose row is still in the payload was
+       cancelled or rolled back and is dropped; one whose row is gone and whose removal reached the
+       disk becomes a tombstone now, with this write. */
+    /* a save carries no deletion of its own: only a staged marker (recordDelete) and a restore's
+       replacement do. A list that is merely shorter than the last one - a filtered screen, a
+       half-loaded view, a copy that came back short - is not evidence that anyone deleted a row. */
+    if (opts && opts.del) { try { settlePendingDeletes(source) } catch (eSP) {} }
+    var deleted = (opts && opts.restore) ? recordDeletes(base, source, shared ? SHARED_KEYS : ARRAYS) : 0;
     var lastErr = null;
     var healed = false;
     for (var attempt = 0; attempt < 4; attempt++) {
@@ -2000,10 +2152,14 @@
       if (guardWorkspace()) { meta.dirty = false; saveMeta(); setState('live'); return; }
       var local = localPayload();
       var m;
+      /* a restore or a wipe is a deliberate replacement: the rows it drops are deletions, and this
+         sync is the only push that carries them, so it may record them like a save does */
+      var __del = !!meta.pendingReplace;
+      var __restore = !!meta.pendingReplace;
       if (roleLocal() === 'employee') {
-        m = await pushWithRetry(sharedCopy(local), BRANCH_SHARED);
+        m = await pushWithRetry(sharedCopy(local), BRANCH_SHARED, { del: __del, restore: __restore });
       } else {
-        m = await pushWithRetry(local, BRANCH);
+        m = await pushWithRetry(local, BRANCH, { del: __del, restore: __restore });
         if (!(m && m.stats && (m.stats.adoptedWipe || m.stats.adoptedRemote))) {
           var __sharedFailed = false;
           try {
@@ -2017,7 +2173,7 @@
               });
               if (__hit) meta.__qtyApplied = 1;
             }
-            await pushWithRetry(sharedCopy(__lp), BRANCH_SHARED);
+            await pushWithRetry(sharedCopy(__lp), BRANCH_SHARED, { del: __del, restore: __restore });
             if (meta.__qtyApplied) { delete meta.qtyPending; delete meta.__qtyApplied; saveMeta() }
           } catch (e2) {
             /* a restored stock number that did not land, or a shared push that failed, keeps the
@@ -2217,6 +2373,9 @@
               writeJSON(LS[OBJS[oj]], merged[OBJS[oj]] == null ? null : merged[OBJS[oj]]);
             }
           }
+          /* these rows are now on this device by the cloud's word, so a later save that drops
+             one of them is the user deleting it (P-03) */
+          noteLive(merged);
         }
         saveMeta();
       }
@@ -2286,14 +2445,16 @@
       return fakeOk();
     }
     try {
-      var m = await pushWithRetry(__empW ? sharedCopy(payload) : payload, __empW ? BRANCH_SHARED : BRANCH);
+      initLive();
+      var m = await pushWithRetry(__empW ? sharedCopy(payload) : payload, __empW ? BRANCH_SHARED : BRANCH, { del: true });
+      noteLive(payload);
       /* a save changes the shared slice as well: the stock a sale took off, the sale itself, the
          shift, the roster. Only the owner row was pushed here, so an employee's stock edit or a
          new staff code never reached the shared row and nothing retried it. Each row now reports
          its own result, and the device stays dirty until both of them took the write. */
       if (!__empW) {
         var __sharedErr = null;
-        try { await pushWithRetry(sharedCopy(localPayload()), BRANCH_SHARED); }
+        try { await pushWithRetry(sharedCopy(localPayload()), BRANCH_SHARED, { del: true }); }
         catch (e2) { __sharedErr = e2; }
         if (__sharedErr) {
           setLastError('الصف المشترك: ' + String(__sharedErr && __sharedErr.message ? __sharedErr.message : __sharedErr));
@@ -2943,6 +3104,34 @@
     ownerAllowed: function () { return roleAllowedOwner(); },
     syncedRoles: function () { return syncedRoles; },
     version: 5,
+    /* an explicit deletion: the screen removed this row and says so. A save alone is not evidence
+       (a filtered list, an incomplete view and a lost storage copy all look the same), so the
+       tombstone comes from here, not from comparing lists. */
+    recordDelete: function (collection, id) {
+      /* staged, not published: a screen can cancel, the state update can fail, and a save can be
+         rolled back. The marker becomes a tombstone only on a save that really left the row out and
+         really landed, so a cancelled deletion never reaches the cloud. */
+      try {
+        if (!collection || id == null || ARRAYS.indexOf(collection) < 0) return false;
+        if (!meta.tombPending || typeof meta.tombPending !== 'object') meta.tombPending = {};
+        if (!meta.tombPending[collection] || typeof meta.tombPending[collection] !== 'object') meta.tombPending[collection] = {};
+        meta.tombPending[collection][String(id)] = Date.now();
+        saveMeta();
+        return true;
+      } catch (e) { return false }
+    },
+    pendingDeletes: function () { try { return JSON.parse(JSON.stringify(meta.tombPending || {})) } catch (e) { return {} } },
+    recordDeletes: function (list) {
+      try {
+        var n = 0;
+        if (!Array.isArray(list)) return 0;
+        for (var i = 0; i < list.length; i++) {
+          var it = list[i];
+          if (it && it.c && it.id != null && this.recordDelete(it.c, it.id)) n++;
+        }
+        return n;
+      } catch (e) { return 0 }
+    },
     replaceAll: replaceAll,
     /* the owner saw that other devices recorded work after the backup and chose to replace
        anyway: the queued replace goes through on the next sync, once */
