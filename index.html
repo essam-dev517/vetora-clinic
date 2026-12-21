@@ -22641,6 +22641,78 @@ function yb() {
     E.useEffect(() => ae.save(de.SHIFT, Q), [Q]),
     E.useEffect(() => ae.save(de.AUDIT, oe), [oe]),
     E.useEffect(() => ae.save(de.HOMEVISITS, __hv), [__hv]),
+    /* every screen that has rows worth taking out publishes them here, with fixed columns and a
+       line saying what the file covers. The reports screen publishes its own period-aware set. */
+    E.useEffect(() => {
+      if (t === "sales") return;
+      const __tok = "__vt_app_" + Math.random().toString(36).slice(2);
+      const __mk = () => {
+        if (t === "homevisits") {
+          const rows = (Array.isArray(__hv) ? __hv : []).filter((x) => x && x.status !== "cancelled");
+          return {
+            title: "فيتورا — الزيارات المنزلية",
+            fileName: "vetora-home-visits",
+            meta: { period: "كل الزيارات المسجلة", filter: "بدون فلتر", covers: "كل زيارة غير ملغاة — الزيارات الملغاة مش داخلة" },
+            sections: [{
+              name: "الزيارات المنزلية",
+              columns: ["التاريخ", "العميل", "الحيوان", "النوع", "الطبيب", "القيمة", "طريقة الدفع", "الفواتير المرتبطة", "الحالة", "ملاحظة"],
+              rows: rows.map((x) => [x.date, x.clientName, x.petName || "", x.kind, x.doctor || "", Number(x.fee || 0), String(x.method || ""), (x.saleIds || []).length, x.status === "paid" ? "مدفوعة" : "تمت", x.note || ""]),
+            }],
+          };
+        }
+        if (t === "inventory") {
+          const rows = Array.isArray(B) ? B : [];
+          return {
+            title: "فيتورا — المخزن",
+            fileName: "vetora-inventory",
+            meta: { period: "الحال دلوقتي", filter: "بدون فلتر", covers: "كل الأصناف في المخزن بأرصدتها الحالية" },
+            sections: [{
+              name: "المخزن",
+              columns: ["الصنف", "القسم", "سعر البيع", "سعر الشراء", "الكمية", "قيمة المخزون بالتكلفة"],
+              rows: rows.map((x) => [x.name, x.department || "", Number(x.sellPrice || 0), Number(x.buyPrice || 0), Number(x.quantity || 0), Number(((Number(x.buyPrice) || 0) * (Number(x.quantity) || 0)).toFixed(2))]),
+            }],
+          };
+        }
+        if (t === "clinic") {
+          const rows = Array.isArray(P) ? P : [];
+          return {
+            title: "فيتورا — العملاء",
+            fileName: "vetora-clients",
+            meta: { period: "كل العملاء المسجلين", filter: "بدون فلتر", covers: "كل عميل عندك ورصيده وعدد زياراته" },
+            sections: [{
+              name: "العملاء",
+              columns: ["الاسم", "الهاتف", "عليه (ج.م)", "عدد الزيارات", "آخر زيارة"],
+              rows: rows.map((x) => {
+                const vs = Array.isArray(x.visits) ? x.visits : [];
+                const last = vs.map((v) => String(v.date || "")).sort().pop() || "";
+                return [x.name, x.phone || "", Number(x.balanceDue || 0), vs.length, last];
+              }),
+            }],
+          };
+        }
+        if (t === "expenses") {
+          const rows = Array.isArray(Z) ? Z : [];
+          return {
+            title: "فيتورا — المصروفات",
+            fileName: "vetora-expenses",
+            meta: { period: "كل المصروفات المسجلة", filter: "بدون فلتر", covers: "كل مصروف مسجل بمصدره" },
+            sections: [{
+              name: "المصروفات",
+              columns: ["التاريخ", "النوع", "المبلغ", "المصدر", "ملاحظة"],
+              rows: rows.map((x) => [x.date, x.type || x.category || "", Number(x.amount || 0), x.source || "", x.note || ""]),
+            }],
+          };
+        }
+        return null;
+      };
+      window.__vetoraExportSections = __mk;
+      window.__vetoraExportToken = __tok;
+      return () => {
+        if (window.__vetoraExportToken === __tok) {
+          try { delete window.__vetoraExportSections } catch (e) { window.__vetoraExportSections = void 0 }
+        }
+      };
+    }, [t, __hv, B, P, Z]),
     E.useEffect(() => ae.save(de.WASTE, z), [z]),
     E.useEffect(() => ae.save(de.STAFF, Y), [Y]),
     E.useEffect(() => ae.save(de.ATTENDANCE, __att), [__att]),
@@ -27345,7 +27417,9 @@ function wb({
   const [w, x] = E.useState("today"),
     [p, f] = E.useState(b.slice(0, 7) + "-01"),
     [v, j] = E.useState(b),
-    [k, N] = E.useState("all");
+    [k, N] = E.useState("all"),
+    [__q, __setQ] = E.useState(""),
+    [__ed, __setEd] = E.useState(null);
   if (!a)
     return o.jsxs("div", {
       className:
@@ -27418,6 +27492,17 @@ function wb({
                         returnDate: b,
                         returnAt: wr(),
                         returnBy: __cashierOf(s).name,
+                        /* who changed this invoice, what they changed, and when */
+                        edits: [
+                          ...(Array.isArray(V.edits) ? V.edits : []),
+                          {
+                            at: new Date().toISOString(),
+                            by: __cashierOf(s).name,
+                            what: "مرتجع كامل للفاتورة",
+                            before: { status: V.status || "مكتمل", paid: Number(V.paid || 0), total: Number(V.total || 0) },
+                            after: { status: "مرتجع", paid: Number(V.paid || 0), total: Number(V.total || 0) },
+                          },
+                        ],
                       }
                     : V,
                 ),
@@ -27468,6 +27553,19 @@ function wb({
               : !0
         : !1,
     H = t.filter((C) => $(C.date)),
+    /* searching looks through every invoice, not only the chosen period: the point is to find an
+       old one. The period totals above keep using H, so a search never changes the money. */
+    __norm = (z) => String(z == null ? "" : z).trim().toLowerCase(),
+    __hit = (C) => {
+      const q = __norm(__q);
+      if (!q) return !0;
+      const hay = [C.invoiceNum, C.clientName, C.date, C.time, C.cashierName, C.status]
+        .map(__norm)
+        .join(" ");
+      const bare = q.replace(/^vet[-\s]*/i, "");
+      return hay.indexOf(q) >= 0 || (!!bare && __norm(C.invoiceNum).replace(/^vet[-\s]*/i, "").indexOf(bare) >= 0);
+    },
+    HQ = __q.trim() ? t.filter(__hit) : H,
     ne = E.useMemo(() => {
       const C = H.filter((O) => O.status !== "مرتجع"),
         B = C.reduce((O, L) => O + Number(L.total || 0), 0),
@@ -27484,6 +27582,79 @@ function wb({
         periodInstapayGoodsTotal: X,
       };
     }, [H, r, i, w, p, v, b]),
+    /* one place publishes the rows the export writes: real columns, the period it covers, and the
+       filter it was taken with. The file says what it covers instead of implying everything. */
+    __expPublish = E.useEffect(() => {
+      const __tok = "__vt_" + Math.random().toString(36).slice(2);
+      const __win =
+        w === "today" ? "اليوم (" + b + ")" :
+        w === "month" ? "الشهر " + String(b).slice(0, 7) :
+        w === "custom" ? "من " + (p || "البداية") + " إلى " + (v || "النهاردة") :
+        "كل الفواتير";
+      const __inWin = (d) => $(d);
+      const __build = () => {
+        const __live = H.filter((x) => x.status !== "مرتجع");
+        const __hv = (__hvA || []).filter((v2) => v2 && v2.status !== "cancelled" && __inWin(v2.date));
+        const __exp = (r || []).filter((e2) => __inWin(e2.date));
+        const __sum = (arr, k) => arr.reduce((a2, x2) => a2 + Number(x2[k] || 0), 0);
+        const __sections = [
+          {
+            name: __q.trim() ? "ملخص الفترة (مش متأثر بالبحث)" : "ملخص الفترة",
+            columns: ["البند", "القيمة"],
+            rows: [
+              ["مبيعات الفترة", ne.periodSalesTotal],
+              ["عدد الفواتير", ne.invoicesCount],
+              ["المصروفات", ne.periodExpensesTotal],
+              ["بضاعة إنستاباي", ne.periodInstapayGoodsTotal],
+              ["أرباح الزيارات المنزلية (خارج الدرج)", __sum(__hv, "fee")],
+              ["عدد الزيارات المنزلية", __hv.length],
+            ],
+          },
+          {
+            name: __q.trim() ? "نتائج البحث" : "الفواتير",
+            columns: ["رقم الفاتورة", "التاريخ", "الوقت", "العميل", "الكاشير", "الإجمالي", "المدفوع", "المتبقي", "طريقة الدفع", "الحالة"],
+            rows: (__q.trim() ? HQ : H).map((x) => [
+              x.invoiceNum, x.date, x.time, x.clientName, x.cashierName || "",
+              Number(x.total || 0), Number(x.paid || 0), Number(x.remaining || 0),
+              String(x.paymentMethod || ""), String(x.status || ""),
+            ]),
+          },
+          {
+            name: "الزيارات المنزلية",
+            columns: ["التاريخ", "العميل", "النوع", "الطبيب", "القيمة", "طريقة الدفع", "الفواتير المرتبطة", "الحالة"],
+            rows: __hv.map((x) => [
+              x.date, x.clientName, x.kind, x.doctor || "", Number(x.fee || 0),
+              String(x.method || ""), (x.saleIds || []).length,
+              x.status === "paid" ? "مدفوعة" : x.status === "cancelled" ? "ملغاة" : x.status === "planned" ? "مخططة" : "تمت",
+            ]),
+          },
+          {
+            name: "المصروفات",
+            columns: ["التاريخ", "النوع", "المبلغ", "المصدر", "ملاحظة"],
+            rows: __exp.map((x) => [x.date, x.type || x.category || "", Number(x.amount || 0), x.source || "", x.note || ""]),
+          },
+        ];
+        return {
+          title: "فيتورا — تقرير الفترة",
+          fileName: "vetora-report-" + String(b || "") + "-" + w,
+          meta: {
+            period: __win,
+            from: w === "custom" ? p : (H.length ? String(H.map((x) => x.date).sort()[0]) : ""),
+            to: w === "custom" ? v : b,
+            filter: __q.trim() ? ("بحث: " + __q.trim()) : "بدون بحث — كل الفواتير والزيارات والمصروفات في الفترة",
+            covers: "كل صف في الفترة المختارة (مش اللي ظاهر على الشاشة)، والفواتير تشمل المرتجعات بحالتها",
+          },
+          sections: __sections.filter((s2) => s2.rows.length > 0),
+        };
+      };
+      window.__vetoraExportSections = __build;
+      window.__vetoraExportToken = __tok;
+      return () => {
+        if (window.__vetoraExportToken === __tok) {
+          try { delete window.__vetoraExportSections } catch (e) { window.__vetoraExportSections = void 0 }
+        }
+      };
+    }, [H, HQ, __q, ne, r, __hvA, w, p, v, b]),
     __svcRep = E.useMemo(() => {
       const __types = [
         { key: "lab", label: "تحاليل" },
@@ -28956,6 +29127,24 @@ function wb({
                 }),
               ],
             }),
+            o.jsxs("div", {
+              className: "flex flex-wrap items-center gap-3 bg-[#030D21] p-3 rounded-xl border border-[#1E498A]/60",
+              children: [
+                o.jsx("input", {
+                  type: "text",
+                  value: __q,
+                  onChange: (C) => __setQ(C.target.value),
+                  placeholder: "ابحث برقم الفاتورة أو اسم العميل أو التاريخ...",
+                  className: "flex-1 min-w-[240px] px-3 py-2 rounded-lg vetora-input text-sm",
+                }),
+                __q.trim()
+                  ? o.jsxs("span", { className: "text-xs font-bold text-[#94B8E8]", children: [
+                      String(HQ.length), " نتيجة في كل الفواتير",
+                      o.jsx("button", { onClick: () => __setQ(""), className: "ms-2 px-2 py-1 rounded-lg bg-[#1E498A]/40 text-white font-bold", children: "مسح" }),
+                    ] })
+                  : o.jsx("span", { className: "text-[11px] font-bold text-[#5D82B5]", children: "البحث بيدور في كل الفواتير القديمة مش الفترة بس" }),
+              ],
+            }),
             w === "custom" &&
               o.jsxs("div", {
                 className:
@@ -28983,10 +29172,10 @@ function wb({
                   }),
                 ],
               }),
-            H.length === 0
+            HQ.length === 0
               ? o.jsx("p", {
                   className: "text-center text-[#94B8E8] text-sm py-10",
-                  children: "لا توجد فواتير مسجلة في هذه الفترة",
+                  children: __q.trim() ? "مفيش فاتورة مطابقة للبحث — جرّب رقم الفاتورة أو اسم العميل أو التاريخ" : "لا توجد فواتير مسجلة في هذه الفترة",
                 })
               : o.jsx("div", {
                   className: "overflow-x-auto",
@@ -29039,16 +29228,17 @@ function wb({
                       }),
                       o.jsx("tbody", {
                         className: "divide-y divide-[#1E498A]/30",
-                        children: H.map((C) =>
+                        children: HQ.map((C) =>
                           o.jsxs(
                             "tr",
                             {
                               className: "hover:bg-[#0A224A]/40",
                               children: [
                                 o.jsx("td", {
-                                  className:
-                                    "py-3 px-3 font-extrabold text-[#00A3FF]",
-                                  children: C.invoiceNum,
+                                  className: "py-3 px-3 font-extrabold text-[#00A3FF]",
+                                  children: g
+                                    ? o.jsx("button", { onClick: () => g(C), className: "underline decoration-dotted underline-offset-4", children: C.invoiceNum })
+                                    : C.invoiceNum,
                                 }),
                                 o.jsxs("td", {
                                   className: "py-3 px-3 text-xs text-[#94B8E8]",
@@ -29123,6 +29313,11 @@ function wb({
                                   children: o.jsxs("div", {
                                     className: "flex items-center gap-1.5",
                                     children: [
+                                      o.jsxs("button", {
+                                        onClick: () => __setEd(C),
+                                        className: "flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#1E498A]/40 hover:bg-[#1E498A]/70 text-white text-xs font-bold transition",
+                                        children: ["سجل"],
+                                      }),
                                       g &&
                                         o.jsxs("button", {
                                           onClick: () => g(C),
@@ -29174,6 +29369,53 @@ function wb({
       __svcSection,
       __attSection,
       __cashierSection,
+      __ed &&
+        o.jsx("div", {
+          className: "fixed inset-0 z-50 flex items-center justify-center bg-[#020814]/90 backdrop-blur-md p-4",
+          onClick: () => __setEd(null),
+          children: o.jsxs("div", {
+            className: "bg-[#061838] rounded-2xl border border-[#00A3FF]/60 w-full max-w-lg overflow-hidden",
+            onClick: (ev) => ev.stopPropagation(),
+            children: [
+              o.jsxs("div", {
+                className: "flex items-center justify-between px-4 py-3 border-b border-[#1E498A] bg-[#041129]",
+                children: [
+                  o.jsxs("span", { className: "text-xs font-extrabold text-white", children: ["سجل تعديلات الفاتورة ", String(__ed.invoiceNum || "")] }),
+                  o.jsx("button", { onClick: () => __setEd(null), className: "p-1 text-[#94B8E8] hover:text-white", children: "✕" }),
+                ],
+              }),
+              o.jsxs("div", {
+                className: "p-4 space-y-2 max-h-[70vh] overflow-y-auto",
+                children: (function () {
+                  const rows = Array.isArray(__ed.edits) ? __ed.edits.slice() : [];
+                  /* invoices refunded before this log existed still show who and when */
+                  if (!rows.length && __ed.returnBy)
+                    rows.push({ at: __ed.returnAt || "", by: __ed.returnBy, what: "مرتجع كامل للفاتورة (مسجل قبل سجل التعديلات)" });
+                  if (!rows.length)
+                    return o.jsx("p", { className: "text-sm text-[#94B8E8]", children: "الفاتورة زي ما اتعملت — مفيش أي تعديل عليها" });
+                  return rows
+                    .slice()
+                    .reverse()
+                    .map((x, i) =>
+                      o.jsxs("div", {
+                        className: "rounded-xl border border-[#1E498A]/60 bg-[#030D21] p-3 space-y-1",
+                        children: [
+                          o.jsx("div", { className: "text-xs font-black text-white", children: String(x.what || "تعديل") }),
+                          o.jsxs("div", { className: "text-[11px] font-bold text-[#94B8E8]", children: ["بواسطة: ", String(x.by || "غير مسجل")] }),
+                          o.jsxs("div", { className: "text-[11px] font-bold text-[#5D82B5]", children: ["الوقت: ", x.at ? new Date(x.at).toLocaleString("ar-EG") : "غير مسجل"] }),
+                          x.before && x.after
+                            ? o.jsxs("div", { className: "text-[11px] font-bold text-[#94B8E8] pt-1 border-t border-[#1E498A]/40", children: [
+                                "قبل: ", JSON.stringify(x.before), " ← بعد: ", JSON.stringify(x.after),
+                              ] })
+                            : null,
+                        ],
+                      }, i),
+                    );
+                })(),
+              }),
+            ],
+          }),
+        }),
     ],
   });
 }
@@ -30506,6 +30748,16 @@ function _b({
               ...le,
               paid: Number((Number(le.paid || 0) + __take).toFixed(2)),
               remaining: Number((Number(le.remaining || 0) - __take).toFixed(2)),
+              edits: [
+                ...(Array.isArray(le.edits) ? le.edits : []),
+                {
+                  at: new Date().toISOString(),
+                  by: (function () { try { return (window.__vetoraStaff && window.__vetoraStaff.who() || {}).name || __cashierOf(__csh).name } catch (e) { return __cashierOf(__csh).name } })(),
+                  what: "تحصيل " + R(__take) + " (" + k + ")",
+                  before: { paid: Number(le.paid || 0), remaining: Number(le.remaining || 0) },
+                  after: { paid: Number((Number(le.paid || 0) + __take).toFixed(2)), remaining: Number((Number(le.remaining || 0) - __take).toFixed(2)) },
+                },
+              ],
               ...(__inThis
                 ? {
                     payments: __paysNow.concat([
@@ -37905,30 +38157,47 @@ function Ab({ sale: t, clinicProfile: e = On, onClose: r }) {
                     ],
                   }),
                 }),
-                o.jsx("tbody", {
+                o.jsxs("tbody", {
                   className: "divide-y divide-slate-200",
-                  children: t.items.map((n, s) =>
-                    o.jsxs(
-                      "tr",
-                      {
-                        children: [
-                          o.jsx("td", {
-                            className: "py-1.5 font-bold",
-                            children: n.name,
-                          }),
-                          o.jsxs("td", {
-                            className: "py-1.5 text-center",
-                            children: [n.qty, " ", n.unitLabel || ""],
-                          }),
-                          o.jsxs("td", {
-                            className: "py-1.5 text-left font-bold",
-                            children: [n.price * n.qty, " ج.م"],
-                          }),
-                        ],
-                      },
-                      s,
+                  children: [
+                    t.items.map((n, s) =>
+                      o.jsxs(
+                        "tr",
+                        {
+                          children: [
+                            o.jsx("td", {
+                              className: "py-1.5 font-bold",
+                              children: n.name,
+                            }),
+                            o.jsxs("td", {
+                              className: "py-1.5 text-center",
+                              children: [n.qty, " ", n.unitLabel || ""],
+                            }),
+                            o.jsxs("td", {
+                              className: "py-1.5 text-left font-bold",
+                              children: [n.price * n.qty, " ج.م"],
+                            }),
+                          ],
+                        },
+                        s,
+                      ),
                     ),
-                  ),
+                    /* the printed paper must add up: a stored invoice whose lines do not reach
+                       its total (an old row, an adjustment) shows the difference instead of
+                       leaving the customer to find it */
+                    (() => {
+                      const sum = (t.items || []).reduce((a, x) => a + Number(x.price || 0) * Number(x.qty || 0), 0);
+                      const diff = Number((Number(t.total || 0) - sum).toFixed(2));
+                      if (Math.abs(diff) < 0.005) return null;
+                      return o.jsxs("tr", {
+                        children: [
+                          o.jsx("td", { className: "py-1.5 font-bold text-slate-700", children: "تعديل / فرق على الفاتورة" }),
+                          o.jsx("td", { className: "py-1.5 text-center", children: "—" }),
+                          o.jsxs("td", { className: "py-1.5 text-left font-bold", children: [diff, " ج.م"] }),
+                        ],
+                      }, "__adj");
+                    })(),
+                  ],
                 }),
               ],
             }),
