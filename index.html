@@ -18,9 +18,9 @@
   var O="owner", E="employee";
   var CAPS={sell:[O,E],collect:[O,E],shift:[O,E],clients:[O,E],grooming:[O,E],
             refund:[O],expenses:[O],payables:[O],staff:[O],reports:[O],audit:[O],
-            settings:[O],inventory:[O],restore:[O],wipe:[O]};
+            settings:[O],inventory:[O],restore:[O],wipe:[O],homevisits:[O]};
   var SCREENS={dashboard:null,pos:"sell",sales:"reports",inventory:"inventory",payables:"payables",
-               clinic:"clients",grooming:"grooming",staff:"staff",expenses:"expenses",audit:"audit"};
+               clinic:"clients",grooming:"grooming",staff:"staff",expenses:"expenses",audit:"audit",homevisits:"homevisits"};
   function role(){try{return (window.__vetoraMode&&window.__vetoraMode.isOwner())?O:E}catch(e){return E}}
   function identified(){try{var w=window.__vetoraStaff&&window.__vetoraStaff.who();return !!(w&&String(w.name||"").trim())}catch(e){return false}}
   function shiftToday(){try{var s=JSON.parse(localStorage.getItem("vetora_shift_v5")||"{}");var d=new Date();var t=d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);return !!(s&&s.isOpen&&s.date===t)}catch(e){return false}}
@@ -22096,6 +22096,7 @@ const pb = {
     SIGNED: "vetora_staff_signed_v1",
     CLOUD: "vetora_cloud_cfg_v5",
     CLINIC_PROFILE: "vetora_clinic_profile_v5",
+    HOMEVISITS: "vetora_home_visits_v1",
   },
   On = {
     brandName: "Vetora",
@@ -22544,6 +22545,8 @@ function yb() {
     [_, W] = E.useState(() => ae.load(de.GROOMING, [])),
     [Q, ie] = E.useState(() => ae.load(de.SHIFT, xb)),
     [oe, S] = E.useState(() => ae.load(de.AUDIT, [])),
+    [__hv, __setHv] = E.useState(() => ae.load(de.HOMEVISITS, [])),
+    [__hvLink, __setHvLink] = E.useState(null),
     [z, q] = E.useState(() => ae.load(de.WASTE, [])),
     [Y, le] = E.useState(() => ae.load(de.STAFF, [])),
     [__att, __setAtt] = E.useState(() => {
@@ -22637,6 +22640,7 @@ function yb() {
     E.useEffect(() => ae.save(de.GROOMING, _), [_]),
     E.useEffect(() => ae.save(de.SHIFT, Q), [Q]),
     E.useEffect(() => ae.save(de.AUDIT, oe), [oe]),
+    E.useEffect(() => ae.save(de.HOMEVISITS, __hv), [__hv]),
     E.useEffect(() => ae.save(de.WASTE, z), [z]),
     E.useEffect(() => ae.save(de.STAFF, Y), [Y]),
     E.useEffect(() => ae.save(de.ATTENDANCE, __att), [__att]),
@@ -23200,6 +23204,7 @@ function yb() {
       { id: "clinic", label: "العيادة والعملاء", icon: up },
       { id: "grooming", label: "الجرومينج والاستقبال", icon: op },
       { id: "staff", label: "الأطباء والجرومرز", icon: K0 },
+      { id: "homevisits", label: "الزيارات المنزلية", icon: up },
       { id: "expenses", label: "المصاريف والأرباح", icon: M0 },
       {
         id: "audit",
@@ -23547,9 +23552,35 @@ function yb() {
               openSignIn: () => {
                 (__setSiCode(""), __setSiErr(""), __setSiOpen(!0));
               },
+              hvLink: __hvLink,
+              onSaleSaved: (sale) => {
+                const __id = String((sale && sale.id) || "");
+                const __v = __hvLink && __hvLink.visitId;
+                if (__id && __v) {
+                  __setHv((prev) =>
+                    (Array.isArray(prev) ? prev : []).map((x) =>
+                      x.id === __v
+                        ? { ...x, saleIds: Array.from(new Set([...(x.saleIds || []), __id])) }
+                        : x,
+                    ),
+                  );
+                  Bt &&
+                    Bt(
+                      "بيع من زيارة منزلية",
+                      "الزيارات المنزلية",
+                      `فاتورة ${String(sale.invoiceNum || "")} اتربطت بزيارة ${String((__hvLink && __hvLink.clientName) || "")}`,
+                      "info",
+                    );
+                }
+                __setHvLink(null);
+              },
             }),
           t === "sales" &&
             o.jsx(wb, {
+              /* the whole reports screen is owner-only (SCREENS.sales = reports = [O]), so the visit
+                 money shown here cannot reach an employee view. Gating on the live role instead would
+                 blank it out whenever the owner session had just lapsed. */
+              homeVisits: __hv,
               clients: P,
               payables: X,
               wasteLogs: z,
@@ -23653,6 +23684,23 @@ function yb() {
               todayStr: Ie,
             }),
           t === "audit" && o.jsx(Rb, { auditLogs: oe }),
+          t === "homevisits" &&
+            o.jsx(HvLog, {
+              visits: __hv,
+              setVisits: __setHv,
+              clients: P,
+              sales: L,
+              addAuditLog: Bt,
+              showToast: Be,
+              todayStr: Ie,
+              linked: __hvLink,
+              startSale: (row) => {
+                __setHvLink({ visitId: row.id, clientId: String(row.clientId || ""), clientName: String(row.clientName || "") });
+                if (row.clientId) Tt(String(row.clientId));
+                e("pos");
+                Be(`بيعة للزيارة: ${String(row.clientName || "")} — اختار الأصناف وكمّل الفاتورة`);
+              },
+            }),
         ],
       }),
       __siOpen &&
@@ -24943,6 +24991,8 @@ function bb({
   setSales: c,
   staffList: d,
   shift: __sh,
+  hvLink: __hv,
+  onSaleSaved: __hvSaved,
   onPrintReceipt: h,
   showToast: m,
   todayStr: g,
@@ -25267,6 +25317,7 @@ function bb({
         id: `sale-${Date.now()}`,
         invoiceNum: Y,
         shiftId: String((__sh && Number(__sh.openedAtMs)) || ""),
+        visitId: String((__hv && __hv.visitId) || ""),
         date: g,
         time: wr(),
         clientId: r || null,
@@ -25329,6 +25380,7 @@ function bb({
           })),
         ),
         c((xe) => [le, ...xe]),
+        __hvSaved && __hvSaved(le),
         e([]),
         n(""),
         m(`تم إصدار الفاتورة ${le.invoiceNum} وتحديث المخزن تلقائياً`),
@@ -26494,6 +26546,7 @@ function __ReorderList({ inventory: inv = [], onPick: pick }) {
 }
 function __PeriodReport({
   sales: t = [],
+  homeVisits: hvs = [],
   clients: cl = [],
   expenses: ex = [],
   payables: pb = [],
@@ -26587,6 +26640,23 @@ function __PeriodReport({
       if (String(x.id || "").startsWith("ip-pay-")) return;
       if (inR(x.date)) purchases += Number(x.amount || 0);
     });
+    /* home service money is external: it is profit, but it never entered the drawer and it is not a
+       sale. The margin on goods sold for a visit already sits inside gp through that sale, so it is
+       shown beside the fee and never added again. */
+    const hvIn = (hvs || []).filter((v) => v && v.status !== "cancelled" && inR(v.date));
+    const hvFee = hvIn.reduce((a, v) => a + Number(v.fee || 0), 0);
+    const hvCash = hvIn.filter((v) => v.method === "كاش").reduce((a, v) => a + Number(v.fee || 0), 0);
+    const hvVisa = hvIn.filter((v) => v.method === "فيزا").reduce((a, v) => a + Number(v.fee || 0), 0);
+    const hvInsta = hvIn.filter((v) => v.method === "إنستاباي").reduce((a, v) => a + Number(v.fee || 0), 0);
+    let hvMargin = 0;
+    inS.forEach((s) => {
+      if (!s.visitId) return;
+      (s.items || []).forEach((it) => {
+        const x = __lc(it),
+          rev = Number(it.price) * Number(it.qty);
+        if (x.k) hvMargin += rev - x.c;
+      });
+    });
     let gp = 0,
       unkRev = 0;
     inS.forEach((s) =>
@@ -26612,9 +26682,16 @@ function __PeriodReport({
       gp: Number(gp.toFixed(2)),
       unkRev: Number(unkRev.toFixed(2)),
       net: Number((gp - expTotal - waste).toFixed(2)),
+      hvCount: hvIn.length,
+      hvFee: Number(hvFee.toFixed(2)),
+      hvCash: Number(hvCash.toFixed(2)),
+      hvVisa: Number(hvVisa.toFixed(2)),
+      hvInsta: Number(hvInsta.toFixed(2)),
+      hvMargin: Number(hvMargin.toFixed(2)),
+      netAll: Number((gp - expTotal - waste + hvFee).toFixed(2)),
       drawerNet: Number((cash - expDrawer - drawerSup).toFixed(2)),
     };
-  }, [t, ex, pb, wl, ip, mode, win.from, win.to, td, sh]);
+  }, [t, hvs, ex, pb, wl, ip, mode, win.from, win.to, td, sh]);
   const docRows = E.useMemo(() => {
     const m = {};
     (cl || []).forEach((c) =>
@@ -26712,12 +26789,25 @@ function __PeriodReport({
             fmt(data.net),
             "text-emerald-400",
           ),
+          card("أرباح الزيارات المنزلية (خارج الدرج)", fmt(data.hvFee) + (data.hvCount ? " (" + data.hvCount + ")" : ""), "text-emerald-400"),
+          card("صافي الربح شامل الزيارات", fmt(data.netAll), "text-emerald-400"),
           card("كاش", fmt(data.cash), "text-white"),
           card("فيزا", fmt(data.visa), "text-white"),
           card("إنستاباي", fmt(data.insta), "text-white"),
           card("صافي الدرج في الفترة", fmt(data.drawerNet), "text-white"),
         ],
       }),
+      (data.hvFee > 0 || data.hvMargin > 0) &&
+        o.jsx("p", {
+          className: "text-[11px] text-[#5D82B5]",
+          children:
+            "الزيارات المنزلية: " +
+            fmt(data.hvFee) +
+            " خدمة (كاش " + fmt(data.hvCash) + " • فيزا " + fmt(data.hvVisa) + " • إنستاباي " + fmt(data.hvInsta) + ") — بره الدرج والكاش فوق." +
+            (data.hvMargin > 0
+              ? " وهامش مبيعات الزيارات " + fmt(data.hvMargin) + " محسوب جوّه الربح الإجمالي مرة واحدة."
+              : ""),
+        }),
       data.unkRev > 0 &&
         o.jsx("p", {
           className: "text-[11px] text-[#5D82B5]",
@@ -27250,6 +27340,7 @@ function wb({
   showToast: y,
   todayStr: b,
   noPin: __noPin = !1,
+  homeVisits: __hvA = [],
 }) {
   const [w, x] = E.useState("today"),
     [p, f] = E.useState(b.slice(0, 7) + "-01"),
@@ -27998,6 +28089,7 @@ function wb({
       (k === "all" || k === "overview") &&
         o.jsx(__PeriodReport, {
           sales: t,
+          homeVisits: __hvA,
           clients: __cls,
           expenses: r,
           payables: __pay,
@@ -38354,6 +38446,213 @@ function Tb({
       }),
     ],
   });
+}
+/* Home visits: owner-only log. The visit row carries the fee and how it was paid; the goods
+   taken for a visit are an ordinary sale from the same screen (stage 2), so stock and the drawer
+   move exactly as they do for a shop sale and nothing is counted twice. */
+function HvLog({ visits: t, setVisits: e, clients: n, sales: q, addAuditLog: r, showToast: a, todayStr: i, startSale: sv }) {
+  const [f, F] = E.useState({
+    date: i,
+    clientId: "",
+    clientName: "",
+    petName: "",
+    address: "",
+    doctor: "",
+    kind: "كشف منزلي",
+    fee: "",
+    method: "كاش",
+    note: "",
+  });
+  const set = (k, v) => F((x) => ({ ...x, [k]: v }));
+  const rows = Array.isArray(t) ? t : [];
+  const live = rows.filter((x) => x && x.status !== "cancelled");
+  const total = live.reduce((s, x) => s + Number(x.fee || 0), 0);
+  const byMethod = (m) => live.filter((x) => x.method === m).reduce((s, x) => s + Number(x.fee || 0), 0);
+  /* the goods taken for a visit are an ordinary sale: its money and its stock move exactly as a
+     shop sale, and the sales report counts it there. This screen only shows it beside the visit so
+     the two cannot be read as double counting. */
+  const saleOf = (id) => (Array.isArray(q) ? q : []).find((x) => x && String(x.id) === String(id));
+  const linkedOf = (row) => (row.saleIds || []).map(saleOf).filter(Boolean);
+  const linkedTotal = (row) => linkedOf(row).reduce((s, x) => s + Number(x.total || 0), 0);
+  const linkedAll = live.reduce((s, x) => s + linkedTotal(x), 0);
+  const money = (v) => Number(v || 0).toLocaleString();
+  const save = (ev) => {
+    ev.preventDefault();
+    const fee = Number(f.fee) || 0;
+    const name = String(f.clientName || "").trim();
+    if (!name) return a("اكتب اسم العميل", "error");
+    if (!(fee > 0)) return a("اكتب قيمة الزيارة", "error");
+    const by = (() => { try { return String((window.__vetoraStaff.who() || {}).name || "") } catch (err) { return "" } })();
+    const row = {
+      id: `hv-${Date.now()}`,
+      date: String(f.date || i),
+      clientId: String(f.clientId || ""),
+      clientName: name,
+      petName: String(f.petName || "").trim(),
+      address: String(f.address || "").trim(),
+      doctor: String(f.doctor || "").trim(),
+      kind: String(f.kind || "كشف منزلي"),
+      fee: fee,
+      method: String(f.method || "كاش"),
+      note: String(f.note || "").trim(),
+      saleIds: [],
+      status: "paid",
+      paidAt: new Date().toISOString(),
+      by: by,
+    };
+    e((prev) => [row, ...(Array.isArray(prev) ? prev : [])]);
+    if (r) r("زيارة منزلية", "الزيارات المنزلية", `زيارة ${name} — ${row.kind} — ${money(fee)} ج.م (${row.method})`, "info");
+    a("اتسجلت الزيارة");
+    F((x) => ({ ...x, clientId: "", clientName: "", petName: "", address: "", fee: "", note: "" }));
+  };
+  const cancel = (row) => {
+    /* a visit that already has invoices cannot just be cancelled: the sale moved stock and drawer
+       money as a normal sale, so it has to be refunded from the sales screen first. */
+    if ((row.saleIds || []).length) {
+      a("الزيارة عليها فواتير — اعمل مرتجع للفاتورة الأول من شاشة المبيعات");
+      return;
+    }
+    e((prev) => (Array.isArray(prev) ? prev : []).map((x) => (x.id === row.id ? { ...x, status: "cancelled", cancelledAt: new Date().toISOString() } : x)));
+    if (r) r("إلغاء زيارة منزلية", "الزيارات المنزلية", `اتلغت زيارة ${row.clientName} — ${money(row.fee)} ج.م`, "warning");
+    a("اتلغت الزيارة");
+  };
+  const label = (x) => o.jsx("label", { className: "block text-xs font-bold text-[#94B8E8] mb-1.5", children: x });
+  /* the visits report: its own window, its own money. The service fee never touched the clinic
+     drawer, and the margin of a linked sale is already counted by the shop's sales report, so the
+     combined line adds the fee to that margin once. */
+  const [per, setPer] = E.useState("month");
+  const rp = (() => {
+    const now = new Date(i + "T00:00:00");
+    const iso = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    const back = (now.getDay() + 1) % 7;
+    const sat = new Date(now.getFullYear(), now.getMonth(), now.getDate() - back);
+    if (per === "today") return { from: iso(now), to: iso(now), label: "النهاردة" };
+    if (per === "week") return { from: iso(sat), to: iso(now), label: "الأسبوع ده" };
+    if (per === "lastmonth") return { from: iso(new Date(now.getFullYear(), now.getMonth() - 1, 1)), to: iso(new Date(now.getFullYear(), now.getMonth(), 0)), label: "الشهر اللي فات" };
+    if (per === "all") return { from: "", to: "9999-12-31", label: "كل الفترات" };
+    return { from: iso(new Date(now.getFullYear(), now.getMonth(), 1)), to: iso(now), label: "الشهر ده" };
+  })();
+  const inPer = (d) => { const v = String(d || ""); return v >= rp.from && v <= rp.to; };
+  const repRows = rows.filter((x) => inPer(x.date));
+  const repLive = repRows.filter((x) => x.status !== "cancelled");
+  const repFee = (k) => repLive.filter((x) => !k || x.kind === k).reduce((s2, x) => s2 + Number(x.fee || 0), 0);
+  const repCount = (k) => repLive.filter((x) => !k || x.kind === k).length;
+  const repM = (m) => repLive.filter((x) => x.method === m).reduce((s2, x) => s2 + Number(x.fee || 0), 0);
+  const repSales = repLive.flatMap((x) => linkedOf(x));
+  const repSalesTotal = repSales.reduce((s2, x) => s2 + Number(x.total || 0), 0);
+  const repMargin = repSales.reduce((s2, x) => s2 + (x.items || []).reduce((s3, it) => { const c = __lc(it); return c.k ? s3 + Number(it.price) * Number(it.qty) - c.c : s3; }, 0), 0);
+  const repCard = (lab, val, tone) => o.jsxs("div", { className: "rounded-2xl border border-[#1E498A]/60 bg-[#030D21] p-3", children: [
+    o.jsx("span", { className: "block text-[11px] font-bold text-[#94B8E8]", children: lab }),
+    o.jsx("span", { className: "block mt-1 text-lg font-black " + (tone || "text-white"), children: val }),
+  ] });
+  return o.jsxs("div", { className: "space-y-4", children: [
+    o.jsxs("div", { className: "vetora-card p-5 rounded-2xl space-y-4", children: [
+      o.jsxs("div", { className: "flex items-center justify-between gap-3 flex-wrap", children: [
+        o.jsx("h2", { className: "text-lg font-black text-white", children: "زيارة منزلية جديدة" }),
+        o.jsx("span", { className: "text-[11px] font-bold text-[#94B8E8]", children: "الكشف والإجراء في الزيارة أرباح خارجية بره درج العيادة" }),
+      ] }),
+      o.jsxs("form", { onSubmit: save, className: "grid grid-cols-1 md:grid-cols-3 gap-3", children: [
+        o.jsxs("div", { children: [label("التاريخ"), o.jsx("input", { type: "date", value: f.date, onChange: (x) => set("date", x.target.value), className: "w-full px-3 py-2 rounded-xl vetora-input" })] }),
+        o.jsxs("div", { children: [label("العميل"), o.jsxs("select", { value: f.clientId, onChange: (x) => { const v = x.target.value; const c = (n || []).find((y) => y.id === v); F((q) => ({ ...q, clientId: v, clientName: c ? String(c.name || "") : q.clientName })) }, className: "w-full px-3 py-2 rounded-xl vetora-input", children: [
+          o.jsx("option", { value: "", children: "-- عميل جديد / اكتب الاسم --" }),
+          ...(n || []).map((c) => o.jsx("option", { value: c.id, children: c.name })),
+        ] })] }),
+        o.jsxs("div", { children: [label("اسم العميل"), o.jsx("input", { type: "text", value: f.clientName, onChange: (x) => set("clientName", x.target.value), className: "w-full px-3 py-2 rounded-xl vetora-input" })] }),
+        o.jsxs("div", { children: [label("اسم الحيوان (اختياري)"), o.jsx("input", { type: "text", value: f.petName, onChange: (x) => set("petName", x.target.value), className: "w-full px-3 py-2 rounded-xl vetora-input" })] }),
+        o.jsxs("div", { children: [label("العنوان"), o.jsx("input", { type: "text", value: f.address, onChange: (x) => set("address", x.target.value), className: "w-full px-3 py-2 rounded-xl vetora-input" })] }),
+        o.jsxs("div", { children: [label("الطبيب"), o.jsx("input", { type: "text", value: f.doctor, onChange: (x) => set("doctor", x.target.value), className: "w-full px-3 py-2 rounded-xl vetora-input" })] }),
+        o.jsxs("div", { children: [label("نوع الزيارة"), o.jsxs("select", { value: f.kind, onChange: (x) => set("kind", x.target.value), className: "w-full px-3 py-2 rounded-xl vetora-input", children: [
+          o.jsx("option", { value: "كشف منزلي", children: "كشف منزلي" }),
+          o.jsx("option", { value: "إجراء منزلي", children: "إجراء منزلي" }),
+        ] })] }),
+        o.jsxs("div", { children: [label("قيمة الزيارة (ج.م)"), o.jsx("input", { type: "number", min: "0", value: f.fee, onChange: (x) => set("fee", x.target.value), className: "w-full px-3 py-2 rounded-xl vetora-input font-bold" })] }),
+        o.jsxs("div", { children: [label("طريقة الدفع"), o.jsxs("select", { value: f.method, onChange: (x) => set("method", x.target.value), className: "w-full px-3 py-2 rounded-xl vetora-input", children: [
+          o.jsx("option", { value: "كاش", children: "كاش" }),
+          o.jsx("option", { value: "فيزا", children: "فيزا" }),
+          o.jsx("option", { value: "إنستاباي", children: "إنستاباي" }),
+        ] })] }),
+        o.jsxs("div", { className: "md:col-span-2", children: [label("ملاحظة"), o.jsx("input", { type: "text", value: f.note, onChange: (x) => set("note", x.target.value), className: "w-full px-3 py-2 rounded-xl vetora-input" })] }),
+        o.jsx("div", { className: "flex items-end", children: o.jsx("button", { type: "submit", className: "w-full px-4 py-2.5 rounded-xl vetora-btn-primary text-white font-bold text-sm", children: "سجّل الزيارة" }) }),
+      ] }),
+    ] }),
+    o.jsxs("div", { className: "vetora-card p-5 rounded-2xl space-y-3", children: [
+      o.jsxs("div", { className: "flex items-center justify-between gap-3 flex-wrap", children: [
+        o.jsx("h3", { className: "text-base font-black text-white", children: "سجل الزيارات" }),
+        o.jsxs("div", { className: "flex gap-3 text-[11px] font-bold text-[#94B8E8] flex-wrap", children: [
+          o.jsxs("span", { children: ["عدد الزيارات: ", String(live.length)] }),
+          o.jsxs("span", { children: ["إجمالي الزيارات: ", money(total), " ج.م"] }),
+          o.jsxs("span", { children: ["كاش: ", money(byMethod("كاش")), " ج.م"] }),
+          o.jsxs("span", { children: ["فيزا: ", money(byMethod("فيزا")), " ج.م"] }),
+          o.jsxs("span", { children: ["إنستاباي: ", money(byMethod("إنستاباي")), " ج.م"] }),
+          o.jsxs("span", { children: ["مبيعات مرتبطة: ", money(linkedAll), " ج.م"] }),
+          o.jsxs("span", { className: "text-white", children: ["الإجمالي المجمع: ", money(total + linkedAll), " ج.م"] }),
+        ] }),
+      ] }),
+      rows.length === 0
+        ? o.jsx("p", { className: "text-sm text-[#94B8E8]", children: "مفيش زيارات منزلية مسجلة لحد دلوقتي" })
+        : o.jsx("div", { className: "overflow-x-auto", children: o.jsxs("table", { className: "w-full text-xs", children: [
+            o.jsx("thead", { children: o.jsxs("tr", { className: "text-[#94B8E8]", children: [
+              o.jsx("th", { className: "text-right p-2", children: "التاريخ" }),
+              o.jsx("th", { className: "text-right p-2", children: "العميل" }),
+              o.jsx("th", { className: "text-right p-2", children: "النوع" }),
+              o.jsx("th", { className: "text-right p-2", children: "الطبيب" }),
+              o.jsx("th", { className: "text-right p-2", children: "القيمة" }),
+              o.jsx("th", { className: "text-right p-2", children: "الدفع" }),
+              o.jsx("th", { className: "text-right p-2", children: "مبيعات الزيارة" }),
+              o.jsx("th", { className: "text-right p-2", children: "الحالة" }),
+              o.jsx("th", { className: "text-right p-2", children: "" }),
+            ] }) }),
+            o.jsx("tbody", { children: rows.map((x) => o.jsxs("tr", { className: "border-t border-[#1E498A]/40 text-white", children: [
+              o.jsx("td", { className: "p-2", children: String(x.date || "") }),
+              o.jsxs("td", { className: "p-2", children: [String(x.clientName || ""), x.petName ? ` — ${x.petName}` : ""] }),
+              o.jsx("td", { className: "p-2", children: String(x.kind || "") }),
+              o.jsx("td", { className: "p-2", children: String(x.doctor || "—") }),
+              o.jsxs("td", { className: "p-2 font-bold", children: [money(x.fee), " ج.م"] }),
+              o.jsx("td", { className: "p-2", children: String(x.method || "") }),
+              o.jsxs("td", { className: "p-2", children: [
+                x.status === "cancelled"
+                  ? "—"
+                  : o.jsxs("div", { className: "flex items-center gap-2 flex-wrap", children: [
+                      o.jsxs("span", { children: [String(linkedOf(x).length), " فاتورة", linkedOf(x).length ? ` — ${money(linkedTotal(x))} ج.م` : ""] }),
+                      sv ? o.jsx("button", { onClick: () => sv(x), className: "px-2 py-1 rounded-lg bg-[#0077FF]/20 border border-[#0077FF]/50 text-[#66B8FF] font-bold", children: "بيعة للزيارة" }) : null,
+                    ] }),
+              ] }),
+              o.jsx("td", { className: "p-2", children: x.status === "cancelled" ? "ملغاة" : "مدفوعة" }),
+              o.jsx("td", { className: "p-2", children: x.status === "cancelled" ? null : o.jsx("button", { onClick: () => cancel(x), className: "px-2 py-1 rounded-lg bg-rose-500/20 border border-rose-500/40 text-rose-300 font-bold", children: "إلغاء" }) }),
+            ] }, x.id)) }),
+          ] }) }),
+    ] }),
+    o.jsxs("div", { className: "vetora-card p-5 rounded-2xl space-y-4", children: [
+      o.jsxs("div", { className: "flex items-center justify-between gap-3 flex-wrap", children: [
+        o.jsx("h3", { className: "text-base font-black text-white", children: "تقرير الزيارات المنزلية" }),
+        o.jsx("span", { className: "text-[11px] font-bold text-[#94B8E8]", children: "فلوس الخدمة بره درج العيادة — وهامش المبيعات محسوب في تقرير المبيعات" }),
+      ] }),
+      o.jsxs("div", { className: "flex flex-wrap gap-2", children: [
+        { id: "today", label: "النهاردة" },
+        { id: "week", label: "الأسبوع ده" },
+        { id: "month", label: "الشهر ده" },
+        { id: "lastmonth", label: "الشهر اللي فات" },
+        { id: "all", label: "كل الفترات" },
+      ].map((op) => o.jsx("button", {
+        onClick: () => setPer(op.id),
+        className: "px-3 py-1.5 rounded-xl text-xs font-extrabold " + (per === op.id ? "vetora-btn-primary text-white" : "bg-[#030D21] text-[#94B8E8] border border-[#1E498A]/60"),
+        children: op.label,
+      }, op.id)) }),
+      o.jsxs("div", { className: "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3", children: [
+        repCard("عدد الزيارات", String(repCount()) + " (" + rp.label + ")"),
+        repCard("كشف منزلي", money(repFee("كشف منزلي")) + " ج.م (" + String(repCount("كشف منزلي")) + ")"),
+        repCard("إجراء منزلي", money(repFee("إجراء منزلي")) + " ج.م (" + String(repCount("إجراء منزلي")) + ")"),
+        repCard("إجمالي الخدمة", money(repFee()) + " ج.م", "text-emerald-400"),
+        repCard("كاش", money(repM("كاش")) + " ج.م"),
+        repCard("فيزا", money(repM("فيزا")) + " ج.م"),
+        repCard("إنستاباي", money(repM("إنستاباي")) + " ج.م"),
+        repCard("مبيعات مرتبطة", money(repSalesTotal) + " ج.م (" + String(repSales.length) + " فاتورة)"),
+        repCard("هامش المبيعات المرتبطة", money(repMargin) + " ج.م", "text-[#00A3FF]"),
+        repCard("الإجمالي المجمع", money(repFee() + repSalesTotal) + " ج.م", "text-white"),
+      ] }),
+      o.jsx("p", { className: "text-[11px] text-[#5D82B5]", children: "الإجمالي المجمع = خدمة الزيارات + مبيعاتها مرة واحدة. الخدمة مش داخلة الدرج، وهامش المبيعات متسجل في تقرير المبيعات العادي فمفيش عد مرتين." }),
+    ] }),
+  ] });
 }
 function Rb({ auditLogs: t }) {
   const [e, r] = E.useState("الكل"),

@@ -18,9 +18,9 @@
   var BRANCH_SHARED = 'shared';
   var ROLE_KEY = 'vetora_role_v1';
   var SHARED_KEYS = ['clients', 'inventory', 'grooming', 'sales', 'shift', 'clinicProfile', 'staffRoster', 'attendance', 'stockCounts', 'petSpecies'];
-  var OWNER_KEYS = ['expenses', 'payables', 'movements', 'auditLogs', 'wasteLogs', 'staffList', 'instapayPurchases', 'backups'];
+  var OWNER_KEYS = ['expenses', 'payables', 'movements', 'auditLogs', 'wasteLogs', 'staffList', 'instapayPurchases', 'backups', 'homeVisits'];
   var SALES_WINDOW_DAYS = 30;
-  var ARRAYS = ['clients', 'inventory', 'payables', 'sales', 'expenses', 'grooming', 'auditLogs', 'wasteLogs', 'staffList', 'instapayPurchases', 'movements', 'backups', 'staffRoster', 'attendance', 'stockCounts', 'petSpecies'];
+  var ARRAYS = ['clients', 'inventory', 'payables', 'sales', 'expenses', 'grooming', 'auditLogs', 'wasteLogs', 'staffList', 'instapayPurchases', 'movements', 'backups', 'staffRoster', 'attendance', 'stockCounts', 'petSpecies', 'homeVisits'];
   var OBJS = ['shift', 'clinicProfile'];
   var LS = {
     clients: 'vetora_clients_v5',
@@ -41,7 +41,8 @@
     attendance: 'vetora_attendance_v1',
     /* a physical shelf count: its own rows, never a write to inventory.quantity */
     stockCounts: 'vetora_stock_counts_v1',
-    petSpecies: 'vetora_pet_species_v1'
+    petSpecies: 'vetora_pet_species_v1',
+    homeVisits: 'vetora_home_visits_v1'
   };
   var WS_KEY = 'vetora_workspace_code';
   var AUTH_KEY = 'vetora_auth_session_v1';
