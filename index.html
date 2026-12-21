@@ -18,9 +18,9 @@
   var O="owner", E="employee";
   var CAPS={sell:[O,E],collect:[O,E],shift:[O,E],clients:[O,E],grooming:[O,E],
             refund:[O],expenses:[O],payables:[O],staff:[O],reports:[O],audit:[O],
-            settings:[O],inventory:[O],restore:[O],wipe:[O],homevisits:[O]};
+            settings:[O],inventory:[O],restore:[O],wipe:[O]};
   var SCREENS={dashboard:null,pos:"sell",sales:"reports",inventory:"inventory",payables:"payables",
-               clinic:"clients",grooming:"grooming",staff:"staff",expenses:"expenses",audit:"audit",homevisits:"homevisits"};
+               clinic:"clients",grooming:"grooming",staff:"staff",expenses:"expenses",audit:"audit"};
   function role(){try{return (window.__vetoraMode&&window.__vetoraMode.isOwner())?O:E}catch(e){return E}}
   function identified(){try{var w=window.__vetoraStaff&&window.__vetoraStaff.who();return !!(w&&String(w.name||"").trim())}catch(e){return false}}
   function shiftToday(){try{var s=JSON.parse(localStorage.getItem("vetora_shift_v5")||"{}");var d=new Date();var t=d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);return !!(s&&s.isOpen&&s.date===t)}catch(e){return false}}
@@ -22096,7 +22096,6 @@ const pb = {
     SIGNED: "vetora_staff_signed_v1",
     CLOUD: "vetora_cloud_cfg_v5",
     CLINIC_PROFILE: "vetora_clinic_profile_v5",
-    HOMEVISITS: "vetora_home_visits_v1",
   },
   On = {
     brandName: "Vetora",
@@ -22315,9 +22314,6 @@ const pb = {
       )
       .reduce((n, m) => n + Number(m.amount || 0), 0),
   __inWin = (r, sh, td) => {
-    /* a sale carries the identity of the shift it was rung in; a merge that moves the open time
-       must never move that sale out of its own shift */
-    if (r && r.shiftId && sh && Number(sh.openedAtMs) > 0 && String(r.shiftId) === String(sh.openedAtMs)) return true;
     if (sh && sh.isOpen && Number(sh.openedAtMs) > 0) {
       const ms = __recMs(r);
       if (isFinite(ms)) return ms >= Number(sh.openedAtMs);
@@ -22545,8 +22541,6 @@ function yb() {
     [_, W] = E.useState(() => ae.load(de.GROOMING, [])),
     [Q, ie] = E.useState(() => ae.load(de.SHIFT, xb)),
     [oe, S] = E.useState(() => ae.load(de.AUDIT, [])),
-    [__hv, __setHv] = E.useState(() => ae.load(de.HOMEVISITS, [])),
-    [__hvLink, __setHvLink] = E.useState(null),
     [z, q] = E.useState(() => ae.load(de.WASTE, [])),
     [Y, le] = E.useState(() => ae.load(de.STAFF, [])),
     [__att, __setAtt] = E.useState(() => {
@@ -22640,79 +22634,6 @@ function yb() {
     E.useEffect(() => ae.save(de.GROOMING, _), [_]),
     E.useEffect(() => ae.save(de.SHIFT, Q), [Q]),
     E.useEffect(() => ae.save(de.AUDIT, oe), [oe]),
-    E.useEffect(() => ae.save(de.HOMEVISITS, __hv), [__hv]),
-    /* every screen that has rows worth taking out publishes them here, with fixed columns and a
-       line saying what the file covers. The reports screen publishes its own period-aware set. */
-    E.useEffect(() => {
-      if (t === "sales") return;
-      const __tok = "__vt_app_" + Math.random().toString(36).slice(2);
-      const __mk = () => {
-        if (t === "homevisits") {
-          const rows = (Array.isArray(__hv) ? __hv : []).filter((x) => x && x.status !== "cancelled");
-          return {
-            title: "فيتورا — الزيارات المنزلية",
-            fileName: "vetora-home-visits",
-            meta: { period: "كل الزيارات المسجلة", filter: "بدون فلتر", covers: "كل زيارة غير ملغاة — الزيارات الملغاة مش داخلة" },
-            sections: [{
-              name: "الزيارات المنزلية",
-              columns: ["التاريخ", "العميل", "الحيوان", "النوع", "الطبيب", "القيمة", "طريقة الدفع", "الفواتير المرتبطة", "الحالة", "ملاحظة"],
-              rows: rows.map((x) => [x.date, x.clientName, x.petName || "", x.kind, x.doctor || "", Number(x.fee || 0), String(x.method || ""), (x.saleIds || []).length, x.status === "paid" ? "مدفوعة" : "تمت", x.note || ""]),
-            }],
-          };
-        }
-        if (t === "inventory") {
-          const rows = Array.isArray(B) ? B : [];
-          return {
-            title: "فيتورا — المخزن",
-            fileName: "vetora-inventory",
-            meta: { period: "الحال دلوقتي", filter: "بدون فلتر", covers: "كل الأصناف في المخزن بأرصدتها الحالية" },
-            sections: [{
-              name: "المخزن",
-              columns: ["الصنف", "القسم", "سعر البيع", "سعر الشراء", "الكمية", "قيمة المخزون بالتكلفة"],
-              rows: rows.map((x) => [x.name, x.department || "", Number(x.sellPrice || 0), Number(x.buyPrice || 0), Number(x.quantity || 0), Number(((Number(x.buyPrice) || 0) * (Number(x.quantity) || 0)).toFixed(2))]),
-            }],
-          };
-        }
-        if (t === "clinic") {
-          const rows = Array.isArray(P) ? P : [];
-          return {
-            title: "فيتورا — العملاء",
-            fileName: "vetora-clients",
-            meta: { period: "كل العملاء المسجلين", filter: "بدون فلتر", covers: "كل عميل عندك ورصيده وعدد زياراته" },
-            sections: [{
-              name: "العملاء",
-              columns: ["الاسم", "الهاتف", "عليه (ج.م)", "عدد الزيارات", "آخر زيارة"],
-              rows: rows.map((x) => {
-                const vs = Array.isArray(x.visits) ? x.visits : [];
-                const last = vs.map((v) => String(v.date || "")).sort().pop() || "";
-                return [x.name, x.phone || "", Number(x.balanceDue || 0), vs.length, last];
-              }),
-            }],
-          };
-        }
-        if (t === "expenses") {
-          const rows = Array.isArray(Z) ? Z : [];
-          return {
-            title: "فيتورا — المصروفات",
-            fileName: "vetora-expenses",
-            meta: { period: "كل المصروفات المسجلة", filter: "بدون فلتر", covers: "كل مصروف مسجل بمصدره" },
-            sections: [{
-              name: "المصروفات",
-              columns: ["التاريخ", "النوع", "المبلغ", "المصدر", "ملاحظة"],
-              rows: rows.map((x) => [x.date, x.type || x.category || "", Number(x.amount || 0), x.source || "", x.note || ""]),
-            }],
-          };
-        }
-        return null;
-      };
-      window.__vetoraExportSections = __mk;
-      window.__vetoraExportToken = __tok;
-      return () => {
-        if (window.__vetoraExportToken === __tok) {
-          try { delete window.__vetoraExportSections } catch (e) { window.__vetoraExportSections = void 0 }
-        }
-      };
-    }, [t, __hv, B, P, Z]),
     E.useEffect(() => ae.save(de.WASTE, z), [z]),
     E.useEffect(() => ae.save(de.STAFF, Y), [Y]),
     E.useEffect(() => ae.save(de.ATTENDANCE, __att), [__att]),
@@ -23276,7 +23197,6 @@ function yb() {
       { id: "clinic", label: "العيادة والعملاء", icon: up },
       { id: "grooming", label: "الجرومينج والاستقبال", icon: op },
       { id: "staff", label: "الأطباء والجرومرز", icon: K0 },
-      { id: "homevisits", label: "الزيارات المنزلية", icon: up },
       { id: "expenses", label: "المصاريف والأرباح", icon: M0 },
       {
         id: "audit",
@@ -23624,35 +23544,9 @@ function yb() {
               openSignIn: () => {
                 (__setSiCode(""), __setSiErr(""), __setSiOpen(!0));
               },
-              hvLink: __hvLink,
-              onSaleSaved: (sale) => {
-                const __id = String((sale && sale.id) || "");
-                const __v = __hvLink && __hvLink.visitId;
-                if (__id && __v) {
-                  __setHv((prev) =>
-                    (Array.isArray(prev) ? prev : []).map((x) =>
-                      x.id === __v
-                        ? { ...x, saleIds: Array.from(new Set([...(x.saleIds || []), __id])) }
-                        : x,
-                    ),
-                  );
-                  Bt &&
-                    Bt(
-                      "بيع من زيارة منزلية",
-                      "الزيارات المنزلية",
-                      `فاتورة ${String(sale.invoiceNum || "")} اتربطت بزيارة ${String((__hvLink && __hvLink.clientName) || "")}`,
-                      "info",
-                    );
-                }
-                __setHvLink(null);
-              },
             }),
           t === "sales" &&
             o.jsx(wb, {
-              /* the whole reports screen is owner-only (SCREENS.sales = reports = [O]), so the visit
-                 money shown here cannot reach an employee view. Gating on the live role instead would
-                 blank it out whenever the owner session had just lapsed. */
-              homeVisits: __hv,
               clients: P,
               payables: X,
               wasteLogs: z,
@@ -23756,23 +23650,6 @@ function yb() {
               todayStr: Ie,
             }),
           t === "audit" && o.jsx(Rb, { auditLogs: oe }),
-          t === "homevisits" &&
-            o.jsx(HvLog, {
-              visits: __hv,
-              setVisits: __setHv,
-              clients: P,
-              sales: L,
-              addAuditLog: Bt,
-              showToast: Be,
-              todayStr: Ie,
-              linked: __hvLink,
-              startSale: (row) => {
-                __setHvLink({ visitId: row.id, clientId: String(row.clientId || ""), clientName: String(row.clientName || "") });
-                if (row.clientId) Tt(String(row.clientId));
-                e("pos");
-                Be(`بيعة للزيارة: ${String(row.clientName || "")} — اختار الأصناف وكمّل الفاتورة`);
-              },
-            }),
         ],
       }),
       __siOpen &&
@@ -25063,8 +24940,6 @@ function bb({
   setSales: c,
   staffList: d,
   shift: __sh,
-  hvLink: __hv,
-  onSaleSaved: __hvSaved,
   onPrintReceipt: h,
   showToast: m,
   todayStr: g,
@@ -25388,8 +25263,6 @@ function bb({
       const le = {
         id: `sale-${Date.now()}`,
         invoiceNum: Y,
-        shiftId: String((__sh && Number(__sh.openedAtMs)) || ""),
-        visitId: String((__hv && __hv.visitId) || ""),
         date: g,
         time: wr(),
         clientId: r || null,
@@ -25452,7 +25325,6 @@ function bb({
           })),
         ),
         c((xe) => [le, ...xe]),
-        __hvSaved && __hvSaved(le),
         e([]),
         n(""),
         m(`تم إصدار الفاتورة ${le.invoiceNum} وتحديث المخزن تلقائياً`),
@@ -26618,7 +26490,6 @@ function __ReorderList({ inventory: inv = [], onPick: pick }) {
 }
 function __PeriodReport({
   sales: t = [],
-  homeVisits: hvs = [],
   clients: cl = [],
   expenses: ex = [],
   payables: pb = [],
@@ -26712,23 +26583,6 @@ function __PeriodReport({
       if (String(x.id || "").startsWith("ip-pay-")) return;
       if (inR(x.date)) purchases += Number(x.amount || 0);
     });
-    /* home service money is external: it is profit, but it never entered the drawer and it is not a
-       sale. The margin on goods sold for a visit already sits inside gp through that sale, so it is
-       shown beside the fee and never added again. */
-    const hvIn = (hvs || []).filter((v) => v && v.status !== "cancelled" && inR(v.date));
-    const hvFee = hvIn.reduce((a, v) => a + Number(v.fee || 0), 0);
-    const hvCash = hvIn.filter((v) => v.method === "كاش").reduce((a, v) => a + Number(v.fee || 0), 0);
-    const hvVisa = hvIn.filter((v) => v.method === "فيزا").reduce((a, v) => a + Number(v.fee || 0), 0);
-    const hvInsta = hvIn.filter((v) => v.method === "إنستاباي").reduce((a, v) => a + Number(v.fee || 0), 0);
-    let hvMargin = 0;
-    inS.forEach((s) => {
-      if (!s.visitId) return;
-      (s.items || []).forEach((it) => {
-        const x = __lc(it),
-          rev = Number(it.price) * Number(it.qty);
-        if (x.k) hvMargin += rev - x.c;
-      });
-    });
     let gp = 0,
       unkRev = 0;
     inS.forEach((s) =>
@@ -26754,16 +26608,9 @@ function __PeriodReport({
       gp: Number(gp.toFixed(2)),
       unkRev: Number(unkRev.toFixed(2)),
       net: Number((gp - expTotal - waste).toFixed(2)),
-      hvCount: hvIn.length,
-      hvFee: Number(hvFee.toFixed(2)),
-      hvCash: Number(hvCash.toFixed(2)),
-      hvVisa: Number(hvVisa.toFixed(2)),
-      hvInsta: Number(hvInsta.toFixed(2)),
-      hvMargin: Number(hvMargin.toFixed(2)),
-      netAll: Number((gp - expTotal - waste + hvFee).toFixed(2)),
       drawerNet: Number((cash - expDrawer - drawerSup).toFixed(2)),
     };
-  }, [t, hvs, ex, pb, wl, ip, mode, win.from, win.to, td, sh]);
+  }, [t, ex, pb, wl, ip, mode, win.from, win.to, td, sh]);
   const docRows = E.useMemo(() => {
     const m = {};
     (cl || []).forEach((c) =>
@@ -26861,25 +26708,12 @@ function __PeriodReport({
             fmt(data.net),
             "text-emerald-400",
           ),
-          card("أرباح الزيارات المنزلية (خارج الدرج)", fmt(data.hvFee) + (data.hvCount ? " (" + data.hvCount + ")" : ""), "text-emerald-400"),
-          card("صافي الربح شامل الزيارات", fmt(data.netAll), "text-emerald-400"),
           card("كاش", fmt(data.cash), "text-white"),
           card("فيزا", fmt(data.visa), "text-white"),
           card("إنستاباي", fmt(data.insta), "text-white"),
           card("صافي الدرج في الفترة", fmt(data.drawerNet), "text-white"),
         ],
       }),
-      (data.hvFee > 0 || data.hvMargin > 0) &&
-        o.jsx("p", {
-          className: "text-[11px] text-[#5D82B5]",
-          children:
-            "الزيارات المنزلية: " +
-            fmt(data.hvFee) +
-            " خدمة (كاش " + fmt(data.hvCash) + " • فيزا " + fmt(data.hvVisa) + " • إنستاباي " + fmt(data.hvInsta) + ") — بره الدرج والكاش فوق." +
-            (data.hvMargin > 0
-              ? " وهامش مبيعات الزيارات " + fmt(data.hvMargin) + " محسوب جوّه الربح الإجمالي مرة واحدة."
-              : ""),
-        }),
       data.unkRev > 0 &&
         o.jsx("p", {
           className: "text-[11px] text-[#5D82B5]",
@@ -27412,14 +27246,11 @@ function wb({
   showToast: y,
   todayStr: b,
   noPin: __noPin = !1,
-  homeVisits: __hvA = [],
 }) {
   const [w, x] = E.useState("today"),
     [p, f] = E.useState(b.slice(0, 7) + "-01"),
     [v, j] = E.useState(b),
-    [k, N] = E.useState("all"),
-    [__q, __setQ] = E.useState(""),
-    [__ed, __setEd] = E.useState(null);
+    [k, N] = E.useState("all");
   if (!a)
     return o.jsxs("div", {
       className:
@@ -27492,17 +27323,6 @@ function wb({
                         returnDate: b,
                         returnAt: wr(),
                         returnBy: __cashierOf(s).name,
-                        /* who changed this invoice, what they changed, and when */
-                        edits: [
-                          ...(Array.isArray(V.edits) ? V.edits : []),
-                          {
-                            at: new Date().toISOString(),
-                            by: __cashierOf(s).name,
-                            what: "مرتجع كامل للفاتورة",
-                            before: { status: V.status || "مكتمل", paid: Number(V.paid || 0), total: Number(V.total || 0) },
-                            after: { status: "مرتجع", paid: Number(V.paid || 0), total: Number(V.total || 0) },
-                          },
-                        ],
                       }
                     : V,
                 ),
@@ -27553,19 +27373,6 @@ function wb({
               : !0
         : !1,
     H = t.filter((C) => $(C.date)),
-    /* searching looks through every invoice, not only the chosen period: the point is to find an
-       old one. The period totals above keep using H, so a search never changes the money. */
-    __norm = (z) => String(z == null ? "" : z).trim().toLowerCase(),
-    __hit = (C) => {
-      const q = __norm(__q);
-      if (!q) return !0;
-      const hay = [C.invoiceNum, C.clientName, C.date, C.time, C.cashierName, C.status]
-        .map(__norm)
-        .join(" ");
-      const bare = q.replace(/^vet[-\s]*/i, "");
-      return hay.indexOf(q) >= 0 || (!!bare && __norm(C.invoiceNum).replace(/^vet[-\s]*/i, "").indexOf(bare) >= 0);
-    },
-    HQ = __q.trim() ? t.filter(__hit) : H,
     ne = E.useMemo(() => {
       const C = H.filter((O) => O.status !== "مرتجع"),
         B = C.reduce((O, L) => O + Number(L.total || 0), 0),
@@ -27582,79 +27389,6 @@ function wb({
         periodInstapayGoodsTotal: X,
       };
     }, [H, r, i, w, p, v, b]),
-    /* one place publishes the rows the export writes: real columns, the period it covers, and the
-       filter it was taken with. The file says what it covers instead of implying everything. */
-    __expPublish = E.useEffect(() => {
-      const __tok = "__vt_" + Math.random().toString(36).slice(2);
-      const __win =
-        w === "today" ? "اليوم (" + b + ")" :
-        w === "month" ? "الشهر " + String(b).slice(0, 7) :
-        w === "custom" ? "من " + (p || "البداية") + " إلى " + (v || "النهاردة") :
-        "كل الفواتير";
-      const __inWin = (d) => $(d);
-      const __build = () => {
-        const __live = H.filter((x) => x.status !== "مرتجع");
-        const __hv = (__hvA || []).filter((v2) => v2 && v2.status !== "cancelled" && __inWin(v2.date));
-        const __exp = (r || []).filter((e2) => __inWin(e2.date));
-        const __sum = (arr, k) => arr.reduce((a2, x2) => a2 + Number(x2[k] || 0), 0);
-        const __sections = [
-          {
-            name: __q.trim() ? "ملخص الفترة (مش متأثر بالبحث)" : "ملخص الفترة",
-            columns: ["البند", "القيمة"],
-            rows: [
-              ["مبيعات الفترة", ne.periodSalesTotal],
-              ["عدد الفواتير", ne.invoicesCount],
-              ["المصروفات", ne.periodExpensesTotal],
-              ["بضاعة إنستاباي", ne.periodInstapayGoodsTotal],
-              ["أرباح الزيارات المنزلية (خارج الدرج)", __sum(__hv, "fee")],
-              ["عدد الزيارات المنزلية", __hv.length],
-            ],
-          },
-          {
-            name: __q.trim() ? "نتائج البحث" : "الفواتير",
-            columns: ["رقم الفاتورة", "التاريخ", "الوقت", "العميل", "الكاشير", "الإجمالي", "المدفوع", "المتبقي", "طريقة الدفع", "الحالة"],
-            rows: (__q.trim() ? HQ : H).map((x) => [
-              x.invoiceNum, x.date, x.time, x.clientName, x.cashierName || "",
-              Number(x.total || 0), Number(x.paid || 0), Number(x.remaining || 0),
-              String(x.paymentMethod || ""), String(x.status || ""),
-            ]),
-          },
-          {
-            name: "الزيارات المنزلية",
-            columns: ["التاريخ", "العميل", "النوع", "الطبيب", "القيمة", "طريقة الدفع", "الفواتير المرتبطة", "الحالة"],
-            rows: __hv.map((x) => [
-              x.date, x.clientName, x.kind, x.doctor || "", Number(x.fee || 0),
-              String(x.method || ""), (x.saleIds || []).length,
-              x.status === "paid" ? "مدفوعة" : x.status === "cancelled" ? "ملغاة" : x.status === "planned" ? "مخططة" : "تمت",
-            ]),
-          },
-          {
-            name: "المصروفات",
-            columns: ["التاريخ", "النوع", "المبلغ", "المصدر", "ملاحظة"],
-            rows: __exp.map((x) => [x.date, x.type || x.category || "", Number(x.amount || 0), x.source || "", x.note || ""]),
-          },
-        ];
-        return {
-          title: "فيتورا — تقرير الفترة",
-          fileName: "vetora-report-" + String(b || "") + "-" + w,
-          meta: {
-            period: __win,
-            from: w === "custom" ? p : (H.length ? String(H.map((x) => x.date).sort()[0]) : ""),
-            to: w === "custom" ? v : b,
-            filter: __q.trim() ? ("بحث: " + __q.trim()) : "بدون بحث — كل الفواتير والزيارات والمصروفات في الفترة",
-            covers: "كل صف في الفترة المختارة (مش اللي ظاهر على الشاشة)، والفواتير تشمل المرتجعات بحالتها",
-          },
-          sections: __sections.filter((s2) => s2.rows.length > 0),
-        };
-      };
-      window.__vetoraExportSections = __build;
-      window.__vetoraExportToken = __tok;
-      return () => {
-        if (window.__vetoraExportToken === __tok) {
-          try { delete window.__vetoraExportSections } catch (e) { window.__vetoraExportSections = void 0 }
-        }
-      };
-    }, [H, HQ, __q, ne, r, __hvA, w, p, v, b]),
     __svcRep = E.useMemo(() => {
       const __types = [
         { key: "lab", label: "تحاليل" },
@@ -28260,7 +27994,6 @@ function wb({
       (k === "all" || k === "overview") &&
         o.jsx(__PeriodReport, {
           sales: t,
-          homeVisits: __hvA,
           clients: __cls,
           expenses: r,
           payables: __pay,
@@ -29127,24 +28860,6 @@ function wb({
                 }),
               ],
             }),
-            o.jsxs("div", {
-              className: "flex flex-wrap items-center gap-3 bg-[#030D21] p-3 rounded-xl border border-[#1E498A]/60",
-              children: [
-                o.jsx("input", {
-                  type: "text",
-                  value: __q,
-                  onChange: (C) => __setQ(C.target.value),
-                  placeholder: "ابحث برقم الفاتورة أو اسم العميل أو التاريخ...",
-                  className: "flex-1 min-w-[240px] px-3 py-2 rounded-lg vetora-input text-sm",
-                }),
-                __q.trim()
-                  ? o.jsxs("span", { className: "text-xs font-bold text-[#94B8E8]", children: [
-                      String(HQ.length), " نتيجة في كل الفواتير",
-                      o.jsx("button", { onClick: () => __setQ(""), className: "ms-2 px-2 py-1 rounded-lg bg-[#1E498A]/40 text-white font-bold", children: "مسح" }),
-                    ] })
-                  : o.jsx("span", { className: "text-[11px] font-bold text-[#5D82B5]", children: "البحث بيدور في كل الفواتير القديمة مش الفترة بس" }),
-              ],
-            }),
             w === "custom" &&
               o.jsxs("div", {
                 className:
@@ -29172,10 +28887,10 @@ function wb({
                   }),
                 ],
               }),
-            HQ.length === 0
+            H.length === 0
               ? o.jsx("p", {
                   className: "text-center text-[#94B8E8] text-sm py-10",
-                  children: __q.trim() ? "مفيش فاتورة مطابقة للبحث — جرّب رقم الفاتورة أو اسم العميل أو التاريخ" : "لا توجد فواتير مسجلة في هذه الفترة",
+                  children: "لا توجد فواتير مسجلة في هذه الفترة",
                 })
               : o.jsx("div", {
                   className: "overflow-x-auto",
@@ -29228,17 +28943,16 @@ function wb({
                       }),
                       o.jsx("tbody", {
                         className: "divide-y divide-[#1E498A]/30",
-                        children: HQ.map((C) =>
+                        children: H.map((C) =>
                           o.jsxs(
                             "tr",
                             {
                               className: "hover:bg-[#0A224A]/40",
                               children: [
                                 o.jsx("td", {
-                                  className: "py-3 px-3 font-extrabold text-[#00A3FF]",
-                                  children: g
-                                    ? o.jsx("button", { onClick: () => g(C), className: "underline decoration-dotted underline-offset-4", children: C.invoiceNum })
-                                    : C.invoiceNum,
+                                  className:
+                                    "py-3 px-3 font-extrabold text-[#00A3FF]",
+                                  children: C.invoiceNum,
                                 }),
                                 o.jsxs("td", {
                                   className: "py-3 px-3 text-xs text-[#94B8E8]",
@@ -29313,11 +29027,6 @@ function wb({
                                   children: o.jsxs("div", {
                                     className: "flex items-center gap-1.5",
                                     children: [
-                                      o.jsxs("button", {
-                                        onClick: () => __setEd(C),
-                                        className: "flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#1E498A]/40 hover:bg-[#1E498A]/70 text-white text-xs font-bold transition",
-                                        children: ["سجل"],
-                                      }),
                                       g &&
                                         o.jsxs("button", {
                                           onClick: () => g(C),
@@ -29369,53 +29078,6 @@ function wb({
       __svcSection,
       __attSection,
       __cashierSection,
-      __ed &&
-        o.jsx("div", {
-          className: "fixed inset-0 z-50 flex items-center justify-center bg-[#020814]/90 backdrop-blur-md p-4",
-          onClick: () => __setEd(null),
-          children: o.jsxs("div", {
-            className: "bg-[#061838] rounded-2xl border border-[#00A3FF]/60 w-full max-w-lg overflow-hidden",
-            onClick: (ev) => ev.stopPropagation(),
-            children: [
-              o.jsxs("div", {
-                className: "flex items-center justify-between px-4 py-3 border-b border-[#1E498A] bg-[#041129]",
-                children: [
-                  o.jsxs("span", { className: "text-xs font-extrabold text-white", children: ["سجل تعديلات الفاتورة ", String(__ed.invoiceNum || "")] }),
-                  o.jsx("button", { onClick: () => __setEd(null), className: "p-1 text-[#94B8E8] hover:text-white", children: "✕" }),
-                ],
-              }),
-              o.jsxs("div", {
-                className: "p-4 space-y-2 max-h-[70vh] overflow-y-auto",
-                children: (function () {
-                  const rows = Array.isArray(__ed.edits) ? __ed.edits.slice() : [];
-                  /* invoices refunded before this log existed still show who and when */
-                  if (!rows.length && __ed.returnBy)
-                    rows.push({ at: __ed.returnAt || "", by: __ed.returnBy, what: "مرتجع كامل للفاتورة (مسجل قبل سجل التعديلات)" });
-                  if (!rows.length)
-                    return o.jsx("p", { className: "text-sm text-[#94B8E8]", children: "الفاتورة زي ما اتعملت — مفيش أي تعديل عليها" });
-                  return rows
-                    .slice()
-                    .reverse()
-                    .map((x, i) =>
-                      o.jsxs("div", {
-                        className: "rounded-xl border border-[#1E498A]/60 bg-[#030D21] p-3 space-y-1",
-                        children: [
-                          o.jsx("div", { className: "text-xs font-black text-white", children: String(x.what || "تعديل") }),
-                          o.jsxs("div", { className: "text-[11px] font-bold text-[#94B8E8]", children: ["بواسطة: ", String(x.by || "غير مسجل")] }),
-                          o.jsxs("div", { className: "text-[11px] font-bold text-[#5D82B5]", children: ["الوقت: ", x.at ? new Date(x.at).toLocaleString("ar-EG") : "غير مسجل"] }),
-                          x.before && x.after
-                            ? o.jsxs("div", { className: "text-[11px] font-bold text-[#94B8E8] pt-1 border-t border-[#1E498A]/40", children: [
-                                "قبل: ", JSON.stringify(x.before), " ← بعد: ", JSON.stringify(x.after),
-                              ] })
-                            : null,
-                        ],
-                      }, i),
-                    );
-                })(),
-              }),
-            ],
-          }),
-        }),
     ],
   });
 }
@@ -30748,16 +30410,6 @@ function _b({
               ...le,
               paid: Number((Number(le.paid || 0) + __take).toFixed(2)),
               remaining: Number((Number(le.remaining || 0) - __take).toFixed(2)),
-              edits: [
-                ...(Array.isArray(le.edits) ? le.edits : []),
-                {
-                  at: new Date().toISOString(),
-                  by: (function () { try { return (window.__vetoraStaff && window.__vetoraStaff.who() || {}).name || __cashierOf(__csh).name } catch (e) { return __cashierOf(__csh).name } })(),
-                  what: "تحصيل " + R(__take) + " (" + k + ")",
-                  before: { paid: Number(le.paid || 0), remaining: Number(le.remaining || 0) },
-                  after: { paid: Number((Number(le.paid || 0) + __take).toFixed(2)), remaining: Number((Number(le.remaining || 0) - __take).toFixed(2)) },
-                },
-              ],
               ...(__inThis
                 ? {
                     payments: __paysNow.concat([
@@ -36240,8 +35892,7 @@ function Sb({
               `مش هينفع نحذف ${c.name} لأن عليه فواتير مسجّلة — عملناه "غير نشط" وكود الدخول بتاعه وقف على كل الأجهزة، وحساباته القديمة زي ما هي`,
               "warning",
             ))
-          : (window.__vetoraOffline && window.__vetoraOffline.recordDelete && window.__vetoraOffline.recordDelete('staffList', c.id),
-            e((h) => h.filter((m) => m.id !== c.id)),
+          : (e((h) => h.filter((m) => m.id !== c.id)),
             n(
               "حذف موظف",
               "إعدادات الموظفين",
@@ -38157,47 +37808,30 @@ function Ab({ sale: t, clinicProfile: e = On, onClose: r }) {
                     ],
                   }),
                 }),
-                o.jsxs("tbody", {
+                o.jsx("tbody", {
                   className: "divide-y divide-slate-200",
-                  children: [
-                    t.items.map((n, s) =>
-                      o.jsxs(
-                        "tr",
-                        {
-                          children: [
-                            o.jsx("td", {
-                              className: "py-1.5 font-bold",
-                              children: n.name,
-                            }),
-                            o.jsxs("td", {
-                              className: "py-1.5 text-center",
-                              children: [n.qty, " ", n.unitLabel || ""],
-                            }),
-                            o.jsxs("td", {
-                              className: "py-1.5 text-left font-bold",
-                              children: [n.price * n.qty, " ج.م"],
-                            }),
-                          ],
-                        },
-                        s,
-                      ),
-                    ),
-                    /* the printed paper must add up: a stored invoice whose lines do not reach
-                       its total (an old row, an adjustment) shows the difference instead of
-                       leaving the customer to find it */
-                    (() => {
-                      const sum = (t.items || []).reduce((a, x) => a + Number(x.price || 0) * Number(x.qty || 0), 0);
-                      const diff = Number((Number(t.total || 0) - sum).toFixed(2));
-                      if (Math.abs(diff) < 0.005) return null;
-                      return o.jsxs("tr", {
+                  children: t.items.map((n, s) =>
+                    o.jsxs(
+                      "tr",
+                      {
                         children: [
-                          o.jsx("td", { className: "py-1.5 font-bold text-slate-700", children: "تعديل / فرق على الفاتورة" }),
-                          o.jsx("td", { className: "py-1.5 text-center", children: "—" }),
-                          o.jsxs("td", { className: "py-1.5 text-left font-bold", children: [diff, " ج.م"] }),
+                          o.jsx("td", {
+                            className: "py-1.5 font-bold",
+                            children: n.name,
+                          }),
+                          o.jsxs("td", {
+                            className: "py-1.5 text-center",
+                            children: [n.qty, " ", n.unitLabel || ""],
+                          }),
+                          o.jsxs("td", {
+                            className: "py-1.5 text-left font-bold",
+                            children: [n.price * n.qty, " ج.م"],
+                          }),
                         ],
-                      }, "__adj");
-                    })(),
-                  ],
+                      },
+                      s,
+                    ),
+                  ),
                 }),
               ],
             }),
@@ -38346,8 +37980,7 @@ function Tb({
         `حذف مصروف "${h.title}"`,
         "حذف المصاريف المسجلة يتطلب كلمة مرور الإدارة وسيتم توثيقه في سجل الرقابة",
         () => {
-          (window.__vetoraOffline && window.__vetoraOffline.recordDelete && window.__vetoraOffline.recordDelete('expenses', h.id),
-            e((m) => m.filter((g) => g.id !== h.id)),
+          (e((m) => m.filter((g) => g.id !== h.id)),
             s(
               "حذف مصروف يومي",
               h.title,
@@ -38716,213 +38349,6 @@ function Tb({
     ],
   });
 }
-/* Home visits: owner-only log. The visit row carries the fee and how it was paid; the goods
-   taken for a visit are an ordinary sale from the same screen (stage 2), so stock and the drawer
-   move exactly as they do for a shop sale and nothing is counted twice. */
-function HvLog({ visits: t, setVisits: e, clients: n, sales: q, addAuditLog: r, showToast: a, todayStr: i, startSale: sv }) {
-  const [f, F] = E.useState({
-    date: i,
-    clientId: "",
-    clientName: "",
-    petName: "",
-    address: "",
-    doctor: "",
-    kind: "كشف منزلي",
-    fee: "",
-    method: "كاش",
-    note: "",
-  });
-  const set = (k, v) => F((x) => ({ ...x, [k]: v }));
-  const rows = Array.isArray(t) ? t : [];
-  const live = rows.filter((x) => x && x.status !== "cancelled");
-  const total = live.reduce((s, x) => s + Number(x.fee || 0), 0);
-  const byMethod = (m) => live.filter((x) => x.method === m).reduce((s, x) => s + Number(x.fee || 0), 0);
-  /* the goods taken for a visit are an ordinary sale: its money and its stock move exactly as a
-     shop sale, and the sales report counts it there. This screen only shows it beside the visit so
-     the two cannot be read as double counting. */
-  const saleOf = (id) => (Array.isArray(q) ? q : []).find((x) => x && String(x.id) === String(id));
-  const linkedOf = (row) => (row.saleIds || []).map(saleOf).filter(Boolean);
-  const linkedTotal = (row) => linkedOf(row).reduce((s, x) => s + Number(x.total || 0), 0);
-  const linkedAll = live.reduce((s, x) => s + linkedTotal(x), 0);
-  const money = (v) => Number(v || 0).toLocaleString();
-  const save = (ev) => {
-    ev.preventDefault();
-    const fee = Number(f.fee) || 0;
-    const name = String(f.clientName || "").trim();
-    if (!name) return a("اكتب اسم العميل", "error");
-    if (!(fee > 0)) return a("اكتب قيمة الزيارة", "error");
-    const by = (() => { try { return String((window.__vetoraStaff.who() || {}).name || "") } catch (err) { return "" } })();
-    const row = {
-      id: `hv-${Date.now()}`,
-      date: String(f.date || i),
-      clientId: String(f.clientId || ""),
-      clientName: name,
-      petName: String(f.petName || "").trim(),
-      address: String(f.address || "").trim(),
-      doctor: String(f.doctor || "").trim(),
-      kind: String(f.kind || "كشف منزلي"),
-      fee: fee,
-      method: String(f.method || "كاش"),
-      note: String(f.note || "").trim(),
-      saleIds: [],
-      status: "paid",
-      paidAt: new Date().toISOString(),
-      by: by,
-    };
-    e((prev) => [row, ...(Array.isArray(prev) ? prev : [])]);
-    if (r) r("زيارة منزلية", "الزيارات المنزلية", `زيارة ${name} — ${row.kind} — ${money(fee)} ج.م (${row.method})`, "info");
-    a("اتسجلت الزيارة");
-    F((x) => ({ ...x, clientId: "", clientName: "", petName: "", address: "", fee: "", note: "" }));
-  };
-  const cancel = (row) => {
-    /* a visit that already has invoices cannot just be cancelled: the sale moved stock and drawer
-       money as a normal sale, so it has to be refunded from the sales screen first. */
-    if ((row.saleIds || []).length) {
-      a("الزيارة عليها فواتير — اعمل مرتجع للفاتورة الأول من شاشة المبيعات");
-      return;
-    }
-    e((prev) => (Array.isArray(prev) ? prev : []).map((x) => (x.id === row.id ? { ...x, status: "cancelled", cancelledAt: new Date().toISOString() } : x)));
-    if (r) r("إلغاء زيارة منزلية", "الزيارات المنزلية", `اتلغت زيارة ${row.clientName} — ${money(row.fee)} ج.م`, "warning");
-    a("اتلغت الزيارة");
-  };
-  const label = (x) => o.jsx("label", { className: "block text-xs font-bold text-[#94B8E8] mb-1.5", children: x });
-  /* the visits report: its own window, its own money. The service fee never touched the clinic
-     drawer, and the margin of a linked sale is already counted by the shop's sales report, so the
-     combined line adds the fee to that margin once. */
-  const [per, setPer] = E.useState("month");
-  const rp = (() => {
-    const now = new Date(i + "T00:00:00");
-    const iso = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
-    const back = (now.getDay() + 1) % 7;
-    const sat = new Date(now.getFullYear(), now.getMonth(), now.getDate() - back);
-    if (per === "today") return { from: iso(now), to: iso(now), label: "النهاردة" };
-    if (per === "week") return { from: iso(sat), to: iso(now), label: "الأسبوع ده" };
-    if (per === "lastmonth") return { from: iso(new Date(now.getFullYear(), now.getMonth() - 1, 1)), to: iso(new Date(now.getFullYear(), now.getMonth(), 0)), label: "الشهر اللي فات" };
-    if (per === "all") return { from: "", to: "9999-12-31", label: "كل الفترات" };
-    return { from: iso(new Date(now.getFullYear(), now.getMonth(), 1)), to: iso(now), label: "الشهر ده" };
-  })();
-  const inPer = (d) => { const v = String(d || ""); return v >= rp.from && v <= rp.to; };
-  const repRows = rows.filter((x) => inPer(x.date));
-  const repLive = repRows.filter((x) => x.status !== "cancelled");
-  const repFee = (k) => repLive.filter((x) => !k || x.kind === k).reduce((s2, x) => s2 + Number(x.fee || 0), 0);
-  const repCount = (k) => repLive.filter((x) => !k || x.kind === k).length;
-  const repM = (m) => repLive.filter((x) => x.method === m).reduce((s2, x) => s2 + Number(x.fee || 0), 0);
-  const repSales = repLive.flatMap((x) => linkedOf(x));
-  const repSalesTotal = repSales.reduce((s2, x) => s2 + Number(x.total || 0), 0);
-  const repMargin = repSales.reduce((s2, x) => s2 + (x.items || []).reduce((s3, it) => { const c = __lc(it); return c.k ? s3 + Number(it.price) * Number(it.qty) - c.c : s3; }, 0), 0);
-  const repCard = (lab, val, tone) => o.jsxs("div", { className: "rounded-2xl border border-[#1E498A]/60 bg-[#030D21] p-3", children: [
-    o.jsx("span", { className: "block text-[11px] font-bold text-[#94B8E8]", children: lab }),
-    o.jsx("span", { className: "block mt-1 text-lg font-black " + (tone || "text-white"), children: val }),
-  ] });
-  return o.jsxs("div", { className: "space-y-4", children: [
-    o.jsxs("div", { className: "vetora-card p-5 rounded-2xl space-y-4", children: [
-      o.jsxs("div", { className: "flex items-center justify-between gap-3 flex-wrap", children: [
-        o.jsx("h2", { className: "text-lg font-black text-white", children: "زيارة منزلية جديدة" }),
-        o.jsx("span", { className: "text-[11px] font-bold text-[#94B8E8]", children: "الكشف والإجراء في الزيارة أرباح خارجية بره درج العيادة" }),
-      ] }),
-      o.jsxs("form", { onSubmit: save, className: "grid grid-cols-1 md:grid-cols-3 gap-3", children: [
-        o.jsxs("div", { children: [label("التاريخ"), o.jsx("input", { type: "date", value: f.date, onChange: (x) => set("date", x.target.value), className: "w-full px-3 py-2 rounded-xl vetora-input" })] }),
-        o.jsxs("div", { children: [label("العميل"), o.jsxs("select", { value: f.clientId, onChange: (x) => { const v = x.target.value; const c = (n || []).find((y) => y.id === v); F((q) => ({ ...q, clientId: v, clientName: c ? String(c.name || "") : q.clientName })) }, className: "w-full px-3 py-2 rounded-xl vetora-input", children: [
-          o.jsx("option", { value: "", children: "-- عميل جديد / اكتب الاسم --" }),
-          ...(n || []).map((c) => o.jsx("option", { value: c.id, children: c.name })),
-        ] })] }),
-        o.jsxs("div", { children: [label("اسم العميل"), o.jsx("input", { type: "text", value: f.clientName, onChange: (x) => set("clientName", x.target.value), className: "w-full px-3 py-2 rounded-xl vetora-input" })] }),
-        o.jsxs("div", { children: [label("اسم الحيوان (اختياري)"), o.jsx("input", { type: "text", value: f.petName, onChange: (x) => set("petName", x.target.value), className: "w-full px-3 py-2 rounded-xl vetora-input" })] }),
-        o.jsxs("div", { children: [label("العنوان"), o.jsx("input", { type: "text", value: f.address, onChange: (x) => set("address", x.target.value), className: "w-full px-3 py-2 rounded-xl vetora-input" })] }),
-        o.jsxs("div", { children: [label("الطبيب"), o.jsx("input", { type: "text", value: f.doctor, onChange: (x) => set("doctor", x.target.value), className: "w-full px-3 py-2 rounded-xl vetora-input" })] }),
-        o.jsxs("div", { children: [label("نوع الزيارة"), o.jsxs("select", { value: f.kind, onChange: (x) => set("kind", x.target.value), className: "w-full px-3 py-2 rounded-xl vetora-input", children: [
-          o.jsx("option", { value: "كشف منزلي", children: "كشف منزلي" }),
-          o.jsx("option", { value: "إجراء منزلي", children: "إجراء منزلي" }),
-        ] })] }),
-        o.jsxs("div", { children: [label("قيمة الزيارة (ج.م)"), o.jsx("input", { type: "number", min: "0", value: f.fee, onChange: (x) => set("fee", x.target.value), className: "w-full px-3 py-2 rounded-xl vetora-input font-bold" })] }),
-        o.jsxs("div", { children: [label("طريقة الدفع"), o.jsxs("select", { value: f.method, onChange: (x) => set("method", x.target.value), className: "w-full px-3 py-2 rounded-xl vetora-input", children: [
-          o.jsx("option", { value: "كاش", children: "كاش" }),
-          o.jsx("option", { value: "فيزا", children: "فيزا" }),
-          o.jsx("option", { value: "إنستاباي", children: "إنستاباي" }),
-        ] })] }),
-        o.jsxs("div", { className: "md:col-span-2", children: [label("ملاحظة"), o.jsx("input", { type: "text", value: f.note, onChange: (x) => set("note", x.target.value), className: "w-full px-3 py-2 rounded-xl vetora-input" })] }),
-        o.jsx("div", { className: "flex items-end", children: o.jsx("button", { type: "submit", className: "w-full px-4 py-2.5 rounded-xl vetora-btn-primary text-white font-bold text-sm", children: "سجّل الزيارة" }) }),
-      ] }),
-    ] }),
-    o.jsxs("div", { className: "vetora-card p-5 rounded-2xl space-y-3", children: [
-      o.jsxs("div", { className: "flex items-center justify-between gap-3 flex-wrap", children: [
-        o.jsx("h3", { className: "text-base font-black text-white", children: "سجل الزيارات" }),
-        o.jsxs("div", { className: "flex gap-3 text-[11px] font-bold text-[#94B8E8] flex-wrap", children: [
-          o.jsxs("span", { children: ["عدد الزيارات: ", String(live.length)] }),
-          o.jsxs("span", { children: ["إجمالي الزيارات: ", money(total), " ج.م"] }),
-          o.jsxs("span", { children: ["كاش: ", money(byMethod("كاش")), " ج.م"] }),
-          o.jsxs("span", { children: ["فيزا: ", money(byMethod("فيزا")), " ج.م"] }),
-          o.jsxs("span", { children: ["إنستاباي: ", money(byMethod("إنستاباي")), " ج.م"] }),
-          o.jsxs("span", { children: ["مبيعات مرتبطة: ", money(linkedAll), " ج.م"] }),
-          o.jsxs("span", { className: "text-white", children: ["الإجمالي المجمع: ", money(total + linkedAll), " ج.م"] }),
-        ] }),
-      ] }),
-      rows.length === 0
-        ? o.jsx("p", { className: "text-sm text-[#94B8E8]", children: "مفيش زيارات منزلية مسجلة لحد دلوقتي" })
-        : o.jsx("div", { className: "overflow-x-auto", children: o.jsxs("table", { className: "w-full text-xs", children: [
-            o.jsx("thead", { children: o.jsxs("tr", { className: "text-[#94B8E8]", children: [
-              o.jsx("th", { className: "text-right p-2", children: "التاريخ" }),
-              o.jsx("th", { className: "text-right p-2", children: "العميل" }),
-              o.jsx("th", { className: "text-right p-2", children: "النوع" }),
-              o.jsx("th", { className: "text-right p-2", children: "الطبيب" }),
-              o.jsx("th", { className: "text-right p-2", children: "القيمة" }),
-              o.jsx("th", { className: "text-right p-2", children: "الدفع" }),
-              o.jsx("th", { className: "text-right p-2", children: "مبيعات الزيارة" }),
-              o.jsx("th", { className: "text-right p-2", children: "الحالة" }),
-              o.jsx("th", { className: "text-right p-2", children: "" }),
-            ] }) }),
-            o.jsx("tbody", { children: rows.map((x) => o.jsxs("tr", { className: "border-t border-[#1E498A]/40 text-white", children: [
-              o.jsx("td", { className: "p-2", children: String(x.date || "") }),
-              o.jsxs("td", { className: "p-2", children: [String(x.clientName || ""), x.petName ? ` — ${x.petName}` : ""] }),
-              o.jsx("td", { className: "p-2", children: String(x.kind || "") }),
-              o.jsx("td", { className: "p-2", children: String(x.doctor || "—") }),
-              o.jsxs("td", { className: "p-2 font-bold", children: [money(x.fee), " ج.م"] }),
-              o.jsx("td", { className: "p-2", children: String(x.method || "") }),
-              o.jsxs("td", { className: "p-2", children: [
-                x.status === "cancelled"
-                  ? "—"
-                  : o.jsxs("div", { className: "flex items-center gap-2 flex-wrap", children: [
-                      o.jsxs("span", { children: [String(linkedOf(x).length), " فاتورة", linkedOf(x).length ? ` — ${money(linkedTotal(x))} ج.م` : ""] }),
-                      sv ? o.jsx("button", { onClick: () => sv(x), className: "px-2 py-1 rounded-lg bg-[#0077FF]/20 border border-[#0077FF]/50 text-[#66B8FF] font-bold", children: "بيعة للزيارة" }) : null,
-                    ] }),
-              ] }),
-              o.jsx("td", { className: "p-2", children: x.status === "cancelled" ? "ملغاة" : "مدفوعة" }),
-              o.jsx("td", { className: "p-2", children: x.status === "cancelled" ? null : o.jsx("button", { onClick: () => cancel(x), className: "px-2 py-1 rounded-lg bg-rose-500/20 border border-rose-500/40 text-rose-300 font-bold", children: "إلغاء" }) }),
-            ] }, x.id)) }),
-          ] }) }),
-    ] }),
-    o.jsxs("div", { className: "vetora-card p-5 rounded-2xl space-y-4", children: [
-      o.jsxs("div", { className: "flex items-center justify-between gap-3 flex-wrap", children: [
-        o.jsx("h3", { className: "text-base font-black text-white", children: "تقرير الزيارات المنزلية" }),
-        o.jsx("span", { className: "text-[11px] font-bold text-[#94B8E8]", children: "فلوس الخدمة بره درج العيادة — وهامش المبيعات محسوب في تقرير المبيعات" }),
-      ] }),
-      o.jsxs("div", { className: "flex flex-wrap gap-2", children: [
-        { id: "today", label: "النهاردة" },
-        { id: "week", label: "الأسبوع ده" },
-        { id: "month", label: "الشهر ده" },
-        { id: "lastmonth", label: "الشهر اللي فات" },
-        { id: "all", label: "كل الفترات" },
-      ].map((op) => o.jsx("button", {
-        onClick: () => setPer(op.id),
-        className: "px-3 py-1.5 rounded-xl text-xs font-extrabold " + (per === op.id ? "vetora-btn-primary text-white" : "bg-[#030D21] text-[#94B8E8] border border-[#1E498A]/60"),
-        children: op.label,
-      }, op.id)) }),
-      o.jsxs("div", { className: "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3", children: [
-        repCard("عدد الزيارات", String(repCount()) + " (" + rp.label + ")"),
-        repCard("كشف منزلي", money(repFee("كشف منزلي")) + " ج.م (" + String(repCount("كشف منزلي")) + ")"),
-        repCard("إجراء منزلي", money(repFee("إجراء منزلي")) + " ج.م (" + String(repCount("إجراء منزلي")) + ")"),
-        repCard("إجمالي الخدمة", money(repFee()) + " ج.م", "text-emerald-400"),
-        repCard("كاش", money(repM("كاش")) + " ج.م"),
-        repCard("فيزا", money(repM("فيزا")) + " ج.م"),
-        repCard("إنستاباي", money(repM("إنستاباي")) + " ج.م"),
-        repCard("مبيعات مرتبطة", money(repSalesTotal) + " ج.م (" + String(repSales.length) + " فاتورة)"),
-        repCard("هامش المبيعات المرتبطة", money(repMargin) + " ج.م", "text-[#00A3FF]"),
-        repCard("الإجمالي المجمع", money(repFee() + repSalesTotal) + " ج.م", "text-white"),
-      ] }),
-      o.jsx("p", { className: "text-[11px] text-[#5D82B5]", children: "الإجمالي المجمع = خدمة الزيارات + مبيعاتها مرة واحدة. الخدمة مش داخلة الدرج، وهامش المبيعات متسجل في تقرير المبيعات العادي فمفيش عد مرتين." }),
-    ] }),
-  ] });
-}
 function Rb({ auditLogs: t }) {
   const [e, r] = E.useState("الكل"),
     n = t
@@ -39092,7 +38518,7 @@ Xf(document.getElementById("root")).render(o.jsx(yb, {}));
 </script>
   <style rel="stylesheet" crossorigin>*,:before,:after{--tw-border-spacing-x: 0;--tw-border-spacing-y: 0;--tw-translate-x: 0;--tw-translate-y: 0;--tw-rotate: 0;--tw-skew-x: 0;--tw-skew-y: 0;--tw-scale-x: 1;--tw-scale-y: 1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness: proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width: 0px;--tw-ring-offset-color: #fff;--tw-ring-color: rgb(59 130 246 / .5);--tw-ring-offset-shadow: 0 0 #0000;--tw-ring-shadow: 0 0 #0000;--tw-shadow: 0 0 #0000;--tw-shadow-colored: 0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }::backdrop{--tw-border-spacing-x: 0;--tw-border-spacing-y: 0;--tw-translate-x: 0;--tw-translate-y: 0;--tw-rotate: 0;--tw-skew-x: 0;--tw-skew-y: 0;--tw-scale-x: 1;--tw-scale-y: 1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness: proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width: 0px;--tw-ring-offset-color: #fff;--tw-ring-color: rgb(59 130 246 / .5);--tw-ring-offset-shadow: 0 0 #0000;--tw-ring-shadow: 0 0 #0000;--tw-shadow: 0 0 #0000;--tw-shadow-colored: 0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }*,:before,:after{box-sizing:border-box;border-width:0;border-style:solid;border-color:#e5e7eb}:before,:after{--tw-content: ""}html,:host{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;-o-tab-size:4;tab-size:4;font-family:ui-sans-serif,system-ui,sans-serif,"Apple Color Emoji","Segoe UI Emoji",Segoe UI Symbol,"Noto Color Emoji";font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,samp,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,Liberation Mono,Courier New,monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:transparent;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:baseline}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dl,dd,h1,h2,h3,h4,h5,h6,hr,figure,p,pre{margin:0}fieldset{margin:0;padding:0}legend{padding:0}ol,ul,menu{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::-moz-placeholder,textarea::-moz-placeholder{opacity:1;color:#9ca3af}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}button,[role=button]{cursor:pointer}:disabled{cursor:default}img,svg,video,canvas,audio,iframe,embed,object{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.pointer-events-none{pointer-events:none}.visible{visibility:visible}.fixed{position:fixed}.absolute{position:absolute}.relative{position:relative}.sticky{position:sticky}.inset-0{top:0;right:0;bottom:0;left:0}.inset-y-0{top:0;bottom:0}.bottom-6{bottom:1.5rem}.bottom-\[-120px\]{bottom:-120px}.left-6{left:1.5rem}.left-\[-100px\]{left:-100px}.right-0{right:0}.right-3{right:.75rem}.right-3\.5{right:.875rem}.right-\[-100px\]{right:-100px}.top-0{top:0}.top-2\.5{top:.625rem}.top-3{top:.75rem}.top-6{top:1.5rem}.top-\[-120px\]{top:-120px}.z-0{z-index:0}.z-10{z-index:10}.z-30{z-index:30}.z-40{z-index:40}.z-50{z-index:50}.col-span-2{grid-column:span 2 / span 2}.col-span-3{grid-column:span 3 / span 3}.col-span-5{grid-column:span 5 / span 5}.mx-0\.5{margin-left:.125rem;margin-right:.125rem}.mx-auto{margin-left:auto;margin-right:auto}.my-2{margin-top:.5rem;margin-bottom:.5rem}.mb-1{margin-bottom:.25rem}.mb-1\.5{margin-bottom:.375rem}.mb-2{margin-bottom:.5rem}.mb-2\.5{margin-bottom:.625rem}.mb-3{margin-bottom:.75rem}.mb-4{margin-bottom:1rem}.mr-1{margin-right:.25rem}.mt-0\.5{margin-top:.125rem}.mt-1{margin-top:.25rem}.mt-10{margin-top:2.5rem}.mt-2{margin-top:.5rem}.mt-3{margin-top:.75rem}.mt-4{margin-top:1rem}.mt-5{margin-top:1.25rem}.line-clamp-2{overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}.block{display:block}.inline-block{display:inline-block}.flex{display:flex}.inline-flex{display:inline-flex}.table{display:table}.grid{display:grid}.hidden{display:none}.h-10{height:2.5rem}.h-11{height:2.75rem}.h-16{height:4rem}.h-3{height:.75rem}.h-3\.5{height:.875rem}.h-4{height:1rem}.h-5{height:1.25rem}.h-6{height:1.5rem}.h-7{height:1.75rem}.h-8{height:2rem}.h-\[420px\]{height:420px}.h-\[450px\]{height:450px}.h-fit{height:-moz-fit-content;height:fit-content}.h-px{height:1px}.max-h-60{max-height:15rem}.max-h-64{max-height:16rem}.max-h-\[380px\]{max-height:380px}.max-h-\[520px\]{max-height:520px}.max-h-\[75vh\]{max-height:75vh}.min-h-screen{min-height:100vh}.w-10{width:2.5rem}.w-11{width:2.75rem}.w-16{width:4rem}.w-20{width:5rem}.w-3{width:.75rem}.w-3\.5{width:.875rem}.w-4{width:1rem}.w-5{width:1.25rem}.w-6{width:1.5rem}.w-7{width:1.75rem}.w-72{width:18rem}.w-8{width:2rem}.w-\[420px\]{width:420px}.w-\[450px\]{width:450px}.w-fit{width:-moz-fit-content;width:fit-content}.w-full{width:100%}.min-w-0{min-width:0px}.min-w-\[145px\]{min-width:145px}.max-w-7xl{max-width:80rem}.max-w-lg{max-width:32rem}.max-w-md{max-width:28rem}.max-w-sm{max-width:24rem}.flex-1{flex:1 1 0%}.shrink-0{flex-shrink:0}.translate-x-0{--tw-translate-x: 0px;transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skew(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.translate-x-full{--tw-translate-x: 100%;transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skew(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.cursor-not-allowed{cursor:not-allowed}.cursor-pointer{cursor:pointer}.select-none{-webkit-user-select:none;-moz-user-select:none;user-select:none}.grid-cols-1{grid-template-columns:repeat(1,minmax(0,1fr))}.grid-cols-12{grid-template-columns:repeat(12,minmax(0,1fr))}.grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}.grid-cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}.flex-col{flex-direction:column}.flex-wrap{flex-wrap:wrap}.items-start{align-items:flex-start}.items-end{align-items:flex-end}.items-center{align-items:center}.justify-center{justify-content:center}.justify-between{justify-content:space-between}.gap-0\.5{gap:.125rem}.gap-1{gap:.25rem}.gap-1\.5{gap:.375rem}.gap-2{gap:.5rem}.gap-2\.5{gap:.625rem}.gap-3{gap:.75rem}.gap-3\.5{gap:.875rem}.gap-4{gap:1rem}.gap-6{gap:1.5rem}.space-y-0\.5>:not([hidden])~:not([hidden]){--tw-space-y-reverse: 0;margin-top:calc(.125rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(.125rem * var(--tw-space-y-reverse))}.space-y-1>:not([hidden])~:not([hidden]){--tw-space-y-reverse: 0;margin-top:calc(.25rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(.25rem * var(--tw-space-y-reverse))}.space-y-1\.5>:not([hidden])~:not([hidden]){--tw-space-y-reverse: 0;margin-top:calc(.375rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(.375rem * var(--tw-space-y-reverse))}.space-y-2>:not([hidden])~:not([hidden]){--tw-space-y-reverse: 0;margin-top:calc(.5rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(.5rem * var(--tw-space-y-reverse))}.space-y-2\.5>:not([hidden])~:not([hidden]){--tw-space-y-reverse: 0;margin-top:calc(.625rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(.625rem * var(--tw-space-y-reverse))}.space-y-3>:not([hidden])~:not([hidden]){--tw-space-y-reverse: 0;margin-top:calc(.75rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(.75rem * var(--tw-space-y-reverse))}.space-y-3\.5>:not([hidden])~:not([hidden]){--tw-space-y-reverse: 0;margin-top:calc(.875rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(.875rem * var(--tw-space-y-reverse))}.space-y-4>:not([hidden])~:not([hidden]){--tw-space-y-reverse: 0;margin-top:calc(1rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(1rem * var(--tw-space-y-reverse))}.space-y-5>:not([hidden])~:not([hidden]){--tw-space-y-reverse: 0;margin-top:calc(1.25rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(1.25rem * var(--tw-space-y-reverse))}.space-y-6>:not([hidden])~:not([hidden]){--tw-space-y-reverse: 0;margin-top:calc(1.5rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(1.5rem * var(--tw-space-y-reverse))}.divide-y>:not([hidden])~:not([hidden]){--tw-divide-y-reverse: 0;border-top-width:calc(1px * calc(1 - var(--tw-divide-y-reverse)));border-bottom-width:calc(1px * var(--tw-divide-y-reverse))}.divide-\[\#1E498A\]\/30>:not([hidden])~:not([hidden]){border-color:#1e498a4d}.divide-slate-200>:not([hidden])~:not([hidden]){--tw-divide-opacity: 1;border-color:rgb(226 232 240 / var(--tw-divide-opacity, 1))}.overflow-hidden{overflow:hidden}.overflow-x-auto{overflow-x:auto}.overflow-y-auto{overflow-y:auto}.overflow-x-hidden{overflow-x:hidden}.truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.whitespace-nowrap{white-space:nowrap}.rounded{border-radius:.25rem}.rounded-2xl{border-radius:1rem}.rounded-3xl{border-radius:1.5rem}.rounded-full{border-radius:9999px}.rounded-lg{border-radius:.5rem}.rounded-md{border-radius:.375rem}.rounded-xl{border-radius:.75rem}.border{border-width:1px}.border-b{border-bottom-width:1px}.border-l{border-left-width:1px}.border-t{border-top-width:1px}.border-dashed{border-style:dashed}.border-\[\#0099FF\]\/30{border-color:#0099ff4d}.border-\[\#0099FF\]\/40{border-color:#09f6}.border-\[\#0099FF\]\/50{border-color:#0099ff80}.border-\[\#00A3FF\]{--tw-border-opacity: 1;border-color:rgb(0 163 255 / var(--tw-border-opacity, 1))}.border-\[\#00A3FF\]\/40{border-color:#00a3ff66}.border-\[\#00A3FF\]\/50{border-color:#00a3ff80}.border-\[\#00A3FF\]\/60{border-color:#00a3ff99}.border-\[\#1E498A\]{--tw-border-opacity: 1;border-color:rgb(30 73 138 / var(--tw-border-opacity, 1))}.border-\[\#1E498A\]\/30{border-color:#1e498a4d}.border-\[\#1E498A\]\/40{border-color:#1e498a66}.border-\[\#1E498A\]\/50{border-color:#1e498a80}.border-\[\#1E498A\]\/60{border-color:#1e498a99}.border-\[\#1E498A\]\/70{border-color:#1e498ab3}.border-amber-500{--tw-border-opacity: 1;border-color:rgb(245 158 11 / var(--tw-border-opacity, 1))}.border-amber-500\/40{border-color:#f59e0b66}.border-blue-800\/50{border-color:#1e40af80}.border-emerald-500\/30{border-color:#10b9814d}.border-emerald-500\/40{border-color:#10b98166}.border-purple-500\/30{border-color:#a855f74d}.border-purple-500\/40{border-color:#a855f766}.border-rose-500\/30{border-color:#f43f5e4d}.border-rose-500\/40{border-color:#f43f5e66}.border-rose-500\/50{border-color:#f43f5e80}.border-rose-500\/60{border-color:#f43f5e99}.border-slate-300{--tw-border-opacity: 1;border-color:rgb(203 213 225 / var(--tw-border-opacity, 1))}.border-slate-400{--tw-border-opacity: 1;border-color:rgb(148 163 184 / var(--tw-border-opacity, 1))}.border-white\/40{border-color:#fff6}.bg-\[\#0066FF\]\/15{background-color:#0066ff26}.bg-\[\#0077FF\]\/15{background-color:#0077ff26}.bg-\[\#0077FF\]\/20{background-color:#07f3}.bg-\[\#00A3FF\]\/10{background-color:#00a3ff1a}.bg-\[\#020814\]\/85{background-color:#020814d9}.bg-\[\#020814\]\/90{background-color:#020814e6}.bg-\[\#020817\]{--tw-bg-opacity: 1;background-color:rgb(2 8 23 / var(--tw-bg-opacity, 1))}.bg-\[\#020917\]\/70{background-color:#020917b3}.bg-\[\#020B1C\]{--tw-bg-opacity: 1;background-color:rgb(2 11 28 / var(--tw-bg-opacity, 1))}.bg-\[\#020B1C\]\/80{background-color:#020b1ccc}.bg-\[\#030D21\]{--tw-bg-opacity: 1;background-color:rgb(3 13 33 / var(--tw-bg-opacity, 1))}.bg-\[\#030D21\]\/40{background-color:#030d2166}.bg-\[\#030D21\]\/60{background-color:#030d2199}.bg-\[\#030D21\]\/80{background-color:#030d21cc}.bg-\[\#041129\]{--tw-bg-opacity: 1;background-color:rgb(4 17 41 / var(--tw-bg-opacity, 1))}.bg-\[\#041129\]\/45{background-color:#04112973}.bg-\[\#041129\]\/95{background-color:#041129f2}.bg-\[\#061838\]{--tw-bg-opacity: 1;background-color:rgb(6 24 56 / var(--tw-bg-opacity, 1))}.bg-\[\#071D42\]\/95{background-color:#071d42f2}.bg-\[\#0A224A\]{--tw-bg-opacity: 1;background-color:rgb(10 34 74 / var(--tw-bg-opacity, 1))}.bg-\[\#0A224A\]\/70{background-color:#0a224ab3}.bg-amber-500\/10{background-color:#f59e0b1a}.bg-amber-500\/15{background-color:#f59e0b26}.bg-amber-500\/20{background-color:#f59e0b33}.bg-emerald-500\/10{background-color:#10b9811a}.bg-emerald-500\/15{background-color:#10b98126}.bg-emerald-500\/20{background-color:#10b98133}.bg-emerald-600{--tw-bg-opacity: 1;background-color:rgb(5 150 105 / var(--tw-bg-opacity, 1))}.bg-emerald-600\/20{background-color:#05966933}.bg-purple-500\/10{background-color:#a855f71a}.bg-purple-500\/20{background-color:#a855f733}.bg-rose-500{--tw-bg-opacity: 1;background-color:rgb(244 63 94 / var(--tw-bg-opacity, 1))}.bg-rose-500\/10{background-color:#f43f5e1a}.bg-rose-500\/15{background-color:#f43f5e26}.bg-rose-500\/20{background-color:#f43f5e33}.bg-rose-600{--tw-bg-opacity: 1;background-color:rgb(225 29 72 / var(--tw-bg-opacity, 1))}.bg-rose-600\/20{background-color:#e11d4833}.bg-rose-950\/95{background-color:#4c0519f2}.bg-slate-800\/80{background-color:#1e293bcc}.bg-white{--tw-bg-opacity: 1;background-color:rgb(255 255 255 / var(--tw-bg-opacity, 1))}.bg-gradient-to-br{background-image:linear-gradient(to bottom right,var(--tw-gradient-stops))}.bg-gradient-to-r{background-image:linear-gradient(to right,var(--tw-gradient-stops))}.from-\[\#00A3FF\]{--tw-gradient-from: #00A3FF var(--tw-gradient-from-position);--tw-gradient-to: rgb(0 163 255 / 0) var(--tw-gradient-to-position);--tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)}.from-transparent{--tw-gradient-from: transparent var(--tw-gradient-from-position);--tw-gradient-to: rgb(0 0 0 / 0) var(--tw-gradient-to-position);--tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)}.via-\[\#00A3FF\]\/40{--tw-gradient-to: rgb(0 163 255 / 0) var(--tw-gradient-to-position);--tw-gradient-stops: var(--tw-gradient-from), rgb(0 163 255 / .4) var(--tw-gradient-via-position), var(--tw-gradient-to)}.via-purple-400\/40{--tw-gradient-to: rgb(192 132 252 / 0) var(--tw-gradient-to-position);--tw-gradient-stops: var(--tw-gradient-from), rgb(192 132 252 / .4) var(--tw-gradient-via-position), var(--tw-gradient-to)}.to-\[\#0055FF\]{--tw-gradient-to: #0055FF var(--tw-gradient-to-position)}.to-transparent{--tw-gradient-to: transparent var(--tw-gradient-to-position)}.fill-white{fill:#fff}.p-1{padding:.25rem}.p-1\.5{padding:.375rem}.p-10{padding:2.5rem}.p-12{padding:3rem}.p-2{padding:.5rem}.p-2\.5{padding:.625rem}.p-3{padding:.75rem}.p-3\.5{padding:.875rem}.p-4{padding:1rem}.p-5{padding:1.25rem}.p-6{padding:1.5rem}.px-1\.5{padding-left:.375rem;padding-right:.375rem}.px-2{padding-left:.5rem;padding-right:.5rem}.px-2\.5{padding-left:.625rem;padding-right:.625rem}.px-3{padding-left:.75rem;padding-right:.75rem}.px-3\.5{padding-left:.875rem;padding-right:.875rem}.px-4{padding-left:1rem;padding-right:1rem}.px-5{padding-left:1.25rem;padding-right:1.25rem}.px-6{padding-left:1.5rem;padding-right:1.5rem}.py-0\.5{padding-top:.125rem;padding-bottom:.125rem}.py-1{padding-top:.25rem;padding-bottom:.25rem}.py-1\.5{padding-top:.375rem;padding-bottom:.375rem}.py-10{padding-top:2.5rem;padding-bottom:2.5rem}.py-12{padding-top:3rem;padding-bottom:3rem}.py-2{padding-top:.5rem;padding-bottom:.5rem}.py-2\.5{padding-top:.625rem;padding-bottom:.625rem}.py-3{padding-top:.75rem;padding-bottom:.75rem}.py-3\.5{padding-top:.875rem;padding-bottom:.875rem}.py-4{padding-top:1rem;padding-bottom:1rem}.py-6{padding-top:1.5rem;padding-bottom:1.5rem}.py-8{padding-top:2rem;padding-bottom:2rem}.pb-1{padding-bottom:.25rem}.pb-3{padding-bottom:.75rem}.pl-1{padding-left:.25rem}.pl-3{padding-left:.75rem}.pr-10{padding-right:2.5rem}.pr-9{padding-right:2.25rem}.pt-1{padding-top:.25rem}.pt-2{padding-top:.5rem}.pt-3{padding-top:.75rem}.pt-4{padding-top:1rem}.text-left{text-align:left}.text-center{text-align:center}.text-right{text-align:right}.text-2xl{font-size:1.5rem;line-height:2rem}.text-\[10px\]{font-size:10px}.text-\[11px\]{font-size:11px}.text-\[9px\]{font-size:9px}.text-base{font-size:1rem;line-height:1.5rem}.text-lg{font-size:1.125rem;line-height:1.75rem}.text-sm{font-size:.875rem;line-height:1.25rem}.text-xl{font-size:1.25rem;line-height:1.75rem}.text-xs{font-size:.75rem;line-height:1rem}.font-black{font-weight:900}.font-bold{font-weight:700}.font-extrabold{font-weight:800}.font-normal{font-weight:400}.font-semibold{font-weight:600}.uppercase{text-transform:uppercase}.leading-relaxed{line-height:1.625}.tracking-\[0\.4em\]{letter-spacing:.4em}.tracking-tight{letter-spacing:-.025em}.tracking-wider{letter-spacing:.05em}.tracking-widest{letter-spacing:.1em}.text-\[\#0055FF\]{--tw-text-opacity: 1;color:rgb(0 85 255 / var(--tw-text-opacity, 1))}.text-\[\#00A3FF\]{--tw-text-opacity: 1;color:rgb(0 163 255 / var(--tw-text-opacity, 1))}.text-\[\#3B6CB7\]{--tw-text-opacity: 1;color:rgb(59 108 183 / var(--tw-text-opacity, 1))}.text-\[\#4D88D6\]{--tw-text-opacity: 1;color:rgb(77 136 214 / var(--tw-text-opacity, 1))}.text-\[\#5D82B5\]{--tw-text-opacity: 1;color:rgb(93 130 181 / var(--tw-text-opacity, 1))}.text-\[\#66B8FF\]{--tw-text-opacity: 1;color:rgb(102 184 255 / var(--tw-text-opacity, 1))}.text-\[\#94B8E8\]{--tw-text-opacity: 1;color:rgb(148 184 232 / var(--tw-text-opacity, 1))}.text-amber-300{--tw-text-opacity: 1;color:rgb(252 211 77 / var(--tw-text-opacity, 1))}.text-amber-400{--tw-text-opacity: 1;color:rgb(251 191 36 / var(--tw-text-opacity, 1))}.text-blue-200{--tw-text-opacity: 1;color:rgb(191 219 254 / var(--tw-text-opacity, 1))}.text-cyan-300{--tw-text-opacity: 1;color:rgb(103 232 249 / var(--tw-text-opacity, 1))}.text-emerald-200{--tw-text-opacity: 1;color:rgb(167 243 208 / var(--tw-text-opacity, 1))}.text-emerald-300{--tw-text-opacity: 1;color:rgb(110 231 183 / var(--tw-text-opacity, 1))}.text-emerald-400{--tw-text-opacity: 1;color:rgb(52 211 153 / var(--tw-text-opacity, 1))}.text-orange-300{--tw-text-opacity: 1;color:rgb(253 186 116 / var(--tw-text-opacity, 1))}.text-pink-300{--tw-text-opacity: 1;color:rgb(249 168 212 / var(--tw-text-opacity, 1))}.text-purple-300{--tw-text-opacity: 1;color:rgb(216 180 254 / var(--tw-text-opacity, 1))}.text-rose-100{--tw-text-opacity: 1;color:rgb(255 228 230 / var(--tw-text-opacity, 1))}.text-rose-200{--tw-text-opacity: 1;color:rgb(254 205 211 / var(--tw-text-opacity, 1))}.text-rose-300{--tw-text-opacity: 1;color:rgb(253 164 175 / var(--tw-text-opacity, 1))}.text-rose-400{--tw-text-opacity: 1;color:rgb(251 113 133 / var(--tw-text-opacity, 1))}.text-rose-700{--tw-text-opacity: 1;color:rgb(190 18 60 / var(--tw-text-opacity, 1))}.text-slate-600{--tw-text-opacity: 1;color:rgb(71 85 105 / var(--tw-text-opacity, 1))}.text-slate-700{--tw-text-opacity: 1;color:rgb(51 65 85 / var(--tw-text-opacity, 1))}.text-slate-900{--tw-text-opacity: 1;color:rgb(15 23 42 / var(--tw-text-opacity, 1))}.text-white{--tw-text-opacity: 1;color:rgb(255 255 255 / var(--tw-text-opacity, 1))}.text-yellow-300{--tw-text-opacity: 1;color:rgb(253 224 71 / var(--tw-text-opacity, 1))}.opacity-45{opacity:.45}.opacity-80{opacity:.8}.opacity-90{opacity:.9}.shadow-2xl{--tw-shadow: 0 25px 50px -12px rgb(0 0 0 / .25);--tw-shadow-colored: 0 25px 50px -12px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000),var(--tw-ring-shadow, 0 0 #0000),var(--tw-shadow)}.shadow-\[0_0_16px_rgba\(0\,136\,255\,0\.85\)\]{--tw-shadow: 0 0 16px rgba(0,136,255,.85);--tw-shadow-colored: 0 0 16px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000),var(--tw-ring-shadow, 0 0 #0000),var(--tw-shadow)}.shadow-\[0_0_25px_rgba\(0\,136\,255\,0\.45\)\]{--tw-shadow: 0 0 25px rgba(0,136,255,.45);--tw-shadow-colored: 0 0 25px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000),var(--tw-ring-shadow, 0 0 #0000),var(--tw-shadow)}.shadow-\[0_0_45px_rgba\(0\,119\,255\,0\.3\)\]{--tw-shadow: 0 0 45px rgba(0,119,255,.3);--tw-shadow-colored: 0 0 45px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000),var(--tw-ring-shadow, 0 0 #0000),var(--tw-shadow)}.shadow-\[0_0_50px_rgba\(0\,119\,255\,0\.4\)\]{--tw-shadow: 0 0 50px rgba(0,119,255,.4);--tw-shadow-colored: 0 0 50px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000),var(--tw-ring-shadow, 0 0 #0000),var(--tw-shadow)}.shadow-lg{--tw-shadow: 0 10px 15px -3px rgb(0 0 0 / .1), 0 4px 6px -4px rgb(0 0 0 / .1);--tw-shadow-colored: 0 10px 15px -3px var(--tw-shadow-color), 0 4px 6px -4px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000),var(--tw-ring-shadow, 0 0 #0000),var(--tw-shadow)}.outline{outline-style:solid}.blur{--tw-blur: blur(8px);filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}.blur-\[130px\]{--tw-blur: blur(130px);filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}.blur-\[140px\]{--tw-blur: blur(140px);filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}.drop-shadow-\[0_0_14px_rgba\(0\,163\,255\,0\.5\)\]{--tw-drop-shadow: drop-shadow(0 0 14px rgba(0,163,255,.5));filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}.filter{filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}.backdrop-blur-md{--tw-backdrop-blur: blur(12px);-webkit-backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia);backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia)}.backdrop-blur-xl{--tw-backdrop-blur: blur(24px);-webkit-backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia);backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia)}.backdrop-filter{-webkit-backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia);backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia)}.transition{transition-property:color,background-color,border-color,text-decoration-color,fill,stroke,opacity,box-shadow,transform,filter,backdrop-filter;transition-timing-function:cubic-bezier(.4,0,.2,1);transition-duration:.15s}.transition-all{transition-property:all;transition-timing-function:cubic-bezier(.4,0,.2,1);transition-duration:.15s}.transition-transform{transition-property:transform;transition-timing-function:cubic-bezier(.4,0,.2,1);transition-duration:.15s}.duration-200{transition-duration:.2s}.selection\:bg-\[\#0077FF\] *::-moz-selection{--tw-bg-opacity: 1;background-color:rgb(0 119 255 / var(--tw-bg-opacity, 1))}.selection\:bg-\[\#0077FF\] *::selection{--tw-bg-opacity: 1;background-color:rgb(0 119 255 / var(--tw-bg-opacity, 1))}.selection\:text-white *::-moz-selection{--tw-text-opacity: 1;color:rgb(255 255 255 / var(--tw-text-opacity, 1))}.selection\:text-white *::selection{--tw-text-opacity: 1;color:rgb(255 255 255 / var(--tw-text-opacity, 1))}.selection\:bg-\[\#0077FF\]::-moz-selection{--tw-bg-opacity: 1;background-color:rgb(0 119 255 / var(--tw-bg-opacity, 1))}.selection\:bg-\[\#0077FF\]::selection{--tw-bg-opacity: 1;background-color:rgb(0 119 255 / var(--tw-bg-opacity, 1))}.selection\:text-white::-moz-selection{--tw-text-opacity: 1;color:rgb(255 255 255 / var(--tw-text-opacity, 1))}.selection\:text-white::selection{--tw-text-opacity: 1;color:rgb(255 255 255 / var(--tw-text-opacity, 1))}.hover\:border-\[\#00A3FF\]:hover{--tw-border-opacity: 1;border-color:rgb(0 163 255 / var(--tw-border-opacity, 1))}.hover\:border-\[\#00A3FF\]\/60:hover{border-color:#00a3ff99}.hover\:border-emerald-400:hover{--tw-border-opacity: 1;border-color:rgb(52 211 153 / var(--tw-border-opacity, 1))}.hover\:border-purple-400:hover{--tw-border-opacity: 1;border-color:rgb(192 132 252 / var(--tw-border-opacity, 1))}.hover\:border-rose-400:hover{--tw-border-opacity: 1;border-color:rgb(251 113 133 / var(--tw-border-opacity, 1))}.hover\:bg-\[\#0077FF\]\/20:hover{background-color:#07f3}.hover\:bg-\[\#0077FF\]\/30:hover{background-color:#0077ff4d}.hover\:bg-\[\#0077FF\]\/40:hover{background-color:#07f6}.hover\:bg-\[\#0A224A\]:hover{--tw-bg-opacity: 1;background-color:rgb(10 34 74 / var(--tw-bg-opacity, 1))}.hover\:bg-\[\#0A224A\]\/40:hover{background-color:#0a224a66}.hover\:bg-\[\#0A224A\]\/60:hover{background-color:#0a224a99}.hover\:bg-\[\#0A224A\]\/80:hover{background-color:#0a224acc}.hover\:bg-\[\#0E2E63\]:hover{--tw-bg-opacity: 1;background-color:rgb(14 46 99 / var(--tw-bg-opacity, 1))}.hover\:bg-\[\#13336B\]:hover{--tw-bg-opacity: 1;background-color:rgb(19 51 107 / var(--tw-bg-opacity, 1))}.hover\:bg-emerald-500:hover{--tw-bg-opacity: 1;background-color:rgb(16 185 129 / var(--tw-bg-opacity, 1))}.hover\:bg-emerald-600\/30:hover{background-color:#0596694d}.hover\:bg-rose-500:hover{--tw-bg-opacity: 1;background-color:rgb(244 63 94 / var(--tw-bg-opacity, 1))}.hover\:bg-rose-500\/20:hover{background-color:#f43f5e33}.hover\:bg-rose-500\/30:hover{background-color:#f43f5e4d}.hover\:bg-rose-600\/40:hover{background-color:#e11d4866}.hover\:text-white:hover{--tw-text-opacity: 1;color:rgb(255 255 255 / var(--tw-text-opacity, 1))}.hover\:underline:hover{text-decoration-line:underline}.disabled\:opacity-40:disabled{opacity:.4}.group:hover .group-hover\:scale-105{--tw-scale-x: 1.05;--tw-scale-y: 1.05;transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skew(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.group:hover .group-hover\:text-\[\#00A3FF\]{--tw-text-opacity: 1;color:rgb(0 163 255 / var(--tw-text-opacity, 1))}@media (min-width: 640px){.sm\:w-56{width:14rem}.sm\:grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}.sm\:grid-cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}.sm\:grid-cols-4{grid-template-columns:repeat(4,minmax(0,1fr))}.sm\:grid-cols-5{grid-template-columns:repeat(5,minmax(0,1fr))}.sm\:flex-row{flex-direction:row}.sm\:items-center{align-items:center}.sm\:p-6{padding:1.5rem}}@media (min-width: 768px){.md\:grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}.md\:grid-cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}.md\:flex-row{flex-direction:row}.md\:items-center{align-items:center}.md\:p-6{padding:1.5rem}}@media (min-width: 1024px){.lg\:static{position:static}.lg\:col-span-4{grid-column:span 4 / span 4}.lg\:col-span-5{grid-column:span 5 / span 5}.lg\:col-span-7{grid-column:span 7 / span 7}.lg\:col-span-8{grid-column:span 8 / span 8}.lg\:block{display:block}.lg\:hidden{display:none}.lg\:translate-x-0{--tw-translate-x: 0px;transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skew(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.lg\:grid-cols-12{grid-template-columns:repeat(12,minmax(0,1fr))}.lg\:grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}.lg\:grid-cols-4{grid-template-columns:repeat(4,minmax(0,1fr))}.lg\:flex-row{flex-direction:row}.lg\:items-center{align-items:center}.lg\:p-7{padding:1.75rem}}</style>
 </head>
-<body><div id="root"></div><script src="ui/type-scale.js"></script><script src="ui/clinic-device.js"></script><script src="ui/staff-gate.js"></script><script src="ui/workspace-gate.js"></script><script src="ui/cloud-session.js"></script><script src="ui/readonly-mode.js"></script><script src="ui/role-chip.js"></script><script src="ui/payments-migration.js"></script><script src="ui/restore.js"></script><script src="ui/pet-species.js"></script>
+<body><div id="root"></div><script src="ui/type-scale.js"></script><script src="ui/clinic-device.js"></script><script src="ui/staff-gate.js"></script><script src="ui/workspace-gate.js"></script><script src="ui/cloud-session.js"></script><script src="ui/clinic-binding.js"></script><script src="ui/readonly-mode.js"></script><script src="ui/role-chip.js"></script><script src="ui/payments-migration.js"></script><script src="ui/restore.js"></script><script src="ui/pet-species.js"></script>
 <script src="ui/pin-recovery.js"></script>
 <script src="ui/report-export.js"></script>
 <script src="ui/audit-export.js"></script>
