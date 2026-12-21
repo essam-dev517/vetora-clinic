@@ -22641,6 +22641,78 @@ function yb() {
     E.useEffect(() => ae.save(de.SHIFT, Q), [Q]),
     E.useEffect(() => ae.save(de.AUDIT, oe), [oe]),
     E.useEffect(() => ae.save(de.HOMEVISITS, __hv), [__hv]),
+    /* every screen that has rows worth taking out publishes them here, with fixed columns and a
+       line saying what the file covers. The reports screen publishes its own period-aware set. */
+    E.useEffect(() => {
+      if (t === "sales") return;
+      const __tok = "__vt_app_" + Math.random().toString(36).slice(2);
+      const __mk = () => {
+        if (t === "homevisits") {
+          const rows = (Array.isArray(__hv) ? __hv : []).filter((x) => x && x.status !== "cancelled");
+          return {
+            title: "فيتورا — الزيارات المنزلية",
+            fileName: "vetora-home-visits",
+            meta: { period: "كل الزيارات المسجلة", filter: "بدون فلتر", covers: "كل زيارة غير ملغاة — الزيارات الملغاة مش داخلة" },
+            sections: [{
+              name: "الزيارات المنزلية",
+              columns: ["التاريخ", "العميل", "الحيوان", "النوع", "الطبيب", "القيمة", "طريقة الدفع", "الفواتير المرتبطة", "الحالة", "ملاحظة"],
+              rows: rows.map((x) => [x.date, x.clientName, x.petName || "", x.kind, x.doctor || "", Number(x.fee || 0), String(x.method || ""), (x.saleIds || []).length, x.status === "paid" ? "مدفوعة" : "تمت", x.note || ""]),
+            }],
+          };
+        }
+        if (t === "inventory") {
+          const rows = Array.isArray(B) ? B : [];
+          return {
+            title: "فيتورا — المخزن",
+            fileName: "vetora-inventory",
+            meta: { period: "الحال دلوقتي", filter: "بدون فلتر", covers: "كل الأصناف في المخزن بأرصدتها الحالية" },
+            sections: [{
+              name: "المخزن",
+              columns: ["الصنف", "القسم", "سعر البيع", "سعر الشراء", "الكمية", "قيمة المخزون بالتكلفة"],
+              rows: rows.map((x) => [x.name, x.department || "", Number(x.sellPrice || 0), Number(x.buyPrice || 0), Number(x.quantity || 0), Number(((Number(x.buyPrice) || 0) * (Number(x.quantity) || 0)).toFixed(2))]),
+            }],
+          };
+        }
+        if (t === "clinic") {
+          const rows = Array.isArray(P) ? P : [];
+          return {
+            title: "فيتورا — العملاء",
+            fileName: "vetora-clients",
+            meta: { period: "كل العملاء المسجلين", filter: "بدون فلتر", covers: "كل عميل عندك ورصيده وعدد زياراته" },
+            sections: [{
+              name: "العملاء",
+              columns: ["الاسم", "الهاتف", "عليه (ج.م)", "عدد الزيارات", "آخر زيارة"],
+              rows: rows.map((x) => {
+                const vs = Array.isArray(x.visits) ? x.visits : [];
+                const last = vs.map((v) => String(v.date || "")).sort().pop() || "";
+                return [x.name, x.phone || "", Number(x.balanceDue || 0), vs.length, last];
+              }),
+            }],
+          };
+        }
+        if (t === "expenses") {
+          const rows = Array.isArray(Z) ? Z : [];
+          return {
+            title: "فيتورا — المصروفات",
+            fileName: "vetora-expenses",
+            meta: { period: "كل المصروفات المسجلة", filter: "بدون فلتر", covers: "كل مصروف مسجل بمصدره" },
+            sections: [{
+              name: "المصروفات",
+              columns: ["التاريخ", "النوع", "المبلغ", "المصدر", "ملاحظة"],
+              rows: rows.map((x) => [x.date, x.type || x.category || "", Number(x.amount || 0), x.source || "", x.note || ""]),
+            }],
+          };
+        }
+        return null;
+      };
+      window.__vetoraExportSections = __mk;
+      window.__vetoraExportToken = __tok;
+      return () => {
+        if (window.__vetoraExportToken === __tok) {
+          try { delete window.__vetoraExportSections } catch (e) { window.__vetoraExportSections = void 0 }
+        }
+      };
+    }, [t, __hv, B, P, Z]),
     E.useEffect(() => ae.save(de.WASTE, z), [z]),
     E.useEffect(() => ae.save(de.STAFF, Y), [Y]),
     E.useEffect(() => ae.save(de.ATTENDANCE, __att), [__att]),
@@ -27527,7 +27599,7 @@ function wb({
         const __sum = (arr, k) => arr.reduce((a2, x2) => a2 + Number(x2[k] || 0), 0);
         const __sections = [
           {
-            name: "ملخص الفترة",
+            name: __q.trim() ? "ملخص الفترة (مش متأثر بالبحث)" : "ملخص الفترة",
             columns: ["البند", "القيمة"],
             rows: [
               ["مبيعات الفترة", ne.periodSalesTotal],
@@ -27539,9 +27611,9 @@ function wb({
             ],
           },
           {
-            name: "الفواتير",
+            name: __q.trim() ? "نتائج البحث" : "الفواتير",
             columns: ["رقم الفاتورة", "التاريخ", "الوقت", "العميل", "الكاشير", "الإجمالي", "المدفوع", "المتبقي", "طريقة الدفع", "الحالة"],
-            rows: H.map((x) => [
+            rows: (__q.trim() ? HQ : H).map((x) => [
               x.invoiceNum, x.date, x.time, x.clientName, x.cashierName || "",
               Number(x.total || 0), Number(x.paid || 0), Number(x.remaining || 0),
               String(x.paymentMethod || ""), String(x.status || ""),
@@ -27569,7 +27641,7 @@ function wb({
             period: __win,
             from: w === "custom" ? p : (H.length ? String(H.map((x) => x.date).sort()[0]) : ""),
             to: w === "custom" ? v : b,
-            filter: "بدون بحث — كل الفواتير والزيارات والمصروفات في الفترة",
+            filter: __q.trim() ? ("بحث: " + __q.trim()) : "بدون بحث — كل الفواتير والزيارات والمصروفات في الفترة",
             covers: "كل صف في الفترة المختارة (مش اللي ظاهر على الشاشة)، والفواتير تشمل المرتجعات بحالتها",
           },
           sections: __sections.filter((s2) => s2.rows.length > 0),
@@ -27582,7 +27654,7 @@ function wb({
           try { delete window.__vetoraExportSections } catch (e) { window.__vetoraExportSections = void 0 }
         }
       };
-    }, [H, ne, r, __hvA, w, p, v, b]),
+    }, [H, HQ, __q, ne, r, __hvA, w, p, v, b]),
     __svcRep = E.useMemo(() => {
       const __types = [
         { key: "lab", label: "تحاليل" },
