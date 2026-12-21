@@ -27346,7 +27346,8 @@ function wb({
     [p, f] = E.useState(b.slice(0, 7) + "-01"),
     [v, j] = E.useState(b),
     [k, N] = E.useState("all"),
-    [__q, __setQ] = E.useState("");
+    [__q, __setQ] = E.useState(""),
+    [__ed, __setEd] = E.useState(null);
   if (!a)
     return o.jsxs("div", {
       className:
@@ -27419,6 +27420,17 @@ function wb({
                         returnDate: b,
                         returnAt: wr(),
                         returnBy: __cashierOf(s).name,
+                        /* who changed this invoice, what they changed, and when */
+                        edits: [
+                          ...(Array.isArray(V.edits) ? V.edits : []),
+                          {
+                            at: new Date().toISOString(),
+                            by: __cashierOf(s).name,
+                            what: "مرتجع كامل للفاتورة",
+                            before: { status: V.status || "مكتمل", paid: Number(V.paid || 0), total: Number(V.total || 0) },
+                            after: { status: "مرتجع", paid: Number(V.paid || 0), total: Number(V.total || 0) },
+                          },
+                        ],
                       }
                     : V,
                 ),
@@ -29156,6 +29168,11 @@ function wb({
                                   children: o.jsxs("div", {
                                     className: "flex items-center gap-1.5",
                                     children: [
+                                      o.jsxs("button", {
+                                        onClick: () => __setEd(C),
+                                        className: "flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#1E498A]/40 hover:bg-[#1E498A]/70 text-white text-xs font-bold transition",
+                                        children: ["سجل"],
+                                      }),
                                       g &&
                                         o.jsxs("button", {
                                           onClick: () => g(C),
@@ -29207,6 +29224,53 @@ function wb({
       __svcSection,
       __attSection,
       __cashierSection,
+      __ed &&
+        o.jsx("div", {
+          className: "fixed inset-0 z-50 flex items-center justify-center bg-[#020814]/90 backdrop-blur-md p-4",
+          onClick: () => __setEd(null),
+          children: o.jsxs("div", {
+            className: "bg-[#061838] rounded-2xl border border-[#00A3FF]/60 w-full max-w-lg overflow-hidden",
+            onClick: (ev) => ev.stopPropagation(),
+            children: [
+              o.jsxs("div", {
+                className: "flex items-center justify-between px-4 py-3 border-b border-[#1E498A] bg-[#041129]",
+                children: [
+                  o.jsxs("span", { className: "text-xs font-extrabold text-white", children: ["سجل تعديلات الفاتورة ", String(__ed.invoiceNum || "")] }),
+                  o.jsx("button", { onClick: () => __setEd(null), className: "p-1 text-[#94B8E8] hover:text-white", children: "✕" }),
+                ],
+              }),
+              o.jsxs("div", {
+                className: "p-4 space-y-2 max-h-[70vh] overflow-y-auto",
+                children: (function () {
+                  const rows = Array.isArray(__ed.edits) ? __ed.edits.slice() : [];
+                  /* invoices refunded before this log existed still show who and when */
+                  if (!rows.length && __ed.returnBy)
+                    rows.push({ at: __ed.returnAt || "", by: __ed.returnBy, what: "مرتجع كامل للفاتورة (مسجل قبل سجل التعديلات)" });
+                  if (!rows.length)
+                    return o.jsx("p", { className: "text-sm text-[#94B8E8]", children: "الفاتورة زي ما اتعملت — مفيش أي تعديل عليها" });
+                  return rows
+                    .slice()
+                    .reverse()
+                    .map((x, i) =>
+                      o.jsxs("div", {
+                        className: "rounded-xl border border-[#1E498A]/60 bg-[#030D21] p-3 space-y-1",
+                        children: [
+                          o.jsx("div", { className: "text-xs font-black text-white", children: String(x.what || "تعديل") }),
+                          o.jsxs("div", { className: "text-[11px] font-bold text-[#94B8E8]", children: ["بواسطة: ", String(x.by || "غير مسجل")] }),
+                          o.jsxs("div", { className: "text-[11px] font-bold text-[#5D82B5]", children: ["الوقت: ", x.at ? new Date(x.at).toLocaleString("ar-EG") : "غير مسجل"] }),
+                          x.before && x.after
+                            ? o.jsxs("div", { className: "text-[11px] font-bold text-[#94B8E8] pt-1 border-t border-[#1E498A]/40", children: [
+                                "قبل: ", JSON.stringify(x.before), " ← بعد: ", JSON.stringify(x.after),
+                              ] })
+                            : null,
+                        ],
+                      }, i),
+                    );
+                })(),
+              }),
+            ],
+          }),
+        }),
     ],
   });
 }
@@ -30539,6 +30603,16 @@ function _b({
               ...le,
               paid: Number((Number(le.paid || 0) + __take).toFixed(2)),
               remaining: Number((Number(le.remaining || 0) - __take).toFixed(2)),
+              edits: [
+                ...(Array.isArray(le.edits) ? le.edits : []),
+                {
+                  at: new Date().toISOString(),
+                  by: (function () { try { return (window.__vetoraStaff && window.__vetoraStaff.who() || {}).name || __cashierOf(__csh).name } catch (e) { return __cashierOf(__csh).name } })(),
+                  what: "تحصيل " + R(__take) + " (" + k + ")",
+                  before: { paid: Number(le.paid || 0), remaining: Number(le.remaining || 0) },
+                  after: { paid: Number((Number(le.paid || 0) + __take).toFixed(2)), remaining: Number((Number(le.remaining || 0) - __take).toFixed(2)) },
+                },
+              ],
               ...(__inThis
                 ? {
                     payments: __paysNow.concat([
