@@ -37938,30 +37938,47 @@ function Ab({ sale: t, clinicProfile: e = On, onClose: r }) {
                     ],
                   }),
                 }),
-                o.jsx("tbody", {
+                o.jsxs("tbody", {
                   className: "divide-y divide-slate-200",
-                  children: t.items.map((n, s) =>
-                    o.jsxs(
-                      "tr",
-                      {
-                        children: [
-                          o.jsx("td", {
-                            className: "py-1.5 font-bold",
-                            children: n.name,
-                          }),
-                          o.jsxs("td", {
-                            className: "py-1.5 text-center",
-                            children: [n.qty, " ", n.unitLabel || ""],
-                          }),
-                          o.jsxs("td", {
-                            className: "py-1.5 text-left font-bold",
-                            children: [n.price * n.qty, " ج.م"],
-                          }),
-                        ],
-                      },
-                      s,
+                  children: [
+                    t.items.map((n, s) =>
+                      o.jsxs(
+                        "tr",
+                        {
+                          children: [
+                            o.jsx("td", {
+                              className: "py-1.5 font-bold",
+                              children: n.name,
+                            }),
+                            o.jsxs("td", {
+                              className: "py-1.5 text-center",
+                              children: [n.qty, " ", n.unitLabel || ""],
+                            }),
+                            o.jsxs("td", {
+                              className: "py-1.5 text-left font-bold",
+                              children: [n.price * n.qty, " ج.م"],
+                            }),
+                          ],
+                        },
+                        s,
+                      ),
                     ),
-                  ),
+                    /* the printed paper must add up: a stored invoice whose lines do not reach
+                       its total (an old row, an adjustment) shows the difference instead of
+                       leaving the customer to find it */
+                    (() => {
+                      const sum = (t.items || []).reduce((a, x) => a + Number(x.price || 0) * Number(x.qty || 0), 0);
+                      const diff = Number((Number(t.total || 0) - sum).toFixed(2));
+                      if (Math.abs(diff) < 0.005) return null;
+                      return o.jsxs("tr", {
+                        children: [
+                          o.jsx("td", { className: "py-1.5 font-bold text-slate-700", children: "تعديل / فرق على الفاتورة" }),
+                          o.jsx("td", { className: "py-1.5 text-center", children: "—" }),
+                          o.jsxs("td", { className: "py-1.5 text-left font-bold", children: [diff, " ج.م"] }),
+                        ],
+                      }, "__adj");
+                    })(),
+                  ],
                 }),
               ],
             }),
