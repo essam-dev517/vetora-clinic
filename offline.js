@@ -2955,16 +2955,14 @@
     return [e.id, e.date, e.time, e.ts, e.actionType, e.target, e.details, e.severity, e.by,
       e.actorId, e.deviceId, e.seq, e.prev].join('|');
   }
+  function auditTips() {
+    if (!meta.auditTips || typeof meta.auditTips !== 'object') meta.auditTips = {};
+    return meta.auditTips;
+  }
   function auditStamp(entry) {
-    var e = entry || {}, d = new Date();
+    var e = entry || {}, d = new Date(), tips = auditTips();
     var dev = String(devId || 'dev');
-    /* the chain's end is whatever this device's last entry in the log says */
-    var seen = readJSON(LS['auditLogs'], []) || [];
-    if (!Array.isArray(seen)) seen = [];
-    var mine = [], si;
-    for (si = 0; si < seen.length; si++) { if (seen[si] && String(seen[si].deviceId) === dev && Number(seen[si].seq)) mine.push(seen[si]); }
-    mine.sort(function (a, b) { return Number(b.seq) - Number(a.seq) });
-    var tip = mine.length ? mine[0] : { seq: 0, h: '' };
+    var tip = tips[dev] || { seq: 0, h: '' };
     var out = {
       id: String(e.id || ('aud-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6))),
       date: e.date || (d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2)),
@@ -2981,6 +2979,7 @@
       prev: String(tip.h || '')
     };
     out.h = fnv1a(auditCanon(out));
+    tips[dev] = { seq: out.seq, h: out.h };
     return out;
   }
   /* walks every device's chain in its own order; the tip kept in meta catches a removed tail */
@@ -2994,7 +2993,7 @@
         if (!e || !e.deviceId || !Number(e.seq)) continue;
         (byDev[e.deviceId] = byDev[e.deviceId] || []).push(e);
       }
-      var problems = [], d, arr, k, prev, want;
+      var tips = auditTips(), problems = [], d, arr, k, prev, want;
       for (d in byDev) {
         arr = byDev[d].slice().sort(function (x, y) { return Number(x.seq) - Number(y.seq) });
         prev = '';
@@ -3005,7 +3004,9 @@
           if (fnv1a(auditCanon(arr[k])) !== String(arr[k].h || '')) { problems.push({ deviceId: d, seq: Number(arr[k].seq), reason: 'edited' }); break; }
           prev = String(arr[k].h || '');
         }
-
+        var tip = tips[d];
+        if (tip && Number(tip.seq) > arr.length) problems.push({ deviceId: d, seq: Number(tip.seq), reason: 'tail' });
+        else if (tip && arr.length && String(arr[arr.length - 1].h) !== String(tip.h)) problems.push({ deviceId: d, seq: arr.length, reason: 'tail' });
       }
       return { ok: problems.length === 0, problems: problems, count: list.length };
     } catch (err) { return { ok: false, problems: [{ reason: 'error' }], count: 0 }; }
