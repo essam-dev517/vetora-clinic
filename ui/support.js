@@ -103,7 +103,7 @@
       '<b style="font-size:18px">قول مشكلة</b>' +
       '<button id="vt-sup-x" style="margin-inline-start:auto;background:#0b2447;color:#7CC7FF;border:1px solid #1E498A;border-radius:10px;padding:7px 11px;font:800 12px system-ui;cursor:pointer">رجوع</button>' +
       "</div>" +
-      '<div style="font-size:11px;color:#94B8E8;line-height:1.9;margin-bottom:10px">اكتب اللي حصل بالعربي العادي. <b>اللي بيتبعت:</b> نص المشكلة · اسم العيادة · نسخة البرنامج · كود الجهاز · آخر خطأ لو ظهر · آخر ٦ حروف من كود المساحة والشاشة اللي انت فيها. <b>متكتبش أسماء عملاء ولا أرقام تليفونات.</b></div>' +
+      '<div style="font-size:11px;color:#94B8E8;line-height:1.9;margin-bottom:10px">اكتب اللي حصل بالعربي العادي. <b>اللي بيتبعت:</b> نص المشكلة · اسم العيادة · نسخة البرنامج · التاريخ والوقت · آخر ٤ حروف من كود الجهاز · الشاشة اللي انت فيها · آخر ٦ حروف من كود المساحة · آخر خطأ لو ظهر.<br><b>متكتبش أسماء عملاء ولا أرقام تليفونات.</b></div>' +
       '<textarea id="vt-sup-txt" rows="6" style="width:100%;box-sizing:border-box;padding:12px;border-radius:12px;border:1px solid #1E498A;background:#041129;color:#fff;font:600 14px/1.8 system-ui;text-align:right;outline:none" placeholder="مثال: لما بضغط طباعة الإيصال مفيش حاجة بتطلع"></textarea>' +
       '<button id="vt-sup-send" style="width:100%;margin-top:12px;background:#25D366;color:#04231A;border:0;border-radius:12px;padding:13px;font:900 15px system-ui;cursor:pointer">ابعت على واتساب</button>' +
       '<div id="vt-sup-err" style="color:#fb7185;font-size:12px;min-height:18px;margin-top:8px;text-align:center"></div>' +
