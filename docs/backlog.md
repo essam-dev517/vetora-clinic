@@ -33,3 +33,22 @@ completion.
 
 **Fix:** wait for the new frame after the reload (`page.waitForNavigation` or re-select the page)
 before evaluating, then re-run all four modes. Nothing else in the suite needs to change.
+
+## Owner mode does not ask for the password on a fresh device
+
+**Found:** Dec 22, on the live v103 build, a device set up by the first run (`/tmp/live110`, QA clinic).
+
+The banner «فيه شاشات مقفولة … اضغط لفتح وضع المالك» is on screen with a button «افتح بكلمة المرور».
+Pressing it changed nothing: no `input[type=password]` appeared anywhere in the document two seconds
+later, so the admin password set minutes earlier during the first run could not be entered. Pressing
+the locked «المبيعات والتقارير» card instead landed on the cashier screen, and the sales screen never
+opened.
+
+Not verified whether this is specific to a first-run clinic, to this build, or to the browser driving
+it (the runs were headless). The first run calls `__vetoraMode.unlock()` after writing the pin, so the
+device may already be unlocked in a way the banner does not reflect — or the unlock dialog is mounted
+somewhere the check did not look.
+
+**Decision needed:** reproduce by hand on a first-run clinic before treating it as a defect; if the
+button really does nothing, a new customer cannot reach his own sales, stock, money or staff screens,
+which is worse than the first-run bug we just fixed.
