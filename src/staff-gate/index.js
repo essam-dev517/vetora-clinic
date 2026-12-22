@@ -146,18 +146,47 @@ function cashGate(stale){
   });
   stopTab();
 }
-function unlockPrompt(){
+/* The owner password is asked for in the app's own dialog. window.prompt was the old way: it
+   returns null on a phone that added the app to the home screen, it cannot be styled, and nothing
+   on the page shows it is being asked, so the button looked dead. */
+function openOwner(){
+  var b=document.getElementById("vm-owner-bar");if(b){try{b.remove()}catch(e){}}
+  var h=document.getElementById("vm-side-hint");if(h){try{h.remove()}catch(e){}}
+  M.unlock();
+}
+function pinDialog(){
   var rec=pinRec();
   if(!rec){toast("مفيش كلمة مرور إدارة متظبطة على الجهاز ده — ظبطها من الإعدادات");return}
-  var v=null;try{v=window.prompt("ادخل كلمة مرور الإدارة")}catch(e){v=null}
-  if(v===null||v==="")return;
-  P.verify(rec,String(v)).then(function(ok){
-    if(!ok){toast("كلمة المرور غلط");return}
-    var b=document.getElementById("vm-owner-bar");if(b){try{b.remove()}catch(e){}}
-    var h=document.getElementById("vm-side-hint");if(h){try{h.remove()}catch(e){}}
-    M.unlock();
-  },function(){toast("مش قادر أتحقق من كلمة المرور")});
+  var old=document.getElementById("vm-pin");if(old){try{old.remove()}catch(e){}}
+  var d=document.createElement("div");
+  d.id="vm-pin";d.setAttribute("dir","rtl");
+  d.style.cssText="position:fixed;inset:0;z-index:100002;background:rgba(2,8,20,.86);display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,-apple-system,sans-serif";
+  d.innerHTML='<div style="max-width:400px;width:100%;background:#061838;border:1px solid rgba(0,163,255,.4);border-radius:18px;padding:22px;color:#fff;box-shadow:0 0 50px rgba(0,119,255,.25)">'+
+    '<h3 style="margin:0 0 6px;font-size:16px;font-weight:900;text-align:center">وضع المالك</h3>'+
+    '<p style="margin:0 0 12px;font-size:12px;color:#94B8E8;line-height:1.8;text-align:center">اكتب كلمة مرور الإدارة عشان تفتح المخزن والمبيعات والفلوس والموظفين والمراجعة.</p>'+
+    '<input id="vm-pin-in" type="password" autocomplete="current-password" placeholder="كلمة مرور الإدارة" style="width:100%;box-sizing:border-box;padding:13px;border-radius:12px;border:1px solid #1E498A;background:#041129;color:#fff;font-size:15px;text-align:center;outline:none">'+
+    '<div id="vm-pin-err" style="color:#fb7185;font-size:12px;min-height:18px;margin-top:8px;text-align:center"></div>'+
+    '<button id="vm-pin-go" style="width:100%;padding:13px;border-radius:12px;border:0;background:#0077FF;color:#fff;font-weight:800;font-size:15px;cursor:pointer">تأكيد ودخول</button>'+
+    '<button id="vm-pin-cancel" style="width:100%;margin-top:8px;padding:11px;border-radius:12px;border:1px solid #1E498A;background:transparent;color:#94B8E8;font-weight:700;font-size:13px;cursor:pointer">إلغاء</button></div>';
+  document.body.appendChild(d);
+  var inp=document.getElementById("vm-pin-in"),err=document.getElementById("vm-pin-err"),go=document.getElementById("vm-pin-go");
+  function shut(){try{d.remove()}catch(e){}}
+  function run(){
+    var v=String(inp.value||"");
+    if(!v){err.textContent="اكتب كلمة المرور";return}
+    go.disabled=true;go.textContent="بيدخل…";
+    P.verify(rec,v).then(function(ok){
+      go.disabled=false;go.textContent="تأكيد ودخول";
+      if(!ok){err.textContent="كلمة المرور غلط";try{inp.select()}catch(e){};return}
+      shut();openOwner();
+    },function(){go.disabled=false;go.textContent="تأكيد ودخول";err.textContent="مش قادر أتحقق من كلمة المرور"});
+  }
+  go.onclick=run;
+  inp.addEventListener("keydown",function(e){if(e.key==="Enter")run()});
+  document.getElementById("vm-pin-cancel").onclick=shut;
+  try{inp.focus()}catch(e){}
 }
+function unlockPrompt(){pinDialog()}
 function chrome(){
   var old=document.getElementById("vm-owner");if(old){try{old.remove()}catch(e){}}
   var old2=document.getElementById("vm-chip");if(old2){try{old2.remove()}catch(e){}}
