@@ -39,7 +39,7 @@
         } catch (e) {
         }
       }, blocked2 = function() {
-        return !!(document.getElementById("vt-login") || document.getElementById("vt-wscode"));
+        return !!(document.getElementById("vt-login") || document.getElementById("vt-wscode") || document.getElementById("vt-firstrun"));
       }, reload2 = function() {
         try {
           location.reload();
