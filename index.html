@@ -22317,7 +22317,7 @@ const pb = {
   __inWin = (r, sh, td) => {
     /* a sale carries the identity of the shift it was rung in; a merge that moves the open time
        must never move that sale out of its own shift */
-    if (r && r.shiftId && sh && Number(sh.openedAtMs) > 0 && String(r.shiftId) === String(sh.openedAtMs)) return true;
+    if (r && r.shiftId && sh && Number(sh.openedAtMs) > 0) return String(r.shiftId) === String(sh.openedAtMs);
     if (sh && sh.isOpen && Number(sh.openedAtMs) > 0) {
       const ms = __recMs(r);
       if (isFinite(ms)) return ms >= Number(sh.openedAtMs);
