@@ -22436,7 +22436,7 @@ const pb = {
               " — التخزين المحلي مليان أو مقفول",
             severity: "danger",
           };
-          __a.unshift(__ent);
+          __a.unshift((window.__vetoraAudit && window.__vetoraAudit.stamp) ? window.__vetoraAudit.stamp(__ent) : __ent);
           try {
             window.__vetoraSaveFailures = window.__vetoraSaveFailures || [];
             var __dup = false;
@@ -22992,8 +22992,10 @@ function yb() {
         details: Ce,
         severity: xt,
         by: String((__staffWho() || {}).name || ""),
+        actorId: String((__staffWho() || {}).id || ""),
       };
-      S((yt) => [sr, ...yt]);
+      const srS = (window.__vetoraAudit && window.__vetoraAudit.stamp) ? window.__vetoraAudit.stamp(sr) : sr;
+      S((yt) => [srS, ...yt]);
     },
     Xr = (A, Ne, Ce) => {
       if (window.__vetoraRole && window.__vetoraRole.isEmployee() && (String(A || "").indexOf("بداية اليوم") >= 0 || String(A || "").indexOf("نهاية اليوم") >= 0)) {

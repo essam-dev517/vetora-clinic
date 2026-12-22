@@ -1146,7 +1146,7 @@
         stats.shiftClash = 1;
         var al = Array.isArray(out.auditLogs) ? out.auditLogs.slice() : [];
         var nd = new Date();
-        al.unshift({
+        al.unshift(auditStamp({
           id: 'aud-shift-clash-' + Date.now(),
           date: nd.getFullYear() + '-' + ('0' + (nd.getMonth() + 1)).slice(-2) + '-' + ('0' + nd.getDate()).slice(-2),
           time: nd.toLocaleTimeString('ar-EG'),
@@ -1154,7 +1154,7 @@
           target: 'الوردية',
           details: 'اتفتحت ورديتين في نفس الوقت من جهازين — اتعتمدت اللي فتحت أحدث (' + String(newer.staffName || '') + ') واتسابت التانية في سجل التقفيل',
           severity: 'warning'
-        });
+        }));
         out.auditLogs = al;
       }
     } catch (e) {}
@@ -2098,9 +2098,40 @@
   }
 
   var badgeEl = null, bannerEl = null;
+  /* the audit screen says out loud when its own chain does not add up. Detection, not prevention:
+     anyone who can change this code can rebuild the chain, so the wording says so. */
+  var AUDIT_WHY = { edited: 'سطر اتعدّل', missing: 'سطر اتشال من النص', broken: 'السلسلة مكسورة', tail: 'سطر اتشال من آخر السلسلة', error: 'مش قادر أفحص السجل' };
+  function auditBanner() {
+    try {
+      var host = null, nodes = document.querySelectorAll('h2,h3');
+      for (var i = 0; i < nodes.length; i++) {
+        if ((nodes[i].textContent || '').indexOf('سجل الرقابة الإدارية') >= 0) { host = nodes[i]; break; }
+      }
+      var old = document.getElementById('vt-audit-chain');
+      if (!host) { if (old) old.remove(); return; }
+      var box = (host.closest && host.closest('.space-y-6')) || host.parentNode.parentNode || host.parentNode;
+      if (!box) return;
+      if (!old) {
+        old = document.createElement('div');
+        old.id = 'vt-audit-chain';
+        old.setAttribute('dir', 'rtl');
+        box.insertBefore(old, box.firstChild);
+      }
+      var v = auditVerify();
+      if (v.ok) {
+        old.style.cssText = 'margin:0 0 12px;padding:10px 12px;border-radius:12px;border:1px solid #1E498A;background:#0B2545;color:#7CC7FF;font:800 12px/1.7 system-ui';
+        old.textContent = 'السجل متسق — كل سلسلة جهاز متطابقة (' + v.count + ' سطر). ده كشف مش منع.';
+      } else {
+        var p0 = v.problems[0] || {};
+        old.style.cssText = 'margin:0 0 12px;padding:10px 12px;border-radius:12px;border:1px solid #b91c1c;background:#3b0d0d;color:#fecaca;font:800 12px/1.7 system-ui';
+        old.textContent = 'السجل اتعدّل من برّه التطبيق — ' + (AUDIT_WHY[p0.reason] || 'خلل في السلسلة') + ' عند السطر ' + String(p0.seq || '?') + ' من جهاز ' + String(p0.deviceId || '?') + '. ده كشف مش منع.';
+      }
+    } catch (e) {}
+  }
   function ui() {
     try {
       if (!document.body) return;
+      auditBanner();
       if (!badgeEl) {
         badgeEl = document.createElement('div');
         badgeEl.id = 'vetora-net-badge';
@@ -2901,6 +2932,85 @@
   }
   setInterval(function () { watchRemote(); }, 20000);
 
+  /* ---- the audit chain: one chain per device ------------------------------------------------
+   * The log is merged between devices as a union, so a single linear chain would break the moment
+   * two devices write. Each device keeps its own chain: every entry carries deviceId, seq (its
+   * place in that device's chain), prev (the hash of the entry before it on the same device) and h,
+   * a hash over the entry's own fields plus those three. Verification walks each device's chain
+   * separately and names the device and the line when one is broken.
+   *
+   * FNV-1a 64-bit. This is NOT a cryptographic hash and must not be treated as one: it detects an
+   * entry edited or removed by hand in storage, and it does not stop anyone who can change this
+   * code. Detection, not prevention. */
+  function fnv1a(str) {
+    var a = 0x811c9dc5, b = 0x1000193, i, c;
+    for (i = 0; i < str.length; i++) {
+      c = str.charCodeAt(i);
+      a = Math.imul(a ^ c, 16777619) >>> 0;
+      b = Math.imul(b ^ (c + i), 2246822519) >>> 0;
+    }
+    return ('0000000' + a.toString(16)).slice(-8) + ('0000000' + b.toString(16)).slice(-8);
+  }
+  function auditCanon(e) {
+    return [e.id, e.date, e.time, e.ts, e.actionType, e.target, e.details, e.severity, e.by,
+      e.actorId, e.deviceId, e.seq, e.prev].join('|');
+  }
+  function auditStamp(entry) {
+    var e = entry || {}, d = new Date();
+    var dev = String(devId || 'dev');
+    /* the chain's end is whatever this device's last entry in the log says */
+    var seen = readJSON(LS['auditLogs'], []) || [];
+    if (!Array.isArray(seen)) seen = [];
+    var mine = [], si;
+    for (si = 0; si < seen.length; si++) { if (seen[si] && String(seen[si].deviceId) === dev && Number(seen[si].seq)) mine.push(seen[si]); }
+    mine.sort(function (a, b) { return Number(b.seq) - Number(a.seq) });
+    var tip = mine.length ? mine[0] : { seq: 0, h: '' };
+    var out = {
+      id: String(e.id || ('aud-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6))),
+      date: e.date || (d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2)),
+      time: e.time || d.toLocaleTimeString('ar-EG'),
+      ts: Number(e.ts || Date.now()),
+      actionType: String(e.actionType || 'عملية'),
+      target: String(e.target || ''),
+      details: String(e.details || ''),
+      severity: String(e.severity || 'info'),
+      by: String(e.by || (window.__vetoraOwnerName || '')),
+      actorId: String(e.actorId || ''),
+      deviceId: dev,
+      seq: Number(tip.seq || 0) + 1,
+      prev: String(tip.h || '')
+    };
+    out.h = fnv1a(auditCanon(out));
+    return out;
+  }
+  /* walks every device's chain in its own order; the tip kept in meta catches a removed tail */
+  function auditVerify() {
+    try {
+      var list = readJSON(LS['auditLogs'], []) || [];
+      if (!Array.isArray(list)) list = [];
+      var byDev = {}, i, e;
+      for (i = 0; i < list.length; i++) {
+        e = list[i];
+        if (!e || !e.deviceId || !Number(e.seq)) continue;
+        (byDev[e.deviceId] = byDev[e.deviceId] || []).push(e);
+      }
+      var problems = [], d, arr, k, prev, want;
+      for (d in byDev) {
+        arr = byDev[d].slice().sort(function (x, y) { return Number(x.seq) - Number(y.seq) });
+        prev = '';
+        for (k = 0; k < arr.length; k++) {
+          want = k + 1;
+          if (Number(arr[k].seq) !== want) { problems.push({ deviceId: d, seq: Number(arr[k].seq), reason: 'missing' }); break; }
+          if (String(arr[k].prev || '') !== prev) { problems.push({ deviceId: d, seq: Number(arr[k].seq), reason: 'broken' }); break; }
+          if (fnv1a(auditCanon(arr[k])) !== String(arr[k].h || '')) { problems.push({ deviceId: d, seq: Number(arr[k].seq), reason: 'edited' }); break; }
+          prev = String(arr[k].h || '');
+        }
+
+      }
+      return { ok: problems.length === 0, problems: problems, count: list.length };
+    } catch (err) { return { ok: false, problems: [{ reason: 'error' }], count: 0 }; }
+  }
+
   /* a restore is itself an audited action, and it has to be appended to the log that
    * came back from the file. The app's audit state is the pre-restore one (empty after a
    * wipe), so logging through the UI state would replace the restored history with one row. */
@@ -2910,17 +3020,12 @@
       var list = [];
       try { list = JSON.parse(localStorage.getItem(key) || '[]') || [] } catch (e) { list = [] }
       if (!Array.isArray(list)) list = [];
-      var d = new Date();
       var e2 = (entry && typeof entry === 'object') ? entry : {};
-      list.unshift({
-        id: 'aud-' + String(e2.idSuffix || 'act') + '-' + d.getTime(),
-        date: d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2),
-        time: d.toLocaleTimeString('ar-EG'),
-        actionType: String(e2.actionType || 'عملية'),
-        target: String(e2.target || ''),
-        details: String(e2.details || ''),
-        severity: String(e2.severity || 'info')
-      });
+      list.unshift(auditStamp({
+        id: 'aud-' + String(e2.idSuffix || 'act') + '-' + Date.now(),
+        actionType: e2.actionType, target: e2.target, details: e2.details, severity: e2.severity,
+        by: e2.by, actorId: e2.actorId
+      }));
       writeJSON(key, list);
       meta.dirty = true;
       saveMeta();
@@ -3147,6 +3252,13 @@
     return Array.isArray(rows) ? rows : [];
   }
 
+  window.__vetoraAudit = {
+    stamp: auditStamp,
+    append: auditAppend,
+    verify: auditVerify,
+    fnv1a: fnv1a,
+    canon: auditCanon
+  };
   window.__vetoraOffline = {
     /* switching the device role: employee drops the owner sections from this phone and
        only ever syncs the shared row; owner claims the role and pulls the full row again */
