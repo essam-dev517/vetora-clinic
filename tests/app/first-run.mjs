@@ -2,6 +2,10 @@
  *
  *   MODE=new       a device with no setup: one screen, the cash, one item, then the app
  *   MODE=existing  a device that already has a profile and a password: nothing new appears
+ *   MODE=bare      a device exactly as a real new one is after sign-in: a session and the clinic it
+ *                  was bound to, and no cloud settings at all (no vetora_cloud_cfg_v5 key). This is
+ *                  the case the live run failed on: the setup never opened because the cloud check
+ *                  waited for settings nobody had typed.
  */
 import fs from 'fs';
 const PUP = process.env.PUPPETEER_CORE || '/home/sandbox/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
@@ -25,7 +29,9 @@ const errs = []; p.on('pageerror', (e) => errs.push(String(e).slice(0, 160)));
 
 await p.evaluateOnNewDocument((MOCKURL, MODE) => {
   localStorage.setItem('vetora_workspace_code', JSON.stringify('vtr-qa-par'));
-  localStorage.setItem('vetora_cloud_cfg_v5', JSON.stringify({ url: MOCKURL, key: 'qa', enabled: true }));
+  /* the app stores this object as {url, anonKey, enabled} and leaves it empty until someone fills
+     in cloud settings; MODE=bare keeps the key out entirely, the way a real new device has it */
+  if (MODE !== 'bare') localStorage.setItem('vetora_cloud_cfg_v5', JSON.stringify({ url: MOCKURL, anonKey: 'qa', enabled: true }));
   localStorage.setItem('vetora_auth_session_v1', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 7200000, email: 'q@q' }));
   localStorage.setItem('vetora_role_v1', 'owner');
   if (MODE === 'existing') {
@@ -44,7 +50,30 @@ await p.evaluateOnNewDocument((empty) => {
     }
     return native.apply(this, arguments);
   };
-}, MODE === 'new');
+}, MODE === 'new' || MODE === 'bare');
+if (MODE === 'bare') {
+  /* the clinic check goes out on a plain XHR, so it has to be answered here as well; the URL it
+     asked is recorded, because on a device with no cloud settings it must be the built-in one */
+  await p.evaluateOnNewDocument(() => {
+    window.__xhrSeen = [];
+    const open = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function (m, u) {
+      if (String(u).indexOf('/rest/v1/vetora_state') >= 0) { this.__fake = true; window.__xhrSeen.push(String(u)); }
+      return open.apply(this, arguments);
+    };
+    const send = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.send = function () {
+      if (!this.__fake) return send.apply(this, arguments);
+      const self = this;
+      setTimeout(function () {
+        Object.defineProperty(self, 'status', { value: 200, configurable: true });
+        Object.defineProperty(self, 'responseText', { value: '[{"payload":{}}]', configurable: true });
+        Object.defineProperty(self, 'readyState', { value: 4, configurable: true });
+        if (typeof self.onload === 'function') self.onload();
+      }, 300);
+    };
+  });
+}
 if (MODE === 'slow') {
   /* the cloud never answers: the screen must wait and never guess */
   await p.evaluateOnNewDocument(() => {
@@ -136,11 +165,50 @@ if (MODE === 'new') {
   R.screen = await p.evaluate(() => document.body.innerText);
   check('the screen shows the clinic\'s own name', R.screen.indexOf('عيادة الاختبار') >= 0, R.screen.slice(0, 80));
   check('no built-in phone number reaches the screen', R.screen.indexOf('01005319103') < 0 && R.screen.indexOf('01286163173') < 0, 'numbers found');
+} else if (MODE === 'bare') {
+  R.first = await seen();
+  check('a device with no cloud settings at all still gets the setup screen', R.first.firstRun === true, R.first);
+  check('and it is step one, asking for the clinic', R.first.heading.indexOf('إعداد العيادة') >= 0, R.first.heading);
+  R.xhr = await p.evaluate(() => (window.__xhrSeen || []).slice(0, 4));
+  check('the clinic check used the built-in Supabase url, not settings nobody typed',
+    R.xhr.some((u) => u.indexOf('hhklidqfgvkgbnvjojem.supabase.co/rest/v1/vetora_state') >= 0 && u.indexOf('workspace_id=eq.vtr-qa-par') >= 0), R.xhr);
+
+  await fill('fr-clinic', 'عيادة الاختبار');
+  await fill('fr-owner', 'أحمد');
+  await fill('fr-pass', '1234');
+  await click('fr-go');
+  await sleep(2500);
+  R.second = await seen();
+  check('the bare device walks to the cash step', R.second.heading.indexOf('الكاش') >= 0, R.second.heading);
+  await fill('fr-cash', '750');
+  await click('fr-go2');
+  await sleep(2000);
+  R.third = await seen();
+  check('and on to the first item', R.third.heading.indexOf('أول صنف') >= 0, R.third.heading);
+  await fill('fr-item', 'دراي فود ١ كجم');
+  await fill('fr-price', '120');
+  await fill('fr-qty', '5');
+  await click('fr-go3');
+  await sleep(2000);
+  R.done = await p.evaluate(() => ({ text: (document.querySelector('#vt-firstrun') || {}).innerText || '' }));
+  check('and finishes with the staff code', /\d{4}/.test(R.done.text), R.done.text.slice(0, 60));
+  await click('fr-done');
+  await sleep(9000);
+  R.after = await p.evaluate(() => {
+    const rd = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
+    const s = rd('vetora_shift_v5'), inv = rd('vetora_inventory_v5');
+    return { firstRun: !!document.getElementById('vt-firstrun'), shift: s && { isOpen: s.isOpen, openingCash: s.openingCash }, items: (inv || []).length };
+  });
+  check('after the reload the app runs with the shift open on the real cash', R.after.firstRun === false && !!(R.after.shift && R.after.shift.isOpen && Number(R.after.shift.openingCash) === 750), R.after);
+  check('and the first item is there', R.after.items === 1, R.after.items);
 } else if (MODE === 'slow') {
   R.first = await seen();
   await sleep(12000);
   R.later = await seen();
-  check('with no answer from the cloud the setup screen never opens', R.later.firstRun === false, R.later);
+  check('with no answer from the cloud the setup never opens', R.later.heading.indexOf('إعداد العيادة') < 0, R.later);
+  await sleep(14000);
+  R.stuck = await p.evaluate(() => { const o = document.getElementById('vt-firstrun'); return { on: !!o, text: o ? o.innerText.replace(/\n+/g, ' | ') : '', retry: !!document.getElementById('fr-retry') }; });
+  check('and instead of vanishing it says why and offers a retry', R.stuck.on === true && R.stuck.retry === true && R.stuck.text.indexOf('مش قادرين نتأكد') >= 0, R.stuck);
 } else if (MODE === 'second') {
   /* a second device at a clinic that already has a setup: nothing local, the profile arrives with
      the first sync, and the first run must stand aside */

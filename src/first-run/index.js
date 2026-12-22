@@ -259,17 +259,22 @@
       var cfg = rd('vetora_cloud_cfg_v5', {}) || {};
       var ws = '';
       try { ws = String(JSON.parse(localStorage.getItem('vetora_workspace_code') || '""') || ''); } catch (e) { ws = ''; }
-      if (!cfg.url || !cfg.key || !ws) return Promise.resolve(null);
+      /* a device that has never had cloud settings saved holds an empty object here, and the app
+         stores the key under anonKey. The built-in defaults are what every other module falls
+         back to, so this read uses them too instead of waiting for settings nobody typed. */
+      var base = String(cfg.url || '').trim() || 'https://hhklidqfgvkgbnvjojem.supabase.co';
+      var key = String(cfg.anonKey || cfg.key || '').trim() || 'sb_publishable_Pf9_-lxqm2prbA0w11JRiQ_daBQT5iS';
+      if (!ws) return Promise.resolve(null);
       var tok = '';
       try { var s = JSON.parse(localStorage.getItem('vetora_auth_session_v1') || 'null'); tok = (s && s.access_token) || ''; } catch (e) {}
-      var url = String(cfg.url).replace(/\/+$/, '') + '/rest/v1/vetora_state?workspace_id=eq.' + encodeURIComponent(ws) + '&branch_id=eq.main&select=payload';
+      var url = base.replace(/\/+$/, '') + '/rest/v1/vetora_state?workspace_id=eq.' + encodeURIComponent(ws) + '&branch_id=eq.main&select=payload';
       /* the app wraps fetch and answers state reads from its own copy; this question is about the
          cloud itself, so it goes out on a plain request the wrapper does not see */
       return new Promise(function (resolve) {
         try {
           var x = new XMLHttpRequest();
           x.open('GET', url, true);
-          x.setRequestHeader('apikey', cfg.key);
+          x.setRequestHeader('apikey', key);
           x.setRequestHeader('Authorization', 'Bearer ' + tok);
           x.setRequestHeader('Accept', 'application/json');
           x.onload = function () { try { resolve(x.status >= 200 && x.status < 300 ? JSON.parse(x.responseText) : null); } catch (e) { resolve(null); } };
@@ -285,6 +290,21 @@
           !!(p.shift && (p.shift.isOpen || (Array.isArray(p.shift.history) && p.shift.history.length)));
         return { hasProfile: !!String(prof.ownerName || '').trim(), hasActivity: !!activity, keys: Object.keys(p).length };
       }).catch(function () { return null; });
+    }
+    /* The check never answered. A brand-new clinic must not be dropped back on the plain screen
+       as if nothing happened: whoever just signed in would see a clinic with no setup and no
+       reason. Say what stopped it, and let them try again. */
+    function stuck() {
+      box('<div style="text-align:center;padding:6px 0">' +
+        '<div style="font-size:22px;font-weight:900">Vet<span style="color:#00A3FF">ora</span></div>' +
+        '<h3 style="margin:14px 0 6px;font-size:16px;font-weight:900">مش قادرين نتأكد من بيانات العيادة</h3>' +
+        '<p style="margin:0;font-size:12px;color:#94B8E8;line-height:1.9">الجهاز مش قادر يوصل للسحابة دلوقتي. مش هنفتح شاشة الإعداد قبل ما نتأكد إن العيادة دي جديدة — عشان ما نغطّيش على عيادة شغالة. اتأكد من النت وجرّب تاني.</p>' +
+        '<button id="fr-retry" style="' + BTN + ';margin-top:14px">حاول تاني</button></div>',
+        function () {
+          var b = document.getElementById('fr-retry');
+          if (!b) return;
+          b.onclick = function () { b.disabled = true; b.textContent = 'بحاول…'; pending(); tries = 0; setTimeout(decide, 400); };
+        });
     }
     var tries = 0, decided = false;
     function standDown() {
@@ -302,18 +322,19 @@
     /* Nothing here guesses. The setup screen only opens when the clinic is known to be empty: the
        cloud says so, or the first sync finished and this device still holds no profile. A read that
        is slow, refused or partial just means waiting; if it never becomes clear, the screen never
-       opens. */
+       opens and says why instead of leaving the device looking like a clinic with no setup. */
     function decide() {
       if (decided) return;
       if (hasSetup()) { standDown(); return; }
       if (tries === 0 || tries % 5 === 0) {
-        Promise.resolve(earlyRemote || remoteState()).then(function (st) {
+        var read = (tries === 0 && earlyRemote) ? Promise.resolve(earlyRemote) : remoteState();
+        read.then(function (st) {
           if (decided) return;
           if (st && (st.hasProfile || st.hasActivity)) { standDown(); return; }
           if (st && st.hasProfile === false && st.hasActivity === false) { openSetup(); return; }
         });
       }
-      if (tries++ > 24) { standDown(); return; }
+      if (tries++ > 24) { stuck(); return; }
       setTimeout(decide, 800);
     }
     function boot() {
