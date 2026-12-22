@@ -25388,7 +25388,7 @@ function bb({
       const le = {
         id: `sale-${Date.now()}`,
         invoiceNum: Y,
-        shiftId: String((__sh && Number(__sh.openedAtMs)) || ""),
+        ...(__sh && __sh.isOpen && Number(__sh.openedAtMs) > 0 ? { shiftId: String(Number(__sh.openedAtMs)) } : {}),
         visitId: String((__hv && __hv.visitId) || ""),
         date: g,
         time: wr(),
@@ -27492,6 +27492,8 @@ function wb({
                         returnDate: b,
                         returnAt: wr(),
                         returnBy: __cashierOf(s).name,
+                        returnShiftId: Number(s && s.isOpen ? s.openedAtMs : 0) || 0,
+                        returnOfShiftId: Number(V.shiftId || 0) || 0,
                         /* who changed this invoice, what they changed, and when */
                         edits: [
                           ...(Array.isArray(V.edits) ? V.edits : []),

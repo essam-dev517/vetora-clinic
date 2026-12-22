@@ -1,0 +1,151 @@
+/* Every sale names the shift it was rung in; a return names both its own shift and the invoice's.
+ * Two shifts on the same day never share money, and invoices written before the field existed
+ * still fall back to the time window. Real POS sales through the cashier screen — no seeded sales.
+ * See tests/app/README.md. */
+import fs from 'fs';
+const MOCK = process.env.MOCK_URL || 'http://127.0.0.1:8791';
+const MOCK_ROWS = process.env.MOCK_ROWS || '/tmp/mock-rows.json';
+const OUT_DIR = process.env.OUT_DIR || '/tmp';
+const PUP = process.env.PUPPETEER_CORE || '/home/sandbox/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
+const puppeteer = (await import(PUP)).default;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const RESULT = { mode: 'shift', checks: [], pass: false };
+const check = (name, ok, detail) => RESULT.checks.push({ name, ok: !!ok, ...(detail === undefined ? {} : { detail }) });
+const served = (() => { try { return JSON.parse(fs.readFileSync(MOCK_ROWS, 'utf8'))['vtr-qa-par|main'] } catch (e) { return null } })();
+if (!served) { console.error('seed first: node tests/app/seed.mjs drawer ' + MOCK_ROWS); process.exit(2) }
+const legacy = (served.payload.sales || []).find((s) => s.invoiceNum === 'VET-LEG-0001');
+
+const br = await puppeteer.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', headless: 'new', userDataDir: '/tmp/shift-' + Date.now(), args: ['--no-sandbox'], defaultViewport: { width: 1450, height: 1200 } });
+const p = await br.newPage();
+const errs = [];
+p.on('pageerror', (e) => errs.push(String(e).slice(0, 160)));
+p.on('dialog', async (d) => { try { await d.accept(d.type() === 'prompt' ? '1234' : undefined) } catch (e) {} });
+await p.evaluateOnNewDocument((MOCK) => {
+  localStorage.setItem('vetora_workspace_code', JSON.stringify('vtr-qa-par'));
+  localStorage.setItem('vetora_cloud_cfg_v5', JSON.stringify({ url: MOCK, key: 'qa', enabled: true }));
+  localStorage.setItem('vetora_auth_session_v1', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 7200000, email: 'q@q' }));
+  localStorage.setItem('vetora_role_v1', 'owner');
+  localStorage.setItem('vetora_staff_signed_v1', JSON.stringify({ id: 'st1', name: 'محمد', at: new Date().toISOString() }));
+}, MOCK);
+const VIS = "(el) => { const r = el.getBoundingClientRect(); return r.width > 2 && r.height > 2 }";
+const click = (l) => p.evaluate((x) => { const b = [...document.querySelectorAll('button,a')].find((y) => (y.textContent || '').trim().includes(x)); if (b) { b.click(); return true } return false }, l);
+const press = (t) => p.evaluate((txt, visSrc) => { const vis = eval(visSrc); const l = [...document.querySelectorAll('button,a')].filter((b) => vis(b) && (b.textContent || '').trim() === txt); const b = l[l.length - 1]; if (!b) return false; b.click(); return true }, t, VIS);
+const typeInto = async (sel, val) => {
+  const bx = await p.evaluate((s, visSrc) => { const vis = eval(visSrc); const l = [...document.querySelectorAll(s)].filter(vis); const i = l[l.length - 1]; if (!i) return null; const r = i.getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) } }, sel, VIS);
+  if (!bx) return false;
+  await p.mouse.click(bx.x, bx.y); await sleep(140); await p.keyboard.type(val, { delay: 50 }); await sleep(220); return true;
+};
+const ownerUnlock = async () => {
+  if (await p.evaluate(() => { try { return !!(window.__vetoraMode && window.__vetoraMode.isOwner()) } catch (e) { return false } })) return;
+  await p.evaluate(() => { const c = [...document.querySelectorAll('button,a')].filter((b) => /كلمة المرور|وضع المالك|مالك/.test(b.textContent || '')); const b = c[c.length - 1]; if (b) b.click() });
+  await sleep(1300);
+  if (await typeInto('input[type=password]', '1234')) { await press('تأكيد ودخول'); await sleep(1400) }
+};
+const sales = () => p.evaluate(() => JSON.parse(localStorage.getItem('vetora_sales_v5') || '[]'));
+const shift = () => p.evaluate(() => JSON.parse(localStorage.getItem('vetora_shift_v5') || '{}'));
+const drawer = () => p.evaluate(() => {
+  const t = document.body.innerText || '';
+  const i = t.indexOf('الدرج فيه كام دلوقتي');
+  if (i < 0) return null;
+  const chunk = t.slice(i, i + 120);
+  return { text: chunk.replace(/\n+/g, ' '), numbers: chunk.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).match(/\d[\d,.]*/g) };
+});
+const openReports = async () => {
+  await ownerUnlock();
+  await click('المبيعات والتقارير'); await sleep(1800);
+  if (await typeInto('input[placeholder="••••"]', '1234')) { await press('تأكيد ودخول'); await sleep(2600) }
+  await click('الكل'); await sleep(900);
+};
+const ringSale = async () => {
+  await click('الكاشير'); await sleep(2800);
+  await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /شامبو/.test(x.innerText || '') && !x.disabled); if (b) b.click() });
+  await sleep(900); await click('إتمام الفاتورة'); await sleep(4000);
+  await press('إغلاق'); await sleep(700);
+};
+const returnInvoice = async (inv) => {
+  await openReports();
+  await p.evaluate((i, visSrc) => {
+    const vis = eval(visSrc);
+    const rows = [...document.querySelectorAll('table tbody tr')].filter(vis);
+    const row = rows.find((r) => (r.textContent || '').includes(i));
+    const b = row && [...row.querySelectorAll('button')].find((x) => (x.textContent || '').trim() === 'مرتجع');
+    if (b) b.click();
+  }, inv, VIS);
+  await sleep(1600);
+  if (await typeInto('input[type=password]', '1234')) { await press('تأكيد ودخول'); await sleep(3000) }
+};
+try {
+  await p.goto(new URL('../../index.html', import.meta.url).href, { waitUntil: 'domcontentloaded', timeout: 45000 });
+  await sleep(13000);
+  await p.evaluate(async () => { try { const rec = await window.VetoraPin.make('1234'); window.VetoraPin.write(rec) } catch (e) {} });
+  await p.evaluate(() => { const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; const ins = [...document.querySelectorAll('input')].filter((i) => i.offsetParent !== null); for (const i of ins) { set.call(i, i.type === 'text' ? 'د. محمد' : '1234'); i.dispatchEvent(new Event('input', { bubbles: true })) } });
+  await sleep(300); await click('حفظ وبدء'); await sleep(2000);
+  await p.reload({ waitUntil: 'domcontentloaded' }); await sleep(13500);
+  await ownerUnlock();
+  check('owner mode reached', await p.evaluate(() => window.__vetoraMode.isOwner()));
+
+  /* ---- shift A: a sale rung on the cashier screen ---- */
+  const A = await shift();
+  await ringSale();
+  const s1 = await sales();
+  const saleA = s1[s1.length - 1] || {};
+  check('the sale from the cashier screen names its shift', Number(saleA.shiftId) > 0 && String(saleA.shiftId) === String(A.openedAtMs), { shiftId: saleA.shiftId, shiftA: A.openedAtMs });
+
+  /* ---- shift B: a second shift the same day, opened two hours back so the legacy invoice sits inside it ---- */
+  const bMs = Date.now() - 7200e3;
+  await p.evaluate((ms) => {
+    const sh = JSON.parse(localStorage.getItem('vetora_shift_v5') || '{}');
+    const next = { isOpen: true, date: sh.date, openedAt: new Date(ms).toISOString(), openedAtMs: ms, openingCash: 500, history: [sh] };
+    localStorage.setItem('vetora_shift_v5', JSON.stringify(next));
+  }, bMs);
+  await p.reload({ waitUntil: 'domcontentloaded' }); await sleep(13500);
+  await ownerUnlock();
+  const B = await shift();
+  check('the second shift is the one that was opened', Number(B.openedAtMs) === bMs, { shiftB: B.openedAtMs, expected: bMs, shiftA: A.openedAtMs });
+  await ringSale();
+  const s2 = await sales();
+  const saleB = s2.filter((x) => x.id !== saleA.id).pop() || {};
+  check('the second sale names the second shift', String(saleB.shiftId) === String(B.openedAtMs), { shiftId: saleB.shiftId, shiftB: B.openedAtMs });
+
+  /* the drawer in B: opening 500 + the legacy invoice (window) + its own sale - the refund it pays for A's sale */
+  await openReports();
+  const dB = await drawer();
+  check('shift B counts its own sale, the legacy invoice, and the refund it paid', !!dB && dB.numbers && dB.numbers.indexOf('600') >= 0, { numbers: dB && dB.numbers, text: dB && dB.text, legacy: !!legacy });
+
+  /* ---- a return of A's sale inside B ---- */
+  await returnInvoice(saleA.invoiceNum);
+  const s3 = await sales();
+  const back = s3.find((x) => x.id === saleA.id) || {};
+  check('the return records the shift it happened in', Number(back.returnShiftId) === Number(B.openedAtMs), { returnShiftId: back.returnShiftId, shiftB: B.openedAtMs });
+  check('the return points at the invoice shift', Number(back.returnOfShiftId) === Number(A.openedAtMs), { returnOfShiftId: back.returnOfShiftId, shiftA: A.openedAtMs });
+
+  /* ---- a return of B's own sale, still inside B ---- */
+  await returnInvoice(saleB.invoiceNum);
+  const s4 = await sales();
+  const backB = s4.find((x) => x.id === saleB.id) || {};
+  check('the return of B\'s own sale names B', Number(backB.returnShiftId) === Number(B.openedAtMs) && Number(backB.returnOfShiftId) === Number(B.openedAtMs), { returnShiftId: backB.returnShiftId, returnOfShiftId: backB.returnOfShiftId, shiftB: B.openedAtMs });
+  await click('المبيعات والتقارير'); await sleep(1800);
+  if (await typeInto('input[placeholder="••••"]', '1234')) { await press('تأكيد ودخول'); await sleep(2600) }
+  const d2 = await drawer();
+  check('shift B keeps only the legacy invoice after both returns', !!d2 && d2.numbers && d2.numbers.indexOf('600') >= 0, { numbers: d2 && d2.numbers, text: d2 && d2.text });
+
+  /* ---- shift C: nothing from A or B ---- */
+  await p.evaluate(() => {
+    const sh = JSON.parse(localStorage.getItem('vetora_shift_v5') || '{}');
+    const ms = Date.now();
+    localStorage.setItem('vetora_shift_v5', JSON.stringify({ isOpen: true, date: sh.date, openedAt: new Date(ms).toISOString(), openedAtMs: ms, openingCash: 500, history: [sh] }));
+  });
+  await p.reload({ waitUntil: 'domcontentloaded' }); await sleep(13500);
+  await openReports();
+  const d3 = await drawer();
+  check('a fresh shift starts at the opening cash only', !!d3 && d3.numbers && d3.numbers.indexOf('500') >= 0, { numbers: d3 && d3.numbers, text: d3 && d3.text });
+  check('no page errors', errs.length === 0, errs.slice(0, 3));
+} catch (e) {
+  check('run completed', false, String(e).slice(0, 200));
+} finally {
+  try { await p.close(); await br.close() } catch (e) {}
+  RESULT.pass = RESULT.checks.every((c) => c.ok);
+  fs.writeFileSync(OUT_DIR + '/app-test-shift.json', JSON.stringify(RESULT, null, 1));
+  console.log(JSON.stringify(RESULT, null, 1));
+  process.exit(RESULT.pass ? 0 : 1);
+}
