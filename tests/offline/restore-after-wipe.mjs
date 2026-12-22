@@ -19,20 +19,20 @@ const WS = 'vtr-qa-par';
 const DAY = 86400000;
 /* the app reloads itself in this flow (wipe, restore, first boot), and a reload can detach the frame
    under an evaluate. A detached frame is not a test result, so the read is retried on the new frame. */
-async function ev(page, fn, arg) {
+async function ev(page, fn, ...args) {
   for (let i = 0; i < 3; i++) {
-    try { return await page.evaluate(fn, arg); }
+    try { return await page.evaluate(fn, ...args); }
     catch (e) {
       const m = String(e && e.message);
       if (!/detached|Target closed|Execution context|Session closed/i.test(m)) throw e;
       await new Promise((r) => setTimeout(r, 2500));
     }
   }
-  return await page.evaluate(fn, arg);
+  return await page.evaluate(fn, ...args);
 }
 
 const R = {};
-const rowsFile = () => { try { return JSON.parse(fs.readFileSync('MOCK_ROWS', 'utf8')) } catch (e) { return {} } };
+const rowsFile = () => { try { return JSON.parse(fs.readFileSync(MOCK_ROWS, 'utf8')) } catch (e) { return {} } };
 
 const salesSeed = [1, 2, 3].map((n) => ({ id: 's' + n, date: '2026-12-18', total: 100 * n, items: [] }));
 const clientsSeed = [{ id: 'c1', name: 'أ', phone: '0100' }, { id: 'c2', name: 'ب', phone: '0101' }];
@@ -44,14 +44,14 @@ async function device(name, seedExtra) {
   const errs = [];
   p.on('pageerror', (e) => errs.push(String(e).slice(0, 160)));
   p.on('dialog', async (d) => { try { await d.accept(); } catch (e) {} });
-  await p.evaluateOnNewDocument((ws, sales, clients, inv, extra) => {
+  await p.evaluateOnNewDocument((ws, sales, clients, inv, extra, mockUrl) => {
     sessionStorage.setItem('parLoads', String(Number(sessionStorage.getItem('parLoads') || 0) + 1));
     if (sessionStorage.getItem('sd') === '1') return;
     sessionStorage.setItem('sd', '1');
     const t = new Date();
     const ymd = t.getFullYear() + '-' + ('0' + (t.getMonth() + 1)).slice(-2) + '-' + ('0' + t.getDate()).slice(-2);
     localStorage.setItem('vetora_workspace_code', JSON.stringify(ws));
-    localStorage.setItem('vetora_cloud_cfg_v5', JSON.stringify({ url: 'MOCK', key: 'qa', enabled: true }));
+    localStorage.setItem('vetora_cloud_cfg_v5', JSON.stringify({ url: mockUrl, key: 'qa', enabled: true }));
     localStorage.setItem('vetora_auth_session_v1', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 7200000, email: 'q@q' }));
     localStorage.setItem('vetora_role_v1', 'owner');
     localStorage.setItem('vetora_pin_skip_v1', '1');
@@ -66,19 +66,19 @@ async function device(name, seedExtra) {
     localStorage.setItem('vetora_expenses_v5', JSON.stringify([{ id: 'expOWNER', date: '2026-12-18', title: 'إيجار', amount: 500 }]));
     localStorage.setItem('vetora_payables_v5', JSON.stringify([{ id: 'payOWNER', supplier: 'شركة', amount: 900 }]));
     if (extra && extra.meta) localStorage.setItem('vetora_offline_sync_v1', JSON.stringify(extra.meta));
-  }, WS, salesSeed, clientsSeed, invSeed, seedExtra || null);
+  }, WS, salesSeed, clientsSeed, invSeed, seedExtra || null, MOCK);
   await p.goto(process.env.APP || new URL('../../index.html', import.meta.url).href, { waitUntil: 'domcontentloaded', timeout: 60000 });
   await sleep(18000);
   return { br, p, errs };
 }
-const counts = (p) => p.evaluate(() => ({
+const counts = (p) => ev(p, () => ({
   sales: JSON.parse(localStorage.getItem('vetora_sales_v5') || '[]').length,
   clients: JSON.parse(localStorage.getItem('vetora_clients_v5') || '[]').length,
   inventory: JSON.parse(localStorage.getItem('vetora_inventory_v5') || '[]').length,
   backups: JSON.parse(localStorage.getItem('vetora_backups_v1') || '[]').map((b) => (b.reason || b.id)),
   tomb: (() => { try { const m = JSON.parse(localStorage.getItem('vetora_offline_sync_v1') || '{}'); return (m.tomb && m.tomb.ids) || null } catch (e) { return 'err' } })(),
 })).catch(() => null);
-const click = (p, label) => p.evaluate((l) => { const b = [...document.querySelectorAll('button')].find((x) => (x.textContent || '').trim() === l); if (b) { b.click(); return true } return false }, label).catch(() => false);
+const click = (p, label) => ev(p, (l) => { const b = [...document.querySelectorAll('button')].find((x) => (x.textContent || '').trim() === l); if (b) { b.click(); return true } return false }, label).catch(() => false);
 
 /* ---------- device A ---------- */
 const A = await device('A', { meta: { tomb: { at: Date.now() - 2 * DAY, ids: { sales: ['sOLD'], clients: ['cOLD'] } } } });
@@ -131,7 +131,7 @@ R.B_loaded = await counts(B.p);
 /* a deletion in the app is a save: the screen writes the shorter list and upserts it. A raw
  * localStorage write followed by a background sync is not a user action, and since P-03 the
  * background path no longer turns a short list into a tombstone. */
-R.deleteLocal = await ev(A.p, async () => {
+R.deleteLocal = await ev(A.p, async (mockUrl) => {
   try {
     const LSM = { clients: 'vetora_clients_v5', inventory: 'vetora_inventory_v5', payables: 'vetora_payables_v5', sales: 'vetora_sales_v5', expenses: 'vetora_expenses_v5', grooming: 'vetora_grooming_v5', auditLogs: 'vetora_audit_log_v5', wasteLogs: 'vetora_waste_log_v5', staffList: 'vetora_staff_v5', instapayPurchases: 'vetora_instapay_purchases_v5', movements: 'vetora_movements_v1', backups: 'vetora_backups_v1', staffRoster: 'vetora_staff_roster_v1', attendance: 'vetora_attendance_v1', stockCounts: 'vetora_stock_counts_v1', petSpecies: 'vetora_pet_species_v1' };
     const ARRAYS = ['clients', 'inventory', 'payables', 'sales', 'expenses', 'grooming', 'auditLogs', 'wasteLogs', 'staffList', 'instapayPurchases', 'movements', 'backups', 'staffRoster', 'attendance', 'stockCounts', 'petSpecies'];
@@ -143,10 +143,10 @@ R.deleteLocal = await ev(A.p, async () => {
     const payload = {};
     for (const c of ARRAYS) { const v = JSON.parse(localStorage.getItem(LSM[c]) || 'null'); payload[c] = Array.isArray(v) ? v : [] }
     for (const o of OBJS) { const v = JSON.parse(localStorage.getItem(LSM[o]) || 'null'); payload[o] = (v && typeof v === 'object') ? v : null }
-    const res = await fetch('MOCK/rest/v1/vetora_state?workspace_id=eq.vtr-qa-par&branch_id=eq.main', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ payload: payload, updated_by: 'owner-device' }) });
+    const res = await fetch(mockUrl + '/rest/v1/vetora_state?workspace_id=eq.vtr-qa-par&branch_id=eq.main', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ payload: payload, updated_by: 'owner-device' }) });
     return { left: a.length, status: res.status };
   } catch (e) { return 'err' }
-});
+}, MOCK);
 R.syncAfterDelete = await ev(A.p, async () => { try { await window.__vetoraOffline.syncNow('qa-del'); return 'ok' } catch (e) { return String(e).slice(0, 80) } });
 await sleep(5000);
 R.mockAfterDelete = Object.entries(rowsFile()).filter(([k]) => k.indexOf(WS) === 0).map(([k, v]) => ({ row: k, sales: ((v.payload || {}).sales || []).length }));

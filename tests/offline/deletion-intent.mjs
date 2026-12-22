@@ -17,16 +17,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const WS = process.env.QA_WORKSPACE || 'vtr-qa-par';
 /* the app reloads itself in this flow (wipe, restore, first boot), and a reload can detach the frame
    under an evaluate. A detached frame is not a test result, so the read is retried on the new frame. */
-async function ev(page, fn, arg) {
+async function ev(page, fn, ...args) {
   for (let i = 0; i < 3; i++) {
-    try { return await page.evaluate(fn, arg); }
+    try { return await page.evaluate(fn, ...args); }
     catch (e) {
       const m = String(e && e.message);
       if (!/detached|Target closed|Execution context|Session closed/i.test(m)) throw e;
       await new Promise((r) => setTimeout(r, 2500));
     }
   }
-  return await page.evaluate(fn, arg);
+  return await page.evaluate(fn, ...args);
 }
 
 const R = { mode: MODE };
@@ -49,6 +49,7 @@ p.on('pageerror', (e) => errs.push(String(e).slice(0, 160)));
 await p.evaluateOnNewDocument((MOCK) => {
   const t = new Date();
   const ymd = t.getFullYear() + '-' + ('0' + (t.getMonth() + 1)).slice(-2) + '-' + ('0' + t.getDate()).slice(-2);
+  window.__mockUrl = MOCK;
   localStorage.setItem('vetora_workspace_code', JSON.stringify('vtr-qa-par'));
   localStorage.setItem('vetora_cloud_cfg_v5', JSON.stringify({ url: MOCK, key: 'qa', enabled: true }));
   localStorage.setItem('vetora_auth_session_v1', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 7200000, email: 'q@q' }));
@@ -67,14 +68,14 @@ if (MODE === 'stagedfail') {
   /* the save itself fails: the marker must not reach the cloud, and after a reload it is either
      still staged or expired, never a tombstone */
   /* the local write fails: the row stays on the disk, so the marker must stay staged */
-  await p.evaluate(() => {
+  await ev(p, () => {
     const realSet = Storage.prototype.setItem;
     Storage.prototype.setItem = function (k, v) {
       if (String(k) === 'vetora_sales_v5') { const e = new Error('QuotaExceededError'); e.name = 'QuotaExceededError'; throw e; }
       return realSet.call(this, k, v);
     };
   });
-  R.failed = await p.evaluate(async (LS_MAP_S, ARR_S, OBJ_S) => {
+  R.failed = await ev(p, async (LS_MAP_S, ARR_S, OBJ_S) => {
     const LSM = eval('(' + LS_MAP_S + ')'), ARRAYS = eval(ARR_S), OBJS = eval(OBJ_S);
     window.__vetoraOffline.recordDelete('sales', 's3');
     const payload = {};
@@ -82,12 +83,12 @@ if (MODE === 'stagedfail') {
     for (const o of OBJS) { const v = JSON.parse(localStorage.getItem(LSM[o]) || 'null'); payload[o] = (v && typeof v === 'object') ? v : null }
     payload.sales = payload.sales.filter((x) => x.id !== 's3'); /* the screen's state, not the disk */
     try {
-      const res = await fetch('MOCK/rest/v1/vetora_state?workspace_id=eq.vtr-qa-par&branch_id=eq.main', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ payload: payload, updated_by: 'owner-device' }) });
+      const res = await fetch(window.__mockUrl + '/rest/v1/vetora_state?workspace_id=eq.vtr-qa-par&branch_id=eq.main', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ payload: payload, updated_by: 'owner-device' }) });
       return { status: res.status };
     } catch (e) { return { err: String(e).slice(0, 120) } }
   }, LS_MAP, ARR, OBJ);
   await sleep(6000);
-  R.metaAfterFail = await p.evaluate(() => { try { const m = JSON.parse(localStorage.getItem('vetora_offline_sync_v1') || '{}'); return { tomb: (m.tomb && m.tomb.ids) || null, pending: m.tombPending || null, dirty: !!m.dirty } } catch (e) { return 'err' } });
+  R.metaAfterFail = await ev(p, () => { try { const m = JSON.parse(localStorage.getItem('vetora_offline_sync_v1') || '{}'); return { tomb: (m.tomb && m.tomb.ids) || null, pending: m.tombPending || null, dirty: !!m.dirty } } catch (e) { return 'err' } });
   R.cloudAfterFail = rowOf('main');
   await p.reload({ waitUntil: 'domcontentloaded' });
   await sleep(14000);
@@ -100,12 +101,12 @@ if (MODE === 'stagedfail') {
 }
 if (MODE === 'stagedcrash') {
   /* the page goes away before any save confirms the marker: nothing may reach the cloud */
-  await p.evaluate(() => { window.__vetoraOffline.recordDelete('sales', 's3'); });
+  await ev(p, () => { window.__vetoraOffline.recordDelete('sales', 's3'); });
   await sleep(500);
-  R.beforeReload = await p.evaluate(() => { try { const m = JSON.parse(localStorage.getItem('vetora_offline_sync_v1') || '{}'); return { tomb: (m.tomb && m.tomb.ids) || null, pending: m.tombPending || null } } catch (e) { return 'err' } });
+  R.beforeReload = await ev(p, () => { try { const m = JSON.parse(localStorage.getItem('vetora_offline_sync_v1') || '{}'); return { tomb: (m.tomb && m.tomb.ids) || null, pending: m.tombPending || null } } catch (e) { return 'err' } });
   await p.reload({ waitUntil: 'domcontentloaded' });
   await sleep(14000);
-  R.afterReload = { local: await p.evaluate(() => JSON.parse(localStorage.getItem('vetora_sales_v5') || '[]').map((x) => x.id)), tomb: await p.evaluate(() => { try { const m = JSON.parse(localStorage.getItem('vetora_offline_sync_v1') || '{}'); return (m.tomb && m.tomb.ids) || null } catch (e) { return 'err' } }), cloud: rowOf('main') };
+  R.afterReload = { local: await ev(p, () => JSON.parse(localStorage.getItem('vetora_sales_v5') || '[]').map((x) => x.id)), tomb: await ev(p, () => { try { const m = JSON.parse(localStorage.getItem('vetora_offline_sync_v1') || '{}'); return (m.tomb && m.tomb.ids) || null } catch (e) { return 'err' } }), cloud: rowOf('main') };
   R.verdict = {
     stagedOnly: !!(R.beforeReload && R.beforeReload.pending && R.beforeReload.pending.sales && R.beforeReload.pending.sales.s3 && !(R.beforeReload.tomb && R.beforeReload.tomb.sales && R.beforeReload.tomb.sales.length)),
     rowSurvived: !!(R.afterReload.cloud && R.afterReload.cloud.sales.indexOf('s3') >= 0 && R.afterReload.local.indexOf('s3') >= 0),
@@ -115,20 +116,20 @@ if (MODE === 'stagedcrash') {
 if (MODE === 'staged') {
   /* CANCELLED: the screen marks a deletion, then the save still carries the row (the user undid it,
      or the state update never ran). The marker must not reach the cloud. */
-  R.cancelled = await p.evaluate(async (LS_MAP_S, ARR_S, OBJ_S) => {
+  R.cancelled = await ev(p, async (LS_MAP_S, ARR_S, OBJ_S) => {
     const LSM = eval('(' + LS_MAP_S + ')'), ARRAYS = eval(ARR_S), OBJS = eval(OBJ_S);
     window.__vetoraOffline.recordDelete('sales', 's3');
     const payload = {};
     for (const c of ARRAYS) { const v = JSON.parse(localStorage.getItem(LSM[c]) || 'null'); payload[c] = Array.isArray(v) ? v : [] }
     for (const o of OBJS) { const v = JSON.parse(localStorage.getItem(LSM[o]) || 'null'); payload[o] = (v && typeof v === 'object') ? v : null }
-    const res = await fetch('MOCK/rest/v1/vetora_state?workspace_id=eq.vtr-qa-par&branch_id=eq.main', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ payload: payload, updated_by: 'owner-device' }) });
+    const res = await fetch(window.__mockUrl + '/rest/v1/vetora_state?workspace_id=eq.vtr-qa-par&branch_id=eq.main', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ payload: payload, updated_by: 'owner-device' }) });
     return { status: res.status, sales: payload.sales.map((x) => x.id) };
   }, LS_MAP, ARR, OBJ);
   await sleep(8000);
-  R.tombAfterCancel = await p.evaluate(() => { try { const m = JSON.parse(localStorage.getItem('vetora_offline_sync_v1') || '{}'); return { tomb: (m.tomb && m.tomb.ids) || null, pending: m.tombPending || null } } catch (e) { return 'err' } });
+  R.tombAfterCancel = await ev(p, () => { try { const m = JSON.parse(localStorage.getItem('vetora_offline_sync_v1') || '{}'); return { tomb: (m.tomb && m.tomb.ids) || null, pending: m.tombPending || null } } catch (e) { return 'err' } });
   R.cloudAfterCancel = rowOf('main');
   /* CONFIRMED: the same marker, then a save that really leaves the row out. */
-  R.confirmed = await p.evaluate(async (LS_MAP_S, ARR_S, OBJ_S) => {
+  R.confirmed = await ev(p, async (LS_MAP_S, ARR_S, OBJ_S) => {
     const LSM = eval('(' + LS_MAP_S + ')'), ARRAYS = eval(ARR_S), OBJS = eval(OBJ_S);
     const all = JSON.parse(localStorage.getItem(LSM.sales) || '[]');
     const kept = all.filter((x) => x.id !== 's3');
@@ -137,11 +138,11 @@ if (MODE === 'staged') {
     const payload = {};
     for (const c of ARRAYS) { const v = JSON.parse(localStorage.getItem(LSM[c]) || 'null'); payload[c] = Array.isArray(v) ? v : [] }
     for (const o of OBJS) { const v = JSON.parse(localStorage.getItem(LSM[o]) || 'null'); payload[o] = (v && typeof v === 'object') ? v : null }
-    const res = await fetch('MOCK/rest/v1/vetora_state?workspace_id=eq.vtr-qa-par&branch_id=eq.main', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ payload: payload, updated_by: 'owner-device' }) });
+    const res = await fetch(window.__mockUrl + '/rest/v1/vetora_state?workspace_id=eq.vtr-qa-par&branch_id=eq.main', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ payload: payload, updated_by: 'owner-device' }) });
     return { status: res.status, sales: payload.sales.map((x) => x.id) };
   }, LS_MAP, ARR, OBJ);
   await sleep(8000);
-  R.tombAfterConfirm = await p.evaluate(() => { try { const m = JSON.parse(localStorage.getItem('vetora_offline_sync_v1') || '{}'); return { tomb: (m.tomb && m.tomb.ids) || null, pending: m.tombPending || null } } catch (e) { return 'err' } });
+  R.tombAfterConfirm = await ev(p, () => { try { const m = JSON.parse(localStorage.getItem('vetora_offline_sync_v1') || '{}'); return { tomb: (m.tomb && m.tomb.ids) || null, pending: m.tombPending || null } } catch (e) { return 'err' } });
   R.cloudAfterConfirm = rowOf('main');
   await p.reload({ waitUntil: 'domcontentloaded' });
   await sleep(14000);
@@ -156,7 +157,7 @@ if (MODE === 'staged') {
 if (MODE === 'filtered') {
   /* a filtered/incomplete screen saves: sales missing one row that still exists, plus an unrelated
      change (an expense) so this is an ordinary save, and the app persisted its filtered list */
-  R.filtered = await p.evaluate(async (LS_MAP_S, ARR_S, OBJ_S) => {
+  R.filtered = await ev(p, async (LS_MAP_S, ARR_S, OBJ_S) => {
     const LSM = eval('(' + LS_MAP_S + ')'), ARRAYS = eval(ARR_S), OBJS = eval(OBJ_S);
     const all = JSON.parse(localStorage.getItem(LSM.sales) || '[]');
     const kept = all.filter((x) => x.id !== 's3');
@@ -165,16 +166,16 @@ if (MODE === 'filtered') {
     for (const c of ARRAYS) { const v = JSON.parse(localStorage.getItem(LSM[c]) || 'null'); payload[c] = Array.isArray(v) ? v : [] }
     for (const o of OBJS) { const v = JSON.parse(localStorage.getItem(LSM[o]) || 'null'); payload[o] = (v && typeof v === 'object') ? v : null }
     payload.expenses = (payload.expenses || []).concat([{ id: 'exp-filter-1', date: '2026-12-20', amount: 25, note: 'تغيير غير مرتبط' }]);
-    const res = await fetch('MOCK/rest/v1/vetora_state?workspace_id=eq.vtr-qa-par&branch_id=eq.main', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ payload: payload, updated_by: 'owner-device' }) });
+    const res = await fetch(window.__mockUrl + '/rest/v1/vetora_state?workspace_id=eq.vtr-qa-par&branch_id=eq.main', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ payload: payload, updated_by: 'owner-device' }) });
     return { status: res.status, sales: payload.sales.map((x) => x.id), expenses: payload.expenses.length };
   }, LS_MAP, ARR, OBJ);
   await sleep(9000);
   R.cloudAfterFiltered = rowOf('main');
-  R.tombAfterFiltered = await p.evaluate(() => { try { const m = JSON.parse(localStorage.getItem('vetora_offline_sync_v1') || '{}'); return (m.tomb && m.tomb.ids) || null } catch (e) { return 'err' } });
+  R.tombAfterFiltered = await ev(p, () => { try { const m = JSON.parse(localStorage.getItem('vetora_offline_sync_v1') || '{}'); return (m.tomb && m.tomb.ids) || null } catch (e) { return 'err' } });
   await p.reload({ waitUntil: 'domcontentloaded' });
   await sleep(15000);
   R.cloudAfterReload = rowOf('main');
-  R.localAfterReload = await p.evaluate(() => JSON.parse(localStorage.getItem('vetora_sales_v5') || '[]').map((x) => x.id));
+  R.localAfterReload = await ev(p, () => JSON.parse(localStorage.getItem('vetora_sales_v5') || '[]').map((x) => x.id));
   R.verdict = {
     unrelatedChangeSaved: !!(R.cloudAfterFiltered && (rowsFile()[WS + '|main'] || {}).payload.expenses.some((e) => e.id === 'exp-filter-1')),
     rowSurvivedFilteredSave: !!(R.cloudAfterReload && R.cloudAfterReload.sales.indexOf('s3') >= 0),
@@ -182,7 +183,7 @@ if (MODE === 'filtered') {
   };
 }
 if (MODE === 'loss') {
-  R.cut = await p.evaluate(() => {
+  R.cut = await ev(p, () => {
     const keep = JSON.parse(localStorage.getItem('vetora_sales_v5') || '[]').slice(0, 1);
     localStorage.setItem('vetora_sales_v5', JSON.stringify(keep));
     return keep.map((x) => x.id);
@@ -191,13 +192,13 @@ if (MODE === 'loss') {
   await sleep(16000); /* the app's own boot save runs here */
   R.cloudAfterBootSave = rowOf('main');
   R.sharedAfterBootSave = rowOf('shared');
-  R.localAfterBootSave = await p.evaluate(() => JSON.parse(localStorage.getItem('vetora_sales_v5') || '[]').map((x) => x.id));
-  R.tombAfterBootSave = await p.evaluate(() => { try { const m = JSON.parse(localStorage.getItem('vetora_offline_sync_v1') || '{}'); return (m.tomb && m.tomb.ids) || null } catch (e) { return 'err' } });
+  R.localAfterBootSave = await ev(p, () => JSON.parse(localStorage.getItem('vetora_sales_v5') || '[]').map((x) => x.id));
+  R.tombAfterBootSave = await ev(p, () => { try { const m = JSON.parse(localStorage.getItem('vetora_offline_sync_v1') || '{}'); return (m.tomb && m.tomb.ids) || null } catch (e) { return 'err' } });
   await p.reload({ waitUntil: 'domcontentloaded' });
   await sleep(15000);
   R.cloudAfterSecondBoot = rowOf('main');
   R.sharedAfterSecondBoot = rowOf('shared');
-  R.localAfterSecondBoot = await p.evaluate(() => JSON.parse(localStorage.getItem('vetora_sales_v5') || '[]').map((x) => x.id));
+  R.localAfterSecondBoot = await ev(p, () => JSON.parse(localStorage.getItem('vetora_sales_v5') || '[]').map((x) => x.id));
   R.verdict = {
     cloudKept3: !!(R.cloudAfterSecondBoot && R.cloudAfterSecondBoot.sales.length === 3),
     sharedKept3: !!(R.sharedAfterSecondBoot && R.sharedAfterSecondBoot.sales.length === 3),
@@ -205,12 +206,12 @@ if (MODE === 'loss') {
     deviceRepaired: R.localAfterSecondBoot.length === 3,
   };
 } else if (MODE === 'delete') {
-  R.dbgBefore = await p.evaluate(() => ({
+  R.dbgBefore = await ev(p, () => ({
     disk: JSON.parse(localStorage.getItem('vetora_sales_v5') || '[]').map((x) => x.id),
     live: window.__vetoraOffline._liveIds ? window.__vetoraOffline._liveIds().sales : 'n/a',
     base: (() => { try { return Object.keys((JSON.parse(localStorage.getItem('vetora_offline_sync_v1') || '{}').base || {}).a.sales || {}) } catch (e) { return 'err' } })(),
   }));
-  R.delete = await p.evaluate(async (LS_MAP_S, ARR_S, OBJ_S) => {
+  R.delete = await ev(p, async (LS_MAP_S, ARR_S, OBJ_S) => {
     const LSM = eval('(' + LS_MAP_S + ')'), ARRAYS = eval(ARR_S), OBJS = eval(OBJ_S);
     const all = JSON.parse(localStorage.getItem(LSM.sales) || '[]');
     localStorage.setItem(LSM.sales, JSON.stringify(all.filter((x) => x.id !== 's3')));
@@ -220,7 +221,7 @@ if (MODE === 'loss') {
     for (const c of ARRAYS) { const v = JSON.parse(localStorage.getItem(LSM[c]) || 'null'); payload[c] = Array.isArray(v) ? v : [] }
     for (const o of OBJS) { const v = JSON.parse(localStorage.getItem(LSM[o]) || 'null'); payload[o] = (v && typeof v === 'object') ? v : null }
     try {
-      const res = await fetch('MOCK/rest/v1/vetora_state?workspace_id=eq.vtr-qa-par&branch_id=eq.main', {
+      const res = await fetch(window.__mockUrl + '/rest/v1/vetora_state?workspace_id=eq.vtr-qa-par&branch_id=eq.main', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ payload: payload, updated_by: 'owner-device' }),
       });
@@ -230,12 +231,12 @@ if (MODE === 'loss') {
   await sleep(9000);
   R.cloudAfterDelete = rowOf('main');
   R.sharedAfterDelete = rowOf('shared');
-  R.dbgAfter = await p.evaluate(() => ({ live: window.__vetoraOffline._liveIds ? window.__vetoraOffline._liveIds().sales : 'n/a', log: window.__vetoraOffline._delLog ? window.__vetoraOffline._delLog() : 'n/a' }));
-  R.tombAfterDelete = await p.evaluate(() => { try { const m = JSON.parse(localStorage.getItem('vetora_offline_sync_v1') || '{}'); return (m.tomb && m.tomb.ids) || null } catch (e) { return 'err' } });
+  R.dbgAfter = await ev(p, () => ({ live: window.__vetoraOffline._liveIds ? window.__vetoraOffline._liveIds().sales : 'n/a', log: window.__vetoraOffline._delLog ? window.__vetoraOffline._delLog() : 'n/a' }));
+  R.tombAfterDelete = await ev(p, () => { try { const m = JSON.parse(localStorage.getItem('vetora_offline_sync_v1') || '{}'); return (m.tomb && m.tomb.ids) || null } catch (e) { return 'err' } });
   await p.reload({ waitUntil: 'domcontentloaded' });
   await sleep(15000);
   R.cloudAfterReload = rowOf('main');
-  R.localAfterReload = await p.evaluate(() => JSON.parse(localStorage.getItem('vetora_sales_v5') || '[]').map((x) => x.id));
+  R.localAfterReload = await ev(p, () => JSON.parse(localStorage.getItem('vetora_sales_v5') || '[]').map((x) => x.id));
   R.verdict = {
     deletedFromCloud: !!(R.cloudAfterReload && R.cloudAfterReload.sales.indexOf('s3') < 0),
     otherRowsKept: !!(R.cloudAfterReload && R.cloudAfterReload.sales.indexOf('s1') >= 0 && R.cloudAfterReload.sales.indexOf('s2') >= 0),
