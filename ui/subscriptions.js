@@ -41,7 +41,8 @@
     ov.setAttribute("dir", "rtl");
     ov.style.cssText = "position:fixed;inset:0;z-index:99994;background:#020814;overflow:auto;font-family:system-ui,-apple-system,sans-serif;color:#fff;padding:16px 14px 90px";
     /* شريط «وضع المالك مقفول» ثابت فوق — الشاشة تبدأ تحته */
-    if (document.getElementById("vm-owner-bar")) ov.style.paddingTop = "92px";
+    /* تحت شريط وضع المالك ومؤشر الرفع، ومش فوقهم */
+    ov.style.paddingTop = document.getElementById("vm-owner-bar") ? "124px" : "52px";
     document.body.appendChild(ov);
     render();
   }
@@ -122,7 +123,7 @@
       var nm = String(w.querySelector("#vt-s-name").value || "").trim();
       if (!nm) { try { window.alert("اكتب اسم العيادة") } catch (e) {} return }
       var rec = {
-        id: cur ? cur.id : "sub-" + Date.now(),
+        id: cur ? cur.id : "sub-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
         name: nm,
         code: String(w.querySelector("#vt-s-code").value || "").trim(),
         status: w.querySelector("#vt-s-status").value === "stopped" ? "stopped" : "active",
@@ -157,7 +158,7 @@
   }
   window.__vetoraSubs = {
     open: open, close: close, list: read,
-    add: function (o) { var a = read(); a.push(Object.assign({ id: "sub-" + Date.now() }, o || {})); return save(a) },
+    add: function (o) { var a = read(); a.push(Object.assign({ id: "sub-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6) }, o || {})); return save(a) },
     clear: function () { return save([]) },
     daysLeft: left,
   };

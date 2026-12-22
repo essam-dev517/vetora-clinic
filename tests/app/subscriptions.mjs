@@ -28,8 +28,10 @@ const p = await br.newPage();
 const errs = []; p.on('pageerror', (e) => errs.push(String(e).slice(0, 160)));
 p.on('dialog', (d) => { d.accept().catch(() => {}); });
 const CLOUD = MODE === 'shared' || MODE === 'wipe';
-await p.evaluateOnNewDocument((TODAY, MOCK, CLOUD) => {
-  localStorage.setItem('vetora_workspace_code', JSON.stringify('vtr-qa-par'));
+/* بلا سحابة: مساحة باسم فريد لكل تشغيل، فالـ mock لو شغال ما يرجّعش صفوف قديمة على الجهاز */
+const RUNWS = CLOUD ? WS : 'vtr-qa-scr-' + Date.now();
+await p.evaluateOnNewDocument((TODAY, MOCK, CLOUD, RUNWS) => {
+  localStorage.setItem('vetora_workspace_code', JSON.stringify(RUNWS));
   localStorage.setItem('vetora_cloud_cfg_v5', JSON.stringify(CLOUD ? { url: MOCK, key: 'qa', enabled: true } : { url: 'http://127.0.0.1:8791', key: 'qa', enabled: false }));
   localStorage.setItem('vetora_auth_session_v1', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 7200000, email: 'q@q' }));
   localStorage.setItem('vetora_role_v1', 'owner');
@@ -43,7 +45,7 @@ await p.evaluateOnNewDocument((TODAY, MOCK, CLOUD) => {
   localStorage.setItem('vetora_sales_v5', JSON.stringify([{ id: 's1', invoiceNum: 'V-1', date: TODAY, total: 200, items: [], paymentMethod: 'كاش', status: 'مكتمل' }]));
   localStorage.setItem('vetora_clients_v5', JSON.stringify([{ id: 'c1', name: 'عميل', phone: '0100' }]));
   localStorage.setItem('vetora_inventory_v5', JSON.stringify([{ id: 'i1', name: 'شامبو', sellPrice: 100, buyPrice: 60, quantity: 5, packagingType: 'unit', unitName: 'قطعة' }]));
-}, day(new Date()), MOCK, CLOUD);
+}, day(new Date()), MOCK, CLOUD, RUNWS);
 
 const URL = 'file:///downloads/repo/index.html';
 const ev = async (fn, arg) => {
@@ -113,7 +115,7 @@ if (MODE === 'gate') {
 
 if (MODE === 'screen') {
   await ev(() => localStorage.setItem('vetora_subscriptions_v1', '[]'));
-  await ev((d) => { window.__vetoraSubs.add({ name: 'عيادة النور', code: 'vtr-noor', status: 'active', paidUntil: d[0], note: 'دفعت كاش' }); window.__vetoraSubs.add({ name: 'عيادة الحياة', code: 'vtr-hayat', status: 'active', paidUntil: d[1] }); }, [plus(120), plus(3)]);
+  await ev((d) => { window.__vetoraSubs.add({ id: 'sub-screen-1', name: 'عيادة النور', code: 'vtr-noor', status: 'active', paidUntil: d[0], note: 'دفعت كاش' }); window.__vetoraSubs.add({ id: 'sub-screen-2', name: 'عيادة الحياة', code: 'vtr-hayat', status: 'active', paidUntil: d[1] }); }, [plus(120), plus(3)]);
   await ev(() => window.__vetoraSubs.open());
   await sleep(800);
   const txt = await ev(() => String((document.getElementById('vt-subs') || {}).innerText || ''));
@@ -148,13 +150,13 @@ if (MODE === 'shared') {
 
 if (MODE === 'wipe') {
   check('وضع المالك اتفتح للمسح', await unlockOwner(), '');
-  await ev((a) => window.__vetoraSubs.add({ name: 'عيادة النور', code: 'vtr-noor', paidUntil: a }), plus(90));
+  await ev((a) => window.__vetoraSubs.add({ id: 'sub-wipe-1', name: 'عيادة النور', code: 'vtr-noor', paidUntil: a }), plus(90));
   await sleep(800);
   const out = await ev(async () => { try { return await window.__vetoraWipe.run() } catch (e) { return { ok: false, error: String(e).slice(0, 90) } } });
   await sleep(9000);
   const after = await ev(() => JSON.parse(localStorage.getItem('vetora_subscriptions_v1') || '[]'));
   check('المسح اشتغل', !!(out && out.ok), JSON.stringify(out).slice(0, 140));
-  check('الدفتر فضل بعد المسح', Array.isArray(after) && after.length === 1 && after[0].name === 'عيادة النور', JSON.stringify(after).slice(0, 120));
+  check('الدفتر فضل بعد المسح', Array.isArray(after) && after.some((x) => x && x.id === 'sub-wipe-1'), JSON.stringify(after).slice(0, 140));
   const sales = await ev(() => JSON.parse(localStorage.getItem('vetora_sales_v5') || '[]'));
   check('بيانات العيادة اتسمحت فعلاً', Array.isArray(sales) && sales.length === 0, 'sales=' + (sales || []).length);
 }
@@ -174,6 +176,25 @@ if (MODE === 'restore') {
   const after = await ev(() => JSON.parse(localStorage.getItem('vetora_subscriptions_v1') || '[]'));
   check('الاستعادة رجعت الملف القديم', r === 'ok' || /reload/i.test(String(r)), String(r));
   check('الدفتر ما اتمسحش بالاستعادة', Array.isArray(after) && after.some((x) => x && x.id === 'sub-restore-1'), JSON.stringify(after).slice(0, 140));
+}
+
+if (MODE === 'badge') {
+  /* مؤشر الرفع الأمبر ما يقعدش فوق شريط وضع المالك ولا فوق شيبه */
+  const rects = () => ev(() => {
+    const r = (id) => { const e = document.getElementById(id); if (!e) return null; const b = e.getBoundingClientRect(); return { id, top: Math.round(b.top), bottom: Math.round(b.bottom), left: Math.round(b.left), right: Math.round(b.right) } };
+    return { badge: r('vetora-net-badge'), bar: r('vm-owner-bar'), chip: r('vm-chip') };
+  });
+  const hit = (a, b) => !!(a && b && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom);
+  await sleep(2500);
+  let r = await rects();
+  check('شريط وضع المالك ظاهر', !!(r && r.bar), JSON.stringify(r).slice(0, 160));
+  check('مؤشر الرفع ظاهر', !!(r && r.badge), JSON.stringify(r).slice(0, 160));
+  check('مفيش تعارض بين مؤشر الرفع وشريط وضع المالك', !hit(r && r.badge, r && r.bar), JSON.stringify({ badge: r && r.badge, bar: r && r.bar }));
+  check('وضع المالك اتفتح', await unlockOwner(), '');
+  await sleep(1500);
+  r = await rects();
+  check('الشريط اتشال بعد الفتح', !(r && r.bar), JSON.stringify(r && r.bar));
+  check('مفيش تعارض مع شب وضع المالك', !hit(r && r.badge, r && r.chip), JSON.stringify({ badge: r && r.badge, chip: r && r.chip }));
 }
 
 R.errs = errs.slice(0, 5);

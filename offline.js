@@ -2129,6 +2129,15 @@
       }
     } catch (e) {}
   }
+  /* الشريط الأمبر (مؤشر الرفع) ما يقعدش فوق شريط «وضع المالك مقفول»: لو الشريط موجود
+     بينزل تحته، وأول ما يتشال بيرجع مكانه. */
+  function badgePlace() {
+    try { if (badgeEl) badgeEl.style.top = document.getElementById('vm-owner-bar') ? '84px' : '8px' } catch (e) {}
+  }
+  try { window.addEventListener('vetora-mode-changed', function () { setTimeout(badgePlace, 80) }) } catch (e) {}
+  try {
+    if (document.body) new MutationObserver(function () { badgePlace() }).observe(document.body, { childList: true });
+  } catch (e) {}
   function ui() {
     try {
       if (!document.body) return;
@@ -2152,6 +2161,7 @@
         idle: { t: 'لسه بيبدأ', bg: 'rgba(148,163,184,.14)', bd: 'rgba(148,163,184,.45)', fg: '#cbd5e1', dot: '#94a3b8' }
       }[st] || null;
       if (!conf) return;
+      badgePlace();
       badgeEl.style.background = conf.bg;
       badgeEl.style.borderColor = conf.bd;
       badgeEl.style.color = conf.fg;
