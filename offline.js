@@ -983,6 +983,11 @@
     remote = remote || {};
     local = local || {};
     var ba = (base && base.a) || {}, bo = (base && base.o) || {}, bq = (base && base.q) || {};
+    /* a device that has never synced has no base to compare against: its own copy of the objects is
+       the built-in default, not something anyone entered. The cloud's copy wins there, or a new
+       device would push the default profile (with whatever numbers the build carries) over the
+       clinic's real one. A device that has synced keeps the old rule exactly. */
+    var __freshBase = !base || (Object.keys(ba).length === 0 && Object.keys(bo).length === 0);
     var out = {}, stats = { remoteOnly: 0, localKept: 0, adjusted: 0 };
     var tomb = (meta && meta.tomb && meta.tomb.ids) || null;
     /* a staged deletion counts as dead from the moment the screen marked it: otherwise the merge
@@ -1084,6 +1089,7 @@
     for (var oi = 0; oi < OBJS.length; oi++) {
       var o = OBJS[oi], lv = local[o], rv = remote[o], bh = bo['#' + o];
       if (lv == null) { out[o] = rv != null ? rv : lv; continue; }
+      if (__freshBase && rv != null) { out[o] = rv; continue; }
       var lh = hash(lv);
       if (bh === undefined || lh !== bh) {
         out[o] = lv;
@@ -1102,7 +1108,7 @@
      * from the cloud (the owner row never took the close, or a device still holds it open) may
      * not open it again. Only a genuinely newer opening - a shift opened after this close - wins. */
     try {
-      var __ls = local.shift, __os = out.shift;
+      var __ls = __freshBase ? null : local.shift, __os = out.shift;
       if (__ls && __os && __ls.isOpen === false && __os.isOpen === true) {
         var __lms = Number(__ls.openedAtMs || 0), __oms = Number(__os.openedAtMs || 0);
         if (!(__oms > __lms)) {
