@@ -131,6 +131,18 @@
     try { delete meta.cache; } catch (e) {}
     writeJSON(META_KEY, meta);
   }
+  /* the object values (clinicProfile, shift) this device last knew from the cloud or last wrote.
+     A value that still matches them is not something anyone changed here, so it is not published. */
+  function seenObjOf(p) {
+    var out = {};
+    try {
+      for (var i = 0; i < OBJS.length; i++) {
+        var k = OBJS[i];
+        out[k] = p && p[k] != null ? hash(p[k]) : null;
+      }
+    } catch (e) {}
+    return out;
+  }
   function cacheSet(payload) {
     var s = '';
     try { s = JSON.stringify(payload); } catch (e) { return; }
@@ -1867,16 +1879,31 @@
          holds is the built-in default, not something a person entered. Where the cloud already has
          a copy, that copy stays and the default is not sent up. A value the cloud does not have
          yet is still sent, so a brand-new clinic's own profile does reach it. */
+      /* an object this device did not change is not published: the cloud already has it and the
+         copy in hand may just be the build's default. "Changed" is judged on the value itself
+         against what this device last knew, not on any timing, so a value that became empty or was
+         cleared still counts as a change and still goes up. */
       try {
-        var __freshSrc = !base || (Object.keys(base.a || {}).length === 0 && Object.keys(base.o || {}).length === 0);
-        if (__freshSrc && rowP) {
+        if (rowP) {
+          var __seen = meta.seenObj || {};
           var __keep = {};
           for (var __ki in srcP) __keep[__ki] = srcP[__ki];
           for (var __oi = 0; __oi < OBJS.length; __oi++) {
             var __ok = OBJS[__oi];
-            if (rowP[__ok] != null) delete __keep[__ok];
+            if (rowP[__ok] == null) continue;                     /* the cloud has none: send it */
+            var __prev = __seen[__ok];
+            var __cur = __keep[__ok] == null ? null : hash(__keep[__ok]);
+            if (__prev === undefined) { delete __keep[__ok]; continue; }  /* never seen here: not a change */
+            if (__prev === __cur) delete __keep[__ok];            /* unchanged since we knew it */
+            /* a value that is still exactly the build's default was never edited by anyone: the
+               app hands its defaults over so this is judged on content, not on timing */
+            try {
+              var __defs = window.__vetoraObjDefaults || {};
+              if (__defs[__ok] && __keep[__ok] != null && hash(__keep[__ok]) === hash(__defs[__ok])) { delete __keep[__ok]; continue; }
+            } catch (eD2) {}
           }
           srcP = __keep;
+          try { (window.__pushDebug = window.__pushDebug || []).push({ br: branch, rowHasProf: !!rowP.clinicProfile, sentProf: !!__keep.clinicProfile, seen: Object.keys(__seen).length }); } catch (eD) {}
         }
       } catch (e9) {}
       var m = merge(rowP, srcP, base);
@@ -1957,6 +1984,7 @@
          it on the device's number is what made the same delta apply twice */
       var newBase = shared ? baseOfLocal(pickKeys(toWrite, SHARED_KEYS), source) : baseOf(source);
       if (shared) meta.baseS = newBase; else meta.base = newBase;
+      try { meta.seenObj = seenObjOf(toWrite); saveMeta(); } catch (eSO) {}
       if (shared) {
         try {
           var __givenP = {};
@@ -2146,6 +2174,12 @@
     return serial(function () { syncQueued = false; return syncNowInner(reason); });
   }
   async function syncNowInner(reason) {
+    /* the first-run screen owns the device until it is done: the app behind it still holds its
+       built-in defaults in memory, and a save from there would publish them over what the person
+       just typed. Only the setup's own writes go out meanwhile. */
+    try {
+      if (window.__vetoraFirstRunActive && !window.__vetoraFirstRunPush) { meta.dirty = true; saveMeta(); return; }
+    } catch (eFR) {}
     if (busy) return;
     if (restoring) return;
     if (!origFetch) return;
@@ -2352,6 +2386,7 @@
       }
       if (__emp && !meta.baseS) meta.baseS = { a: {}, o: {}, q: {} };
       var base = __emp ? meta.baseS : meta.base;
+      try { if (row && row.payload) { meta.seenObj = seenObjOf(row.payload); saveMeta(); } } catch (eSO2) {}
       var localH = hash(local);
       var merged, stats;
       if (emptyPayload(local)) {

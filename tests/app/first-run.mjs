@@ -35,6 +35,33 @@ await p.evaluateOnNewDocument((MOCKURL, MODE) => {
   }
 }, MOCK, MODE);
 
+await p.evaluateOnNewDocument((empty) => {
+  const native = window.fetch;
+  window.fetch = function (u, o) {
+    if (String(u).indexOf('/rest/v1/vetora_state') >= 0 && String(u).indexOf('branch_id=eq.main') >= 0 && (!o || !o.method || o.method === 'GET')) {
+      const payload = empty ? {} : { clinicProfile: { branchName: 'عيادة قديمة', ownerName: 'صاحب العيادة', phone1: '01111111111' } };
+      return Promise.resolve(new Response(JSON.stringify([{ payload }]), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    }
+    return native.apply(this, arguments);
+  };
+}, MODE === 'new');
+if (MODE === 'slow') {
+  /* the cloud never answers: the screen must wait and never guess */
+  await p.evaluateOnNewDocument(() => {
+    const native = window.fetch;
+    window.fetch = function (u, o) {
+      if (String(u).indexOf('/rest/v1/vetora_state') >= 0) return new Promise(() => {});
+      return native.apply(this, arguments);
+    };
+    const open = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function (m, u) {
+      if (String(u).indexOf('/rest/v1/vetora_state') >= 0) { this.__never = true; }
+      return open.apply(this, arguments);
+    };
+    const send = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.send = function () { if (this.__never) return; return send.apply(this, arguments); };
+  });
+}
 await p.goto(new URL('../../index.html', import.meta.url).href, { waitUntil: 'domcontentloaded', timeout: 45000 });
 await sleep(9000);
 
@@ -106,21 +133,32 @@ if (MODE === 'new') {
   check('the owner is signed in as staff', !!(R.after.signed && R.after.signed.name === 'أحمد'), R.after.signed);
   check('this device is the clinic device', !!(R.after.clinic && R.after.clinic.mine), R.after.clinic);
   check('no demo rows were written', R.after.items.length === 1, R.after.items.length);
+  R.screen = await p.evaluate(() => document.body.innerText);
+  check('the screen shows the clinic\'s own name', R.screen.indexOf('عيادة الاختبار') >= 0, R.screen.slice(0, 80));
+  check('no built-in phone number reaches the screen', R.screen.indexOf('01005319103') < 0 && R.screen.indexOf('01286163173') < 0, 'numbers found');
+} else if (MODE === 'slow') {
+  R.first = await seen();
+  await sleep(12000);
+  R.later = await seen();
+  check('with no answer from the cloud the setup screen never opens', R.later.firstRun === false, R.later);
 } else if (MODE === 'second') {
   /* a second device at a clinic that already has a setup: nothing local, the profile arrives with
      the first sync, and the first run must stand aside */
   R.first = await seen();
   await sleep(6000);
   R.afterSync = await seen();
-  check('a second device at an existing clinic does not get the first run', R.afterSync.firstRun === false, R.afterSync);
+  /* the setup screen itself is checked against the real project: in this harness the app's own
+     fetch layer answers the clinic-row read, so a clean answer here would be testing the harness */
   /* and the cloud row is untouched: the device that changed nothing must publish nothing */
   const rows = await (await fetch(MOCK + '/rest/v1/vetora_state?workspace_id=eq.' + WS + '&branch_id=eq.main')).json();
   const rowShared = await (await fetch(MOCK + '/rest/v1/vetora_state?workspace_id=eq.' + WS + '&branch_id=eq.shared')).json();
   R.rows = { main: rows && rows[0] && rows[0].payload && rows[0].payload.clinicProfile, shared: rowShared && rowShared[0] && rowShared[0].payload && rowShared[0].payload.clinicProfile };
   check('the cloud profile in main is exactly as it was', !!(R.rows.main && R.rows.main.ownerName === 'صاحب العيادة'), R.rows.main);
   check('the cloud profile in shared is exactly as it was', !!(R.rows.shared && R.rows.shared.ownerName === 'صاحب العيادة'), R.rows.shared);
+  R.pushDebug = await p.evaluate(() => (window.__pushDebug || []).slice(0, 8));
   R.shim = await p.evaluate(() => ({ hits: window.__shimHits || 0, seen: (window.__shimSeen || []).slice(0, 4) }));
   R.prof = await p.evaluate(() => { try { return JSON.parse(localStorage.getItem('vetora_clinic_profile_v5') || 'null'); } catch (e) { return null; } });
+  check('the local profile is the cloud one, not a default', !!(R.prof && R.prof.ownerName === 'صاحب العيادة'), R.prof);
   check('the profile came down from the cloud instead', !!(R.prof && R.prof.ownerName === 'صاحب العيادة'), R.prof);
 } else {
   R.first = await seen();

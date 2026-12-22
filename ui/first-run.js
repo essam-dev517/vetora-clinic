@@ -38,6 +38,18 @@
         } catch (e) {
           return false;
         }
+      }, push2 = function(reason) {
+        try {
+          window.__vetoraFirstRunPush = true;
+          if (window.__vetoraOffline && window.__vetoraOffline.syncNow) window.__vetoraOffline.syncNow(reason);
+        } catch (e) {
+        }
+        setTimeout(function() {
+          try {
+            window.__vetoraFirstRunPush = false;
+          } catch (e2) {
+          }
+        }, 6e3);
       }, quiet2 = function() {
         if (document.getElementById("vt-firstrun-quiet")) return;
         var st = document.createElement("style");
@@ -120,10 +132,7 @@
                   if (window.__vetoraOffline && window.__vetoraOffline.clinicClaim) window.__vetoraOffline.clinicClaim();
                 } catch (e3) {
                 }
-                try {
-                  if (window.__vetoraOffline && window.__vetoraOffline.syncNow) window.__vetoraOffline.syncNow("first-run-setup");
-                } catch (e4) {
-                }
+                push2("first-run-setup");
                 step22();
               }, function() {
                 go.disabled = false;
@@ -176,10 +185,7 @@
                 refundsCash: 0,
                 history: []
               });
-              try {
-                if (window.__vetoraOffline && window.__vetoraOffline.syncNow) window.__vetoraOffline.syncNow("first-run-open");
-              } catch (e2) {
-              }
+              push2("first-run-open");
               step32();
             }
             go.onclick = run;
@@ -237,10 +243,7 @@
                 by: state.ownerName || ""
               });
               wr2(LS_INV, inv);
-              try {
-                if (window.__vetoraOffline && window.__vetoraOffline.syncNow) window.__vetoraOffline.syncNow("first-run-item");
-              } catch (e2) {
-              }
+              push2("first-run-item");
               done2(true);
             }
             go.onclick = run;
@@ -259,10 +262,13 @@
           function() {
             var b = document.getElementById("fr-done");
             b.onclick = function() {
-              try {
-                if (window.__vetoraOffline && window.__vetoraOffline.syncNow) window.__vetoraOffline.syncNow("first-run-done");
-              } catch (e) {
-              }
+              push2("first-run-done");
+              setTimeout(function() {
+                try {
+                  window.__vetoraFirstRunActive = false;
+                } catch (e3) {
+                }
+              }, 2500);
               setTimeout(function() {
                 try {
                   location.reload();
@@ -290,9 +296,30 @@
         } catch (e) {
         }
         var url = String(cfg.url).replace(/\/+$/, "") + "/rest/v1/vetora_state?workspace_id=eq." + encodeURIComponent(ws) + "&branch_id=eq.main&select=payload";
-        return fetch(url, { headers: { apikey: cfg.key, Authorization: "Bearer " + tok }, cache: "no-store" }).then(function(r) {
-          if (!r.ok) return null;
-          return r.json();
+        return new Promise(function(resolve) {
+          try {
+            var x = new XMLHttpRequest();
+            x.open("GET", url, true);
+            x.setRequestHeader("apikey", cfg.key);
+            x.setRequestHeader("Authorization", "Bearer " + tok);
+            x.setRequestHeader("Accept", "application/json");
+            x.onload = function() {
+              try {
+                resolve(x.status >= 200 && x.status < 300 ? JSON.parse(x.responseText) : null);
+              } catch (e) {
+                resolve(null);
+              }
+            };
+            x.onerror = function() {
+              resolve(null);
+            };
+            x.ontimeout = function() {
+              resolve(null);
+            };
+            x.send();
+          } catch (e) {
+            resolve(null);
+          }
         }).then(function(rows) {
           var p = rows && rows[0] && rows[0].payload || {};
           var prof = p.clinicProfile || {};
@@ -301,41 +328,47 @@
         }).catch(function() {
           return null;
         });
+      }, standDown2 = function() {
+        if (decided) return;
+        decided = true;
+        try {
+          if (ov) ov.remove();
+        } catch (e) {
+        }
+        ov = null;
+        unquiet2();
+        try {
+          window.__vetoraFirstRunActive = false;
+        } catch (e2) {
+        }
+      }, openSetup2 = function() {
+        if (decided) return;
+        decided = true;
+        step12();
       }, decide2 = function() {
+        if (decided) return;
         if (hasSetup2()) {
-          try {
-            if (ov) ov.remove();
-          } catch (e) {
-          }
-          ov = null;
-          unquiet2();
+          standDown2();
           return;
         }
-        Promise.resolve(earlyRemote || remoteState2()).then(function(st) {
-          if (st === null) {
-            if (tries++ < 20) {
-              setTimeout(decide2, 1500);
+        if (tries === 0 || tries % 5 === 0) {
+          Promise.resolve(earlyRemote || remoteState2()).then(function(st) {
+            if (decided) return;
+            if (st && (st.hasProfile || st.hasActivity)) {
+              standDown2();
               return;
             }
-            try {
-              if (ov) ov.remove();
-            } catch (e) {
+            if (st && st.hasProfile === false && st.hasActivity === false) {
+              openSetup2();
+              return;
             }
-            ov = null;
-            unquiet2();
-            return;
-          }
-          if (hasSetup2() || st.hasProfile || st.hasActivity) {
-            try {
-              if (ov) ov.remove();
-            } catch (e) {
-            }
-            ov = null;
-            unquiet2();
-            return;
-          }
-          step12();
-        });
+          });
+        }
+        if (tries++ > 24) {
+          standDown2();
+          return;
+        }
+        setTimeout(decide2, 800);
       }, boot2 = function() {
         if (!document.body) {
           setTimeout(boot2, 60);
@@ -344,7 +377,7 @@
         pending2();
         decide2();
       };
-      var rd = rd2, wr = wr2, day = day2, hasSetup = hasSetup2, signedIn = signedIn2, quiet = quiet2, unquiet = unquiet2, box = box2, head = head2, err = err2, step1 = step12, step2 = step22, step3 = step32, done = done2, pending = pending2, remoteState = remoteState2, decide = decide2, boot = boot2;
+      var rd = rd2, wr = wr2, day = day2, hasSetup = hasSetup2, signedIn = signedIn2, push = push2, quiet = quiet2, unquiet = unquiet2, box = box2, head = head2, err = err2, step1 = step12, step2 = step22, step3 = step32, done = done2, pending = pending2, remoteState = remoteState2, standDown = standDown2, openSetup = openSetup2, decide = decide2, boot = boot2;
       var LS_PROFILE = "vetora_clinic_profile_v5";
       var LS_PIN = "vetora_admin_pin_v6";
       var LS_ROSTER = "vetora_staff_roster_v1";
@@ -355,6 +388,10 @@
       if (!signedIn2()) return;
       var ov = null;
       var state = { clinicName: "", ownerName: "", code: "" };
+      try {
+        window.__vetoraFirstRunActive = true;
+      } catch (e) {
+      }
       var earlyRemote = null;
       try {
         earlyRemote = remoteState2();
@@ -363,7 +400,7 @@
       var IN = "width:100%;box-sizing:border-box;padding:12px;border-radius:12px;border:1px solid #1E498A;background:#041129;color:#fff;font-size:15px;text-align:center;outline:none";
       var BTN = "width:100%;padding:13px;border-radius:12px;border:0;background:#0077FF;color:#fff;font-weight:800;font-size:15px;cursor:pointer";
       var LBL = "display:block;font-size:12px;color:#94B8E8;margin:12px 0 6px;font-weight:700";
-      var tries = 0;
+      var tries = 0, decided = false;
       if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot2);
       else boot2();
     } catch (e) {

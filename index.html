@@ -22108,6 +22108,8 @@ const pb = {
     ownerName: "",
     address: "",
   },
+  __vetoraObjDefaults = { clinicProfile: On },
+  __exposeDefaults = (function () { try { window.__vetoraObjDefaults = __vetoraObjDefaults; } catch (e) {} return 1; })(),
   Nl = [
     "دراي فود",
     "سوفت فود وباوتشات",
@@ -22843,7 +22845,7 @@ function yb() {
         Array.isArray(A.staffList) && le(A.staffList),
         Array.isArray(A.attendance) && __setAtt(A.attendance),
         Array.isArray(A.instapayPurchases) && T(A.instapayPurchases),
-        A.clinicProfile && H({ ...On, ...A.clinicProfile }),
+        A.clinicProfile && H(String(A.clinicProfile.ownerName || "").trim() ? { ...A.clinicProfile } : { ...On, ...A.clinicProfile }),
         setTimeout(() => {
           p.current = !1;
         }, 700));

@@ -42,6 +42,14 @@
 
     var ov = null;
     var state = { clinicName: '', ownerName: '', code: '' };
+    try { window.__vetoraFirstRunActive = true; } catch (e) {}
+    function push(reason) {
+      try {
+        window.__vetoraFirstRunPush = true;
+        if (window.__vetoraOffline && window.__vetoraOffline.syncNow) window.__vetoraOffline.syncNow(reason);
+      } catch (e) {}
+      setTimeout(function () { try { window.__vetoraFirstRunPush = false; } catch (e2) {} }, 6000);
+    }
     /* the row as it is right now: the app saves its own empty copy seconds after it boots, so this
        has to be read before that, not after */
     var earlyRemote = null;
@@ -132,7 +140,7 @@
               /* the device that made the password is the clinic device: no closed loop */
               try { if (window.__vetoraMode && window.__vetoraMode.unlock) window.__vetoraMode.unlock(); } catch (e2) {}
               try { if (window.__vetoraOffline && window.__vetoraOffline.clinicClaim) window.__vetoraOffline.clinicClaim(); } catch (e3) {}
-              try { if (window.__vetoraOffline && window.__vetoraOffline.syncNow) window.__vetoraOffline.syncNow('first-run-setup'); } catch (e4) {}
+              push('first-run-setup');
               step2();
             }, function () { go.disabled = false; go.textContent = 'كمّل'; fail('مش قادر أظبط كلمة المرور — جرّب تاني'); });
           }
@@ -165,7 +173,7 @@
               isOpen: true, date: day(), openedAt: now.toISOString(), openedAtMs: now.getTime(),
               openingCash: n, openingCashDiff: 0, openingCashReason: '', debtCollectionsCash: 0, refundsCash: 0, history: []
             });
-            try { if (window.__vetoraOffline && window.__vetoraOffline.syncNow) window.__vetoraOffline.syncNow('first-run-open'); } catch (e2) {}
+            push('first-run-open');
             step3();
           }
           go.onclick = run;
@@ -208,7 +216,7 @@
               by: state.ownerName || ''
             });
             wr(LS_INV, inv);
-            try { if (window.__vetoraOffline && window.__vetoraOffline.syncNow) window.__vetoraOffline.syncNow('first-run-item'); } catch (e2) {}
+            push('first-run-item');
             done(true);
           }
           go.onclick = run;
@@ -230,7 +238,8 @@
         function () {
           var b = document.getElementById('fr-done');
           b.onclick = function () {
-            try { if (window.__vetoraOffline && window.__vetoraOffline.syncNow) window.__vetoraOffline.syncNow('first-run-done'); } catch (e) {}
+            push('first-run-done');
+            setTimeout(function () { try { window.__vetoraFirstRunActive = false; } catch (e3) {} }, 2500);
             setTimeout(function () { try { location.reload(); } catch (e2) {} }, 900);
           };
         });
@@ -254,9 +263,20 @@
       var tok = '';
       try { var s = JSON.parse(localStorage.getItem('vetora_auth_session_v1') || 'null'); tok = (s && s.access_token) || ''; } catch (e) {}
       var url = String(cfg.url).replace(/\/+$/, '') + '/rest/v1/vetora_state?workspace_id=eq.' + encodeURIComponent(ws) + '&branch_id=eq.main&select=payload';
-      return fetch(url, { headers: { apikey: cfg.key, Authorization: 'Bearer ' + tok }, cache: 'no-store' }).then(function (r) {
-        if (!r.ok) return null;
-        return r.json();
+      /* the app wraps fetch and answers state reads from its own copy; this question is about the
+         cloud itself, so it goes out on a plain request the wrapper does not see */
+      return new Promise(function (resolve) {
+        try {
+          var x = new XMLHttpRequest();
+          x.open('GET', url, true);
+          x.setRequestHeader('apikey', cfg.key);
+          x.setRequestHeader('Authorization', 'Bearer ' + tok);
+          x.setRequestHeader('Accept', 'application/json');
+          x.onload = function () { try { resolve(x.status >= 200 && x.status < 300 ? JSON.parse(x.responseText) : null); } catch (e) { resolve(null); } };
+          x.onerror = function () { resolve(null); };
+          x.ontimeout = function () { resolve(null); };
+          x.send();
+        } catch (e) { resolve(null); }
       }).then(function (rows) {
         var p = (rows && rows[0] && rows[0].payload) || {};
         var prof = p.clinicProfile || {};
@@ -266,23 +286,35 @@
         return { hasProfile: !!String(prof.ownerName || '').trim(), hasActivity: !!activity, keys: Object.keys(p).length };
       }).catch(function () { return null; });
     }
-    var tries = 0;
+    var tries = 0, decided = false;
+    function standDown() {
+      if (decided) return;
+      decided = true;
+      try { if (ov) ov.remove(); } catch (e) {}
+      ov = null; unquiet();
+      try { window.__vetoraFirstRunActive = false; } catch (e2) {}
+    }
+    function openSetup() {
+      if (decided) return;
+      decided = true;
+      step1();
+    }
+    /* Nothing here guesses. The setup screen only opens when the clinic is known to be empty: the
+       cloud says so, or the first sync finished and this device still holds no profile. A read that
+       is slow, refused or partial just means waiting; if it never becomes clear, the screen never
+       opens. */
     function decide() {
-      if (hasSetup()) { try { if (ov) ov.remove(); } catch (e) {} ov = null; unquiet(); return; }
-      Promise.resolve(earlyRemote || remoteState()).then(function (st) {
-        if (st === null) {
-          /* cannot tell: never put a setup screen in front of a clinic that may already exist */
-          if (tries++ < 20) { setTimeout(decide, 1500); return; }
-          try { if (ov) ov.remove(); } catch (e) {} ov = null; unquiet();
-          return;
-        }
-        if (hasSetup() || st.hasProfile || st.hasActivity) {
-          try { if (ov) ov.remove(); } catch (e) {}
-          ov = null; unquiet();
-          return;
-        }
-        step1();
-      });
+      if (decided) return;
+      if (hasSetup()) { standDown(); return; }
+      if (tries === 0 || tries % 5 === 0) {
+        Promise.resolve(earlyRemote || remoteState()).then(function (st) {
+          if (decided) return;
+          if (st && (st.hasProfile || st.hasActivity)) { standDown(); return; }
+          if (st && st.hasProfile === false && st.hasActivity === false) { openSetup(); return; }
+        });
+      }
+      if (tries++ > 24) { standDown(); return; }
+      setTimeout(decide, 800);
     }
     function boot() {
       if (!document.body) { setTimeout(boot, 60); return; }
