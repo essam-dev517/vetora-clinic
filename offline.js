@@ -1885,7 +1885,7 @@
          cleared still counts as a change and still goes up. */
       try {
         if (rowP) {
-          var __seen = meta.seenObj || {};
+          var __seen = (shared ? meta.seenObjS : meta.seenObj) || {};
           var __keep = {};
           for (var __ki in srcP) __keep[__ki] = srcP[__ki];
           for (var __oi = 0; __oi < OBJS.length; __oi++) {
@@ -1984,7 +1984,7 @@
          it on the device's number is what made the same delta apply twice */
       var newBase = shared ? baseOfLocal(pickKeys(toWrite, SHARED_KEYS), source) : baseOf(source);
       if (shared) meta.baseS = newBase; else meta.base = newBase;
-      try { meta.seenObj = seenObjOf(toWrite); saveMeta(); } catch (eSO) {}
+      try { if (shared) meta.seenObjS = seenObjOf(toWrite); else meta.seenObj = seenObjOf(toWrite); saveMeta(); } catch (eSO) {}
       if (shared) {
         try {
           var __givenP = {};
@@ -2386,7 +2386,7 @@
       }
       if (__emp && !meta.baseS) meta.baseS = { a: {}, o: {}, q: {} };
       var base = __emp ? meta.baseS : meta.base;
-      try { if (row && row.payload) { meta.seenObj = seenObjOf(row.payload); saveMeta(); } } catch (eSO2) {}
+      try { if (row && row.payload) { if (__emp) meta.seenObjS = seenObjOf(row.payload); else meta.seenObj = seenObjOf(row.payload); saveMeta(); } } catch (eSO2) {}
       var localH = hash(local);
       var merged, stats;
       if (emptyPayload(local)) {
