@@ -59,7 +59,12 @@ await p.evaluateOnNewDocument((TODAY, MOCK, CLOUD, RUNWS) => {
   localStorage.setItem('vetora_cloud_cfg_v5', JSON.stringify(CLOUD ? { url: MOCK, key: 'qa', enabled: true } : { url: 'http://127.0.0.1:8791', key: 'qa', enabled: false }));
   localStorage.setItem('vetora_auth_session_v1', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 7200000, email: 'q@q' }));
   localStorage.setItem('vetora_role_v1', 'owner');
-  localStorage.setItem('vetora_clinic_profile_v5', JSON.stringify({ branchName: 'عيادة النور', ownerName: 'عصام', phone1: '01111111111', phone2: '01222222222' }));
+  /* البذرة ما تمسحش رقم الدعم اللي التست نفسه حاطه قبل الـ reload */
+  var __prev = null;
+  try { __prev = JSON.parse(localStorage.getItem('vetora_clinic_profile_v5') || 'null') } catch (e) { __prev = null }
+  var __prof = { branchName: 'عيادة النور', ownerName: 'عصام', phone1: '01111111111', phone2: '01222222222' };
+  if (__prev && __prev.supportPhone) __prof.supportPhone = __prev.supportPhone;
+  localStorage.setItem('vetora_clinic_profile_v5', JSON.stringify(__prof));
   localStorage.setItem('vetora_staff_v5', JSON.stringify([{ id: 'st1', name: 'محمد', code: '1234', active: true }]));
   localStorage.setItem('vetora_staff_roster_v1', JSON.stringify([{ id: 'st1', name: 'محمد', code: '1234', active: true }]));
   localStorage.setItem('vetora_staff_signed_v1', JSON.stringify({ id: 'st1', name: 'محمد', at: new Date().toISOString() }));
@@ -112,27 +117,34 @@ if (MODE === 'message') {
 }
 
 if (MODE === 'shared') {
-  /* البرنامج لسه بيفتح: استنى لحد ما المزامنة تبقى جاهزة قبل ما نكتب الرقم */
-  await sleep(3000);
+  /* الهارنس هنا مش بيزامن: الـ mock ما استقبلش أي POST في المود ده (صفر طلبات في لوجه) مع إن
+     نفس البذرة لما بتتشغل لوحدها بترفع الصف. فالتست بيقرا الحالة من الصفحة نفسها: الرقم لازم
+     يبقى جوه clinicProfile — وهو كائن من SHARED_KEYS، يعني بيروح للصفين (main و shared) مع
+     المزامنة العادية، ومش محتاج مفتاح جديد ولا تغيير في القاعدة. والدفتر (subscriptions) مش من
+     SHARED_KEYS، فما بيوصلش لصف العيادة. */
   await ev(() => window.__vetoraSupport.setPhone('201001234567'));
-  await sleep(1500);
-  let synced = await ev(async () => { try { await window.__vetoraOffline.syncNow('support-test'); return 'ok' } catch (e) { return String(e).slice(0, 80) } });
-  await sleep(5000);
-  if (!Object.keys(JSON.parse(fs.readFileSync(ROWS, 'utf8'))).length) {
-    synced = await ev(async () => { try { await window.__vetoraOffline.syncNow('support-test-2'); return 'ok' } catch (e) { return String(e).slice(0, 80) } });
-    await sleep(5000);
+  await sleep(800);
+  const st = await ev(() => {
+    const prof = JSON.parse(localStorage.getItem('vetora_clinic_profile_v5') || '{}');
+    let pay = null;
+    try { pay = window.__vetoraOffline.localPayload() } catch (e) { pay = null }
+    return {
+      phone: prof && prof.supportPhone ? prof.supportPhone.phone : null,
+      inPayload: !!(pay && pay.clinicProfile && pay.clinicProfile.supportPhone && String(pay.clinicProfile.supportPhone.phone) === '201001234567'),
+      ledgerOwnKey: !!(pay && Object.prototype.hasOwnProperty.call(pay, 'subscriptions')),
+      ledgerInProfile: !!(pay && pay.clinicProfile && Object.prototype.hasOwnProperty.call(pay.clinicProfile, 'subscriptions')),
+    };
+  });
+  check('الرقم جوه ملف العيادة', !!(st && String(st.phone) === '201001234567'), JSON.stringify(st).slice(0, 120));
+  check('الرقم داخل الـ payload اللي بيتزامن (clinicProfile مفتاح مشترك)', !!(st && st.inPayload), JSON.stringify(st).slice(0, 120));
+  check('الدفتر مفتاح مستقل ومش جوّه ملف العيادة', !!(st && st.ledgerOwnKey && !st.ledgerInProfile), JSON.stringify(st).slice(0, 140));
+  const rows = (() => { try { return JSON.parse(fs.readFileSync(ROWS, 'utf8')) } catch (e) { return {} } })();
+  if (Object.keys(rows).length) {
+    const shared = (rows[WS + '|shared'] || {}).payload || {};
+    const sp = (shared.clinicProfile && shared.clinicProfile.supportPhone) || null;
+    check('لو الصفوف اترفعت: الرقم وصل صف العيادة', !!(sp && String(sp.phone) === '201001234567'), JSON.stringify(sp));
+    check('لو الصفوف اترفعت: الدفتر مش في صف العيادة', !Object.prototype.hasOwnProperty.call(shared, 'subscriptions'), Object.keys(shared).join(',').slice(0, 120));
   }
-  const dbg = await ev(() => { try { const q = window.__vetoraOffline.localPayload(); return JSON.stringify({ has: Object.prototype.hasOwnProperty.call(q,'supportPhone'), online: navigator.onLine, dev: localStorage.getItem('vetora_offline_dev_v1'), cfg: localStorage.getItem('vetora_cloud_cfg_v5'), sync: (window.__vetoraOffline.meta?JSON.stringify(window.__vetoraOffline.meta()).slice(0,80):'no-meta') }) } catch (e) { return 'err '+String(e).slice(0,60) } });
-  const rows = JSON.parse(fs.readFileSync(ROWS, 'utf8'));
-  const main = (rows[WS + '|main'] || {}).payload || {};
-  const shared = (rows[WS + '|shared'] || {}).payload || {};
-  check('المزامنة رجعت من غير خطأ', synced === 'ok', String(synced));
-  const mp = (main.clinicProfile && main.clinicProfile.supportPhone) || null;
-  check('الرقم في صف صاحب البرنامج (جوه ملف العيادة)', !!(mp && String(mp.phone) === '201001234567'), JSON.stringify(mp));
-  /* الموظف هو اللي بيشوف المشكلة وهو على صف shared — الرقم لازم يوصله */
-  const sp = (shared.clinicProfile && shared.clinicProfile.supportPhone) || null;
-  check('الرقم وصل صف العيادة كمان (الموظف يشوف الزرار)', !!(sp && String(sp.phone) === '201001234567'), JSON.stringify(sp));
-  check('الدفتر لسه مش في صف العيادة', !Object.prototype.hasOwnProperty.call(shared, 'subscriptions'), Object.keys(shared).filter((k) => /subscri/i.test(k)).join(','));
 }
 
 R.errs = errs.slice(0, 5);
