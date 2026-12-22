@@ -3,13 +3,13 @@
    الرسالة بتفتح واتساب على الرقم ده؛ مفيش تخزين في السحابة ومفيش أي بيانات عميل. */
 (function () {
   "use strict";
-  var PHONE_KEY = "vetora_support_phone_v1";   /* {phone:'2010...', at:'ISO'} — بيتزامن على صف main */
+  var PROFILE_KEY = "vetora_clinic_profile_v5"; /* الرقم جوه ملف العيادة: كائن موجود ومتزامن على main وshared */
   var LOG_KEY = "vetora_support_log_v1";       /* آخر ٥ رسايل، على الجهاز بس، مش بيتزامن */
   var VER = "v110";
 
   function rd(k, d) { try { var v = JSON.parse(localStorage.getItem(k) || "null"); return v == null ? d : v } catch (e) { return d } }
   function wr(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true } catch (e) { return false } }
-  function phoneRec() { var r = rd(PHONE_KEY, null); return r && r.phone ? r : null }
+  function phoneRec() { var p = rd(PROFILE_KEY, null); return p && p.supportPhone && p.supportPhone.phone ? p.supportPhone : null }
   function phone() { var r = phoneRec(); return r ? String(r.phone) : "" }
   /* international format: digits only after cleaning, 8–15, and never a local 0 at the front */
   function clean(v) { return String(v || "").replace(/[^0-9]/g, "") }
@@ -153,7 +153,9 @@
       var err = ov.querySelector("#vt-sup-perr");
       if (!valid(v)) { err.textContent = "الرقم مش صح — اكتبه بالكود الدولي من غير + ومن غير 0 في الأول (مثال 2010…)"; return }
       var rec = { phone: clean(v), at: new Date().toISOString() };
-      if (!wr(PHONE_KEY, rec)) { err.textContent = "مساحة المتصفح اتملت — مش قادر أحفظ الرقم"; return }
+      var prof = rd(PROFILE_KEY, null); if (!prof || typeof prof !== "object") prof = {};
+      prof.supportPhone = rec;
+      if (!wr(PROFILE_KEY, prof)) { err.textContent = "مساحة المتصفح اتملت — مش قادر أحفظ الرقم"; return }
       push();
       close();
       chrome();
@@ -189,8 +191,8 @@
   function url(text) { return 'https://wa.me/' + phone() + '?text=' + encodeURIComponent(message(text)) }
   window.__vetoraSupport = {
     open: open, phoneForm: askOwner, phone: phone, valid: valid, message: message, url: url,
-    setPhone: function (v) { if (!valid(v)) return false; var ok = wr(PHONE_KEY, { phone: clean(v), at: new Date().toISOString() }); if (ok) push(); chrome(); return ok },
-    clearPhone: function () { try { localStorage.removeItem(PHONE_KEY) } catch (e) {} chrome(); return true },
+    setPhone: function (v) { if (!valid(v)) return false; var prof = rd(PROFILE_KEY, null); if (!prof || typeof prof !== "object") prof = {}; prof.supportPhone = { phone: clean(v), at: new Date().toISOString() }; var ok = wr(PROFILE_KEY, prof); if (ok) push(); chrome(); return ok },
+    clearPhone: function () { try { var p = rd(PROFILE_KEY, null); if (p && typeof p === "object") { delete p.supportPhone; wr(PROFILE_KEY, p) } } catch (e) {} chrome(); return true },
     log: function () { return rd(LOG_KEY, []) },
     lastError: function () { return lastErr },
   };

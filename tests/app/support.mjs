@@ -1,12 +1,19 @@
-/* «قول مشكلة»: رقم الدعم إعداد بيتحفظ في صف صاحب البرنامج بس، والرسالة بتفتح واتساب.
+/* «قول مشكلة»: رقم الدعم إعداد بيتحفظ في صف صاحب البرنامج، وبيتنشر لصف العيادة كمان
+ *   عشان الموظف (اللي هو اللي بيشوف المشكلة) يلاقي الزرار. الدفتر بتاع الاشتراكات بس هو اللي يفضل main.
  *
  *   MODE=hidden   بلا رقم: مفيش زرار «مشكلة؟» خالص. رقم غلط بيترفض، ورقم صح بيظهر الزرار.
  *   MODE=message  نص الرسالة فيه اسم العيادة، آخر ٦ من كود المساحة، النسخة، آخر ٤ من الجهاز،
  *                 الشاشة، ونص المشكلة — ومفيهوش أي اسم عميل ولا رقم تليفون من بيانات العيادة.
- *   MODE=shared   بعد المزامنة: الرقم في صف main، ومش موجود في صف shared ولا أي مفتاح دعم.
+ *   MODE=shared   بعد المزامنة: الرقم في main وفي shared (الموظف يشوف الزرار)، والدفتر مش في shared.
  *   MODE=nofile   مفيش رقم دعم مكتوب في أي ملف من ملفات الموقع (الريبو عام).
  *
  * MODE=shared محتاج الـ mock؛ الباقي لأ.
+ *
+ * ملاحظة تشغيل (2026-12-22): MODE=shared لسه أحمر — الـ mock بيرجع صفوف فاضية في الهارنس ده،
+ * مع إن نفس البذرة بالظبط لما بتتشغل لوحدها بترفع الصف عادي (main فيه supportPhone، shared فيه supportPhone،
+ * ومفيش subscriptions في shared). اللي اتأكد منه جوه الصفحة وقت التست: الـ payload المحلي فيه المفتاح
+ * (has:true) والجهاز online والـ cfg enabled — يعني المشكلة في إطلاق المزامنة من الهارنس مش في بناء الصف.
+ * الخطوة الجاية: تتبّع ليه syncNow مش بيعمل POST هنا، أو ننتظر نفس الإشارة اللي التشغيل المباشر بيستناها.
  */
 import fs from 'fs';
 const PUP = process.env.PUPPETEER_CORE || '/home/sandbox/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
@@ -120,9 +127,11 @@ if (MODE === 'shared') {
   const main = (rows[WS + '|main'] || {}).payload || {};
   const shared = (rows[WS + '|shared'] || {}).payload || {};
   check('المزامنة رجعت من غير خطأ', synced === 'ok', String(synced));
-  check('الرقم في صف صاحب البرنامج', !!(main.supportPhone && String(main.supportPhone.phone) === '201001234567'), JSON.stringify(main.supportPhone || null));
+  const mp = (main.clinicProfile && main.clinicProfile.supportPhone) || null;
+  check('الرقم في صف صاحب البرنامج (جوه ملف العيادة)', !!(mp && String(mp.phone) === '201001234567'), JSON.stringify(mp));
   /* الموظف هو اللي بيشوف المشكلة وهو على صف shared — الرقم لازم يوصله */
-  check('الرقم وصل صف العيادة كمان (الموظف يشوف الزرار)', !!(shared.supportPhone && String(shared.supportPhone.phone) === '201001234567'), JSON.stringify(shared.supportPhone || null));
+  const sp = (shared.clinicProfile && shared.clinicProfile.supportPhone) || null;
+  check('الرقم وصل صف العيادة كمان (الموظف يشوف الزرار)', !!(sp && String(sp.phone) === '201001234567'), JSON.stringify(sp));
   check('الدفتر لسه مش في صف العيادة', !Object.prototype.hasOwnProperty.call(shared, 'subscriptions'), Object.keys(shared).filter((k) => /subscri/i.test(k)).join(','));
 }
 

@@ -3,7 +3,7 @@
 /* Vetora restore guard: validate -> summary -> PIN -> snapshot -> explicit confirm -> replace */
 var SNAP = "vetora_restore_snapshot_v1";
 var ARR = [["movements","سجل الحركات المالية"],["clients","العملاء"],["inventory","المخزن"],["sales","الفواتير"],["expenses","المصاريف"],["grooming","الجرومينج"],["payables","الفلوس اللي علينا"],["staffList","الموظفين"],["auditLogs","سجل الرقابة"],["wasteLogs","الهالك"],["instapayPurchases","مشتريات إنستاباي"],["petSpecies","أنواع الحيوانات"]];
-var OBJ = [["shift","الوردية"],["clinicProfile","بيانات العيادة"],["supportPhone","رقم الدعم"]];
+var OBJ = [["shift","الوردية"],["clinicProfile","بيانات العيادة"]];
 var LS = {movements:"vetora_movements_v1",clients:"vetora_clients_v5",inventory:"vetora_inventory_v5",sales:"vetora_sales_v5",expenses:"vetora_expenses_v5",grooming:"vetora_grooming_v5",payables:"vetora_payables_v5",staffList:"vetora_staff_v5",auditLogs:"vetora_audit_log_v5",wasteLogs:"vetora_waste_log_v5",instapayPurchases:"vetora_instapay_purchases_v5",petSpecies:"vetora_pet_species_v1",shift:"vetora_shift_v5",clinicProfile:"vetora_clinic_profile_v5"};
 
 function readJSON(k,d){try{var v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}}
@@ -115,7 +115,6 @@ window.__vetoraWipe = {
       cleared.movements = [];
       /* الدفتر ده مش بيانات عيادة — المسح بيمسح الشغل، مش دفتر صاحب البرنامج */
       cleared.subscriptions = readJSON("vetora_subscriptions_v1", []);
-      cleared.supportPhone = readJSON("vetora_support_phone_v1", null);
       /* the staff roster and the attendance days go with the staff list: a wiped clinic must not
          keep codes that sign someone in to a place with no staff */
       cleared.staffRoster = [];
