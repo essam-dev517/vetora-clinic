@@ -84,23 +84,12 @@ window.addEventListener('vetora-old-sale-folded', function (ev) {
     var a = document.activeElement;
     return !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
   }
-  function bar(){
-    if (document.getElementById('vt-remote-bar')) return;
-    var d = document.createElement('div');
-    d.id = 'vt-remote-bar';
-    d.setAttribute('dir', 'rtl');
-    d.style.cssText = 'position:fixed;left:12px;right:12px;bottom:14px;z-index:99999;background:#F59E0B;color:#1A1200;font-family:system-ui,-apple-system,sans-serif;font-weight:800;font-size:14px;padding:12px 14px;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer';
-    d.innerHTML = '<span>في أرقام جديدة من جهاز تاني</span><span style="background:#1A1200;color:#FDE68A;padding:6px 10px;border-radius:10px;white-space:nowrap">تحديث</span>';
-    d.onclick = function(){ try { location.reload(); } catch (e) {} };
-    document.body.appendChild(d);
-  }
   window.addEventListener('vetora-remote-change', function(){
     var dirty = false;
     try { dirty = !!(window.__vetoraOffline && window.__vetoraOffline.meta && window.__vetoraOffline.meta().dirty); } catch (e) {}
     if (!dirty && document.visibilityState === 'visible' && !busyTyping() && (Date.now() - lastAct) > idleLimit()) {
       try { location.reload(); return; } catch (e) {}
     }
-    bar();
   });
 })();
 setInterval(function(){try{var o=window.__vetoraOffline;if(o&&o.token)o.token()}catch(e){}},300000);
