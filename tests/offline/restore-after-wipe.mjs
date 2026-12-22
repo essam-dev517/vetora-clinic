@@ -15,6 +15,14 @@ const PUP = process.env.PUPPETEER_CORE || '/home/sandbox/node_modules/puppeteer-
 const puppeteer = (await import(PUP)).default;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/* the app reloads itself while it restores, so a plain reload can land on a target that is
+   already navigating and throw. Retry instead of reading that flake as a failure. */
+const reloadSafe = async (pg) => {
+  for (let i = 0; i < 6; i++) {
+    try { await pg.reload({ waitUntil: 'domcontentloaded' }); return true; } catch (e) { await sleep(1500); }
+  }
+  return false;
+};
 const WS = 'vtr-qa-par';
 const DAY = 86400000;
 /* the app reloads itself in this flow (wipe, restore, first boot), and a reload can detach the frame
@@ -128,7 +136,7 @@ R.allowlist = Object.entries(rowsFile()).filter(([k]) => k.indexOf(WS) === 0).ma
   payables: ((v.payload || {}).payables || []).length,
   keys: Object.keys((v.payload || {})).sort().join(','),
 }));
-await A.p.reload({ waitUntil: 'domcontentloaded' });
+R.A_reloadOk = await reloadSafe(A.p);
 await sleep(16000);
 R.A_afterReload = await counts(A.p);
 R.A_backupStillListed = await ev(A.p, () => { try { return JSON.parse(localStorage.getItem('vetora_backups_v1') || '[]').map((b) => ({ reason: b.reason, hasBody: !!b.payload })) } catch (e) { return 'err' } });
@@ -164,7 +172,7 @@ R.A_tombAfterDelete = await ev(A.p, () => { try { const m = JSON.parse(localStor
 R.B_sync = await ev(B.p, async () => { try { await window.__vetoraOffline.syncNow('qa-b'); return 'ok' } catch (e) { return String(e).slice(0, 80) } });
 await sleep(4000);
 R.B_afterDelete = await counts(B.p);
-await B.p.reload({ waitUntil: 'domcontentloaded' });
+R.B_reloadOk = await reloadSafe(B.p);
 await sleep(15000);
 R.B_afterDeleteReload = await counts(B.p);
 
