@@ -2931,6 +2931,8 @@
     } catch (e) {} finally { watchBusy = false; }
   }
   setInterval(function () { watchRemote(); }, 20000);
+  /* the log screen can open between syncs; the banner has to be there whether or not one just ran */
+  setInterval(auditBanner, 2000);
 
   /* ---- the audit chain: one chain per device ------------------------------------------------
    * The log is merged between devices as a union, so a single linear chain would break the moment

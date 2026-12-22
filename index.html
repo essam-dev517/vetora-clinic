@@ -39060,6 +39060,33 @@ function Rb({ auditLogs: t }) {
                                 "text-xs text-[#94B8E8] leading-relaxed",
                               children: s.details,
                             }),
+                            o.jsxs("div", {
+                              className: "flex flex-wrap items-center gap-2 pt-1",
+                              children: [
+                                o.jsxs("span", {
+                                  className:
+                                    "text-[11px] font-bold text-[#7CC7FF] bg-[#0B2545] border border-[#1E498A]/50 rounded-md px-2 py-0.5",
+                                  children: [
+                                    "مين: ",
+                                    String(s.by || s.actorName || "").trim() || "—",
+                                  ],
+                                }),
+                                o.jsxs("span", {
+                                  className:
+                                    "text-[11px] font-bold text-[#94B8E8] bg-[#0B2545] border border-[#1E498A]/50 rounded-md px-2 py-0.5",
+                                  children: [
+                                    "الجهاز: ",
+                                    (function (d) {
+                                      const v = String(d || "");
+                                      if (!v) return "—";
+                                      return /^off-/.test(v)
+                                        ? "off-" + v.slice(-4)
+                                        : v.slice(-4);
+                                    })(s.deviceId),
+                                  ],
+                                }),
+                              ],
+                            }),
                           ],
                         }),
                         o.jsxs("div", {
