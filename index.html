@@ -38123,9 +38123,9 @@ function Ab({ sale: t, clinicProfile: e = On, onClose: r }) {
                   className: "text-[10px] font-bold text-slate-700 mt-1",
                   dir: "ltr",
                   children: [
-                    e.phone1 || "01005319103",
+                    e.phonesCleared ? (e.phone1 || "") : (e.phone1 || "01005319103"),
                     " • ",
-                    e.phone2 || "01286163173",
+                    e.phonesCleared ? (e.phone2 || "") : (e.phone2 || "01286163173"),
                   ],
                 }),
               ],
