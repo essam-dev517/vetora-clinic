@@ -19,3 +19,17 @@ and the next shift is not open yet.
 with no owner exception? That is the simplest close: one rule, no branch.
 
 **Do not fix without that decision.** The behaviour is documented here so it is not lost.
+
+## deletion-intent harness loses its frame
+
+**Found:** Dec 22, during the first-run regression run (v103).
+
+`tests/offline/deletion-intent.mjs` reloads the page itself, and on the next `page.evaluate` the
+frame is already detached: `Error: Attempted to use detached Frame ...` at the evaluate after the
+reload. It failed that way in both `MODE=loss` and `MODE=delete`, so the deletion assertions never
+ran. The shipped `offline.js` was not touched in that round (md5 unchanged), so this is a harness
+flake, not a product result — but the deletion path is currently unwatched by any test that runs to
+completion.
+
+**Fix:** wait for the new frame after the reload (`page.waitForNavigation` or re-select the page)
+before evaluating, then re-run all four modes. Nothing else in the suite needs to change.
