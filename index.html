@@ -22436,7 +22436,7 @@ const pb = {
               " — التخزين المحلي مليان أو مقفول",
             severity: "danger",
           };
-          __a.unshift(__ent);
+          __a.unshift((window.__vetoraAudit && window.__vetoraAudit.stamp) ? window.__vetoraAudit.stamp(__ent) : __ent);
           try {
             window.__vetoraSaveFailures = window.__vetoraSaveFailures || [];
             var __dup = false;
@@ -22992,8 +22992,10 @@ function yb() {
         details: Ce,
         severity: xt,
         by: String((__staffWho() || {}).name || ""),
+        actorId: String((__staffWho() || {}).id || ""),
       };
-      S((yt) => [sr, ...yt]);
+      const srS = (window.__vetoraAudit && window.__vetoraAudit.stamp) ? window.__vetoraAudit.stamp(sr) : sr;
+      S((yt) => [srS, ...yt]);
     },
     Xr = (A, Ne, Ce) => {
       if (window.__vetoraRole && window.__vetoraRole.isEmployee() && (String(A || "").indexOf("بداية اليوم") >= 0 || String(A || "").indexOf("نهاية اليوم") >= 0)) {
@@ -23386,7 +23388,8 @@ function yb() {
       }),
       s &&
         o.jsxs("div", {
-          className: `fixed bottom-6 left-6 z-50 flex items-center gap-3 px-5 py-3.5 rounded-2xl shadow-2xl border backdrop-blur-md transition-all ${s.type === "error" ? "bg-rose-950/95 border-rose-500/60 text-rose-100" : "bg-[#071D42]/95 border-[#00A3FF]/60 text-white shadow-[0_0_25px_rgba(0,136,255,0.45)]"}`,
+          className: `fixed bottom-6 left-6 flex items-center gap-3 px-5 py-3.5 rounded-2xl shadow-2xl border backdrop-blur-md transition-all ${s.type === "error" ? "bg-rose-950/95 border-rose-500/60 text-rose-100" : "bg-[#071D42]/95 border-[#00A3FF]/60 text-white shadow-[0_0_25px_rgba(0,136,255,0.45)]"}`,
+          style: { zIndex: 100020, bottom: 124 },
           children: [
             o.jsx(T0, {
               className: `w-5 h-5 shrink-0 ${s.type === "error" ? "text-rose-400" : "text-[#00A3FF]"}`,
@@ -39057,6 +39060,33 @@ function Rb({ auditLogs: t }) {
                               className:
                                 "text-xs text-[#94B8E8] leading-relaxed",
                               children: s.details,
+                            }),
+                            o.jsxs("div", {
+                              className: "flex flex-wrap items-center gap-2 pt-1",
+                              children: [
+                                o.jsxs("span", {
+                                  className:
+                                    "text-[11px] font-bold text-[#7CC7FF] bg-[#0B2545] border border-[#1E498A]/50 rounded-md px-2 py-0.5",
+                                  children: [
+                                    "مين: ",
+                                    String(s.by || s.actorName || "").trim() || "—",
+                                  ],
+                                }),
+                                o.jsxs("span", {
+                                  className:
+                                    "text-[11px] font-bold text-[#94B8E8] bg-[#0B2545] border border-[#1E498A]/50 rounded-md px-2 py-0.5",
+                                  children: [
+                                    "الجهاز: ",
+                                    (function (d) {
+                                      const v = String(d || "");
+                                      if (!v) return "—";
+                                      return /^off-/.test(v)
+                                        ? "off-" + v.slice(-4)
+                                        : v.slice(-4);
+                                    })(s.deviceId),
+                                  ],
+                                }),
+                              ],
                             }),
                           ],
                         }),
