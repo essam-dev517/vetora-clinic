@@ -1,0 +1,56 @@
+/* A clinic set up by the first run: its invoice and its header must carry its own name and none of
+ * the numbers the build ships with. Synthetic workspace only. */
+import fs from 'fs';
+const PUP = process.env.PUPPETEER_CORE || '/home/sandbox/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
+const puppeteer = (await import(PUP)).default;
+const MOCK = process.env.MOCK_URL || 'http://127.0.0.1:8791';
+const OUT_DIR = process.env.OUT_DIR || '/tmp';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const R = { checks: [], pass: true };
+const check = (n, ok, d) => { R.checks.push({ name: n, ok: !!ok, detail: d }); if (!ok) R.pass = false; };
+
+const br = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', userDataDir: '/tmp/frr-' + Date.now(), args: ['--no-sandbox'], defaultViewport: { width: 1280, height: 1000 } });
+const p = await br.newPage();
+const errs = []; p.on('pageerror', (e) => errs.push(String(e).slice(0, 140)));
+await p.evaluateOnNewDocument((MOCKURL) => {
+  const t = new Date();
+  const ymd = t.getFullYear() + '-' + ('0' + (t.getMonth() + 1)).slice(-2) + '-' + ('0' + t.getDate()).slice(-2);
+  localStorage.setItem('vetora_workspace_code', JSON.stringify('vtr-qa-par'));
+  localStorage.setItem('vetora_cloud_cfg_v5', JSON.stringify({ url: MOCKURL, key: 'qa', enabled: true }));
+  localStorage.setItem('vetora_auth_session_v1', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 7200000, email: 'q@q' }));
+  localStorage.setItem('vetora_role_v1', 'owner');
+  localStorage.setItem('vetora_pin_skip_v1', '1');
+  /* exactly what the first run leaves behind */
+  localStorage.setItem('vetora_clinic_profile_v5', JSON.stringify({ brandName: 'Vetora', tagline: 'Veterinary Clinic - Grooming - Pet Shop', slogan: 'Where Care Meets Comfort', branchName: 'عيادة الاختبار', ownerName: 'أحمد', phone1: '', phone2: '', address: '', phonesCleared: true }));
+  localStorage.setItem('vetora_staff_roster_v1', JSON.stringify([{ id: 'st-owner', name: 'أحمد', code: '4321' }]));
+  localStorage.setItem('vetora_staff_signed_v1', JSON.stringify({ id: 'st-owner', name: 'أحمد', at: t.toISOString() }));
+  localStorage.setItem('vetora_shift_v5', JSON.stringify({ isOpen: true, date: ymd, openedAt: t.toISOString(), openedAtMs: Date.now() - 3600000, openingCash: 750, debtCollectionsCash: 0, refundsCash: 0, history: [] }));
+  localStorage.setItem('vetora_inventory_v5', JSON.stringify([{ id: 'inv-fr-1', name: 'دراي فود قطط', category: '', supplierName: '', packagingType: 'unit', bagWeightKg: 1, unitName: 'قطعة', quantity: 5, minStock: 1, buyPrice: 0, sellPrice: 120, pricePerKg: 0, totalCost: 0, paidAmount: 0, purchaseQty: 5, paymentSource: '', expiryDate: '', by: 'أحمد' }]));
+}, MOCK);
+await p.goto(new URL('../../index.html', import.meta.url).href, { waitUntil: 'domcontentloaded', timeout: 45000 });
+await sleep(9000);
+const clickT = (t) => p.evaluate((t) => { const b = Array.from(document.querySelectorAll('button')).find((x) => (x.innerText || '').trim() === t && x.getBoundingClientRect().width > 0); if (!b) return false; b.click(); return true; }, t);
+await p.evaluate(async () => { try { const rec = await window.VetoraPin.make('1234'); window.VetoraPin.write(rec); } catch (e) {} });
+await p.reload({ waitUntil: 'domcontentloaded' }); await sleep(10000);
+R.header = await p.evaluate(() => document.body.innerText.slice(0, 600));
+check('the header shows the clinic\'s own name', R.header.indexOf('عيادة الاختبار') >= 0, R.header.slice(0, 100));
+check('the header carries no built-in phone number', R.header.indexOf('01005319103') < 0 && R.header.indexOf('01286163173') < 0, 'numbers found');
+/* owner mode is a session and lapses: unlock before the POS */
+await clickT('افتح بكلمة المرور'); await sleep(900);
+await p.evaluate(() => { const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; const i = Array.from(document.querySelectorAll('input')).find((x) => x.type === 'password' && x.getBoundingClientRect().width > 0); if (i) { set.call(i, '1234'); i.dispatchEvent(new Event('input', { bubbles: true })); } });
+await sleep(400); await clickT('تأكيد ودخول'); await sleep(2500);
+await clickT('فتح الكاشير (POS)'); await sleep(2500);
+const picked = await p.evaluate(() => { const b = Array.from(document.querySelectorAll('button')).find((x) => /دراي فود/.test(x.innerText || '') && !x.disabled && x.getBoundingClientRect().width > 0); if (!b) return false; b.click(); return true; });
+await sleep(1000);
+const done = await clickT('إتمام الفاتورة'); await sleep(3500);
+R.receipt = await p.evaluate(() => document.body.innerText.slice(0, 3000));
+check('a sale went through', picked && done, { picked, done });
+const isReceipt = /فاتورة|إجمالي|الإجمالي/.test(R.receipt);
+check('the receipt carries the clinic\'s own name', isReceipt && R.receipt.indexOf('عيادة الاختبار') >= 0, R.receipt.slice(0, 160));
+check('the receipt carries no built-in phone number', isReceipt && R.receipt.indexOf('01005319103') < 0 && R.receipt.indexOf('01286163173') < 0, 'numbers found');
+check('no page errors', errs.length === 0, errs.slice(0, 3));
+R.pageErrors = errs.slice(0, 5);
+fs.mkdirSync(OUT_DIR, { recursive: true });
+fs.writeFileSync(OUT_DIR + '/first-run-receipt.json', JSON.stringify(R, null, 2));
+console.log(JSON.stringify({ pass: R.pass, checks: R.checks.map((c) => ({ name: c.name, ok: c.ok })) }));
+await br.close();
