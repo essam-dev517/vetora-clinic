@@ -715,11 +715,13 @@
         var ohist = Array.isArray(os && os.history) ? os.history : [];
         var osClosed = closedRecordOf(os), ssClosed = closedRecordOf(ss);
         if (!os) out.shift = ss;
-        else if (osClosed) {
-          /* the owner row carries a real close (counted cash in its history): an employee device
-           * that still holds that same shift open may not bring it back. A genuinely newer opening
-           * on the shared row is still taken, so a shift opened after the close is not lost. */
-          var closedMs = Number(osClosed.openedAtMs || 0);
+        else if (osClosed || os.isOpen === false) {
+          /* a shift this device closed stays closed: no merge may open it again. That holds for a
+           * close with its counted cash AND for a close without one (a superseded day, a clash, a
+           * sign-out), which used to fall through and let the shared row's open copy win. A
+           * genuinely newer opening on the shared row is still taken, so the next shift is not
+           * lost. */
+          var closedMs = Number((osClosed && osClosed.openedAtMs) || os.openedAtMs || 0);
           if (ss.isOpen && Number(ss.openedAtMs || 0) > closedMs) out.shift = Object.assign({}, ss, { history: joinHist(ohist, shist) });
           else out.shift = Object.assign({}, os, { history: joinHist(ohist, shist) });
         }
@@ -1096,6 +1098,23 @@
         out[o] = rv != null ? rv : lv;
       }
     }
+    /* closing a shift is final on this device: an open copy of the same shift that comes back
+     * from the cloud (the owner row never took the close, or a device still holds it open) may
+     * not open it again. Only a genuinely newer opening - a shift opened after this close - wins. */
+    try {
+      var __ls = local.shift, __os = out.shift;
+      if (__ls && __os && __ls.isOpen === false && __os.isOpen === true) {
+        var __lms = Number(__ls.openedAtMs || 0), __oms = Number(__os.openedAtMs || 0);
+        if (!(__oms > __lms)) {
+          var __mh = Array.isArray(__ls.history) ? __ls.history.slice() : [];
+          var __seen = {};
+          for (var __i = 0; __i < __mh.length; __i++) { var __e = __mh[__i]; if (__e && __e.id != null) __seen[String(__e.id)] = 1; }
+          var __rh = Array.isArray(__os.history) ? __os.history : [];
+          for (var __j = 0; __j < __rh.length; __j++) { var __r2 = __rh[__j]; if (__r2 && __r2.id != null && !__seen[String(__r2.id)]) { __mh.push(__r2); __seen[String(__r2.id)] = 1; } }
+          out.shift = Object.assign({}, __ls, { history: __mh });
+        }
+      }
+    } catch (e7) {}
 
     /* only one shift can be open: the newer opening wins and the clash goes to the audit log */
     try {
