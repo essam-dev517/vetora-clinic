@@ -22110,6 +22110,22 @@ const pb = {
   },
   __vetoraObjDefaults = { clinicProfile: On },
   __exposeDefaults = (function () { try { window.__vetoraObjDefaults = __vetoraObjDefaults; } catch (e) {} return 1; })(),
+  /* the clinic's own lines, in one place: the screen header and the printed invoice read them from
+     here. A clinic that cleared its phones (the first run writes them empty) shows nothing instead
+     of another clinic's numbers; a clinic that never cleared them keeps what it has. */
+  __clinicLines = (function () {
+    var fn = function (p) {
+      p = p || {};
+      var cleared = !!p.phonesCleared;
+      return {
+        name: String(p.branchName || ""),
+        phone1: cleared ? String(p.phone1 || "") : String(p.phone1 || "01005319103"),
+        phone2: cleared ? String(p.phone2 || "") : String(p.phone2 || "01286163173"),
+      };
+    };
+    try { window.__vetoraClinicLines = fn; } catch (e) {}
+    return fn;
+  })(),
   Nl = [
     "دراي فود",
     "سوفت فود وباوتشات",
@@ -23421,7 +23437,7 @@ function yb() {
                     children: [
                       o.jsx(Gc, { className: "w-3 h-3 text-[#00A3FF]" }),
                       " ",
-                      ($.phonesCleared ? ($.phone1 || "") : ($.phone1 || "01005319103")),
+                      __clinicLines($).phone1,
                     ],
                   }),
                   o.jsxs("span", {
@@ -23429,7 +23445,7 @@ function yb() {
                     children: [
                       o.jsx(Gc, { className: "w-3 h-3 text-[#00A3FF]" }),
                       " ",
-                      ($.phonesCleared ? ($.phone2 || "") : ($.phone2 || "01286163173")),
+                      __clinicLines($).phone2,
                     ],
                   }),
                 ],
@@ -38123,9 +38139,9 @@ function Ab({ sale: t, clinicProfile: e = On, onClose: r }) {
                   className: "text-[10px] font-bold text-slate-700 mt-1",
                   dir: "ltr",
                   children: [
-                    e.phonesCleared ? (e.phone1 || "") : (e.phone1 || "01005319103"),
+                    __clinicLines(e).phone1,
                     " • ",
-                    e.phonesCleared ? (e.phone2 || "") : (e.phone2 || "01286163173"),
+                    __clinicLines(e).phone2,
                   ],
                 }),
               ],
