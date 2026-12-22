@@ -52,3 +52,26 @@ somewhere the check did not look.
 **Decision needed:** reproduce by hand on a first-run clinic before treating it as a defect; if the
 button really does nothing, a new customer cannot reach his own sales, stock, money or staff screens,
 which is worse than the first-run bug we just fixed.
+
+## ب-٩: owner mode relocking after two steps — not reproducible on v104
+
+**Reported:** Dec 22, 04:41, from the second clinic's first-run walk in the harness: «وضع المالك بيلغي
+نفسه بعد خطوتين، وكل شاشة محمية بتطلب الكلمة تاني (شاشة المخزن قفلت عليّ ٥ مرات)». Marked unconfirmed
+at the time.
+
+**Re-checked:** Dec 22, 16:25, live v104, a device set up by the first run on the spot (fresh profile,
+`qa-rls-a`, one screen → cash 900 → first item → reload), then owner mode opened from the bar and a
+walk across المخزن والجرد · الفلوس اللي علينا · العيادة والعملاء · الأطباء والجرومرز:
+
+- `__vetoraMode.isOwner()` stayed **true** through every navigation, and the owner chip stayed on
+- no password field appeared on any of them, and the lock bar never came back
+- the only screen that asks again is «المبيعات والتقارير», which is by design (Essam wants the revenue
+  and profit figures behind their own password)
+
+**Also measured:** owner mode is already off right after the first run finishes (before the reload),
+because the first run's `unlock()` does not survive the reload it triggers at the end. That is expected
+— owner mode is a session in memory only — but it means a brand-new clinic starts locked and must open
+owner mode once with the password it just set. That is the intended flow, not this bug.
+
+**Status:** closed as not reproducible on v104. If it is reported again, the thing to capture is the
+build it happened on and whether the device was mid-first-run, because neither shows it now.
