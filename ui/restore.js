@@ -113,6 +113,8 @@ window.__vetoraWipe = {
       for (var a = 0; a < ARR.length; a++) cleared[ARR[a][0]] = [];
       cleared.backups = cb2;
       cleared.movements = [];
+      /* الدفتر ده مش بيانات عيادة — المسح بيمسح الشغل، مش دفتر صاحب البرنامج */
+      cleared.subscriptions = readJSON("vetora_subscriptions_v1", []);
       /* the staff roster and the attendance days go with the staff list: a wiped clinic must not
          keep codes that sign someone in to a place with no staff */
       cleared.staffRoster = [];
