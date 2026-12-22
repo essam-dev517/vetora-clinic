@@ -18,10 +18,10 @@
   var BRANCH_SHARED = 'shared';
   var ROLE_KEY = 'vetora_role_v1';
   var SHARED_KEYS = ['clients', 'inventory', 'grooming', 'sales', 'shift', 'clinicProfile', 'staffRoster', 'attendance', 'stockCounts', 'petSpecies'];
-  var OWNER_KEYS = ['expenses', 'payables', 'movements', 'auditLogs', 'wasteLogs', 'staffList', 'instapayPurchases', 'backups', 'homeVisits', 'subscriptions'];
+  var OWNER_KEYS = ['expenses', 'payables', 'movements', 'auditLogs', 'wasteLogs', 'staffList', 'instapayPurchases', 'backups', 'homeVisits', 'subscriptions', 'supportPhone'];
   var SALES_WINDOW_DAYS = 30;
   var ARRAYS = ['clients', 'inventory', 'payables', 'sales', 'expenses', 'grooming', 'auditLogs', 'wasteLogs', 'staffList', 'instapayPurchases', 'movements', 'backups', 'staffRoster', 'attendance', 'stockCounts', 'petSpecies', 'homeVisits', 'subscriptions'];
-  var OBJS = ['shift', 'clinicProfile'];
+  var OBJS = ['shift', 'clinicProfile', 'supportPhone'];
   var LS = {
     clients: 'vetora_clients_v5',
     inventory: 'vetora_inventory_v5',
@@ -40,6 +40,7 @@
     staffRoster: 'vetora_staff_roster_v1',
     attendance: 'vetora_attendance_v1',
     subscriptions: 'vetora_subscriptions_v1',
+    supportPhone: 'vetora_support_phone_v1',
     /* a physical shelf count: its own rows, never a write to inventory.quantity */
     stockCounts: 'vetora_stock_counts_v1',
     petSpecies: 'vetora_pet_species_v1',
@@ -2626,6 +2627,13 @@
       }
       /* دفتر اشتراكات العيادات بتاع صاحب البرنامج مش بيانات عيادة: ملف نسخة اتعمل قبل ما
          الدفتر ده يوجد ما يمسحهوش. لو الملف مش شايله، القائمة اللي على الجهاز تفضل زي ما هي. */
+      /* رقم الدعم إعداد بتاع صاحب البرنامج زي الدفتر: ملف قديم ما يمسحهوش */
+      if (!Object.prototype.hasOwnProperty.call(payload, 'supportPhone')) {
+        try {
+          var __sp = JSON.parse(localStorage.getItem('vetora_support_phone_v1') || 'null');
+          if (__sp && __sp.phone) payload = Object.assign({}, payload, { supportPhone: __sp });
+        } catch (e) {}
+      }
       if (!Object.prototype.hasOwnProperty.call(payload, 'subscriptions')) {
         try {
           var __subs = JSON.parse(localStorage.getItem('vetora_subscriptions_v1') || '[]');
