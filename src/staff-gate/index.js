@@ -8,7 +8,7 @@ function day(){var d=new Date();return d.getFullYear()+"-"+("0"+(d.getMonth()+1)
 function hhmm(){var d=new Date();return ("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2)}
 function pinRec(){return rd("vetora_admin_pin_v6",null)}
 function toast(m){try{var t=document.createElement("div");t.setAttribute("dir","rtl");t.style.cssText="position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#7f1d1d;color:#fff;padding:12px 18px;border-radius:12px;font:700 13px system-ui;z-index:100001;max-width:90vw;text-align:center";t.textContent=m;document.body.appendChild(t);setTimeout(function(){try{t.remove()}catch(e){}},3200)}catch(e){}}
-function blocked(){return !!(document.getElementById("vt-login")||document.getElementById("vt-wscode"))}
+function blocked(){return !!(document.getElementById("vt-login")||document.getElementById("vt-wscode")||document.getElementById("vt-firstrun"))}
 function reload(){try{location.reload()}catch(e){}}
 var ov=null;
 function close(){if(ov){try{ov.remove()}catch(e){};ov=null}}

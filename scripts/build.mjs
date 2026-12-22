@@ -23,7 +23,8 @@ const ENTRIES = [
   { in: 'src/pet-species/index.js', out: 'ui/pet-species.js' },
   { in: 'src/readonly-mode/index.js', out: 'ui/readonly-mode.js' },
   { in: 'src/staff-gate/index.js', out: 'ui/staff-gate.js' },
-  { in: 'src/clinic-device/index.js', out: 'ui/clinic-device.js' }
+  { in: 'src/clinic-device/index.js', out: 'ui/clinic-device.js' },
+  { in: 'src/first-run/index.js', out: 'ui/first-run.js' }
 ];
 
 const watch = process.argv.includes('--watch');
