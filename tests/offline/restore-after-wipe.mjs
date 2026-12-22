@@ -20,17 +20,27 @@ const DAY = 86400000;
 /* the app reloads itself in this flow (wipe, restore, first boot), and a reload can detach the frame
    under an evaluate. A detached frame is not a test result, so the read is retried on the new frame. */
 async function ev(page, fn, ...args) {
-  for (let i = 0; i < 3; i++) {
-    try { return await page.evaluate(fn, ...args); }
-    catch (e) {
+  /* the app reloads itself on boot when it repairs a device, so a read can land while the page is
+     between documents. Wait for a live document, then read; give up only after the page settles. */
+  for (let i = 0; i < 6; i++) {
+    try {
+      await page.evaluate(() => 1);
+      return await page.evaluate(fn, ...args);
+    } catch (e) {
       const m = String(e && e.message);
-      if (!/detached|Target closed|Execution context|Session closed/i.test(m)) throw e;
-      await new Promise((r) => setTimeout(r, 2500));
+      if (!/detached|Target closed|Execution context|Session closed|Cannot find context|navigat/i.test(m)) throw e;
+      await new Promise((r) => setTimeout(r, 3000));
     }
   }
   return await page.evaluate(fn, ...args);
 }
 
+/* a test that says it checked the cloud has to prove it talked to the mock: restore-after-wipe once
+   ran with the literal text 'MOCK' as the cloud url, so every call went to file:///.../MOCK and the
+   green result was local behaviour only. If the mock log does not grow, the test fails. */
+const MOCK_LOG = process.env.MOCK_LOG || '/tmp/mock-log.jsonl';
+const mockLogLines = () => { try { return fs.readFileSync(MOCK_LOG, 'utf8').split('\n').filter(Boolean).length; } catch (e) { return 0; } };
+const mockLogStart = mockLogLines();
 const R = {};
 const rowsFile = () => { try { return JSON.parse(fs.readFileSync(MOCK_ROWS, 'utf8')) } catch (e) { return {} } };
 
@@ -171,6 +181,7 @@ R.verdict = {
   ownerOnlyStayedOwnerOnly: (R.allowlist || []).every((r) => r.row.indexOf('|shared') < 0 || (r.expenses === 0 && r.payables === 0)),
   laterDeletionSynced: (R.mockAfterDelete || []).every((r) => r.sales === 2) && R.B_afterDeleteReload && R.B_afterDeleteReload.sales === 2,
 };
+R.verdict = Object.assign({}, R.verdict, { touchedTheCloud: mockLogLines() > mockLogStart });
 console.log(JSON.stringify(R, null, 1));
 fs.writeFileSync(OUT_DIR + '/restore-tomb.json', JSON.stringify(R, null, 1));
 await A.br.close();

@@ -18,17 +18,27 @@ const WS = process.env.QA_WORKSPACE || 'vtr-qa-par';
 /* the app reloads itself in this flow (wipe, restore, first boot), and a reload can detach the frame
    under an evaluate. A detached frame is not a test result, so the read is retried on the new frame. */
 async function ev(page, fn, ...args) {
-  for (let i = 0; i < 3; i++) {
-    try { return await page.evaluate(fn, ...args); }
-    catch (e) {
+  /* the app reloads itself on boot when it repairs a device, so a read can land while the page is
+     between documents. Wait for a live document, then read; give up only after the page settles. */
+  for (let i = 0; i < 6; i++) {
+    try {
+      await page.evaluate(() => 1);
+      return await page.evaluate(fn, ...args);
+    } catch (e) {
       const m = String(e && e.message);
-      if (!/detached|Target closed|Execution context|Session closed/i.test(m)) throw e;
-      await new Promise((r) => setTimeout(r, 2500));
+      if (!/detached|Target closed|Execution context|Session closed|Cannot find context|navigat/i.test(m)) throw e;
+      await new Promise((r) => setTimeout(r, 3000));
     }
   }
   return await page.evaluate(fn, ...args);
 }
 
+/* a test that says it checked the cloud has to prove it talked to the mock: restore-after-wipe once
+   ran with the literal text 'MOCK' as the cloud url, so every call went to file:///.../MOCK and the
+   green result was local behaviour only. If the mock log does not grow, the test fails. */
+const MOCK_LOG = process.env.MOCK_LOG || '/tmp/mock-log.jsonl';
+const mockLogLines = () => { try { return fs.readFileSync(MOCK_LOG, 'utf8').split('\n').filter(Boolean).length; } catch (e) { return 0; } };
+const mockLogStart = mockLogLines();
 const R = { mode: MODE };
 const rowsFile = () => { try { return JSON.parse(fs.readFileSync(MOCK_ROWS, 'utf8')) } catch (e) { return {} } };
 const rowOf = (br) => {
@@ -149,7 +159,9 @@ if (MODE === 'staged') {
   R.cloudAfterReload = rowOf('main');
   R.verdict = {
     cancelledMarkerKeptTheRow: !!(R.cloudAfterCancel && R.cloudAfterCancel.sales.indexOf('s3') >= 0),
-    noTombstoneAfterCancel: !R.tombAfterCancel || !R.tombAfterCancel.tomb || !R.tombAfterCancel.tomb.sales || R.tombAfterCancel.tomb.sales.length === 0,
+    /* the seed's own tombstone (sOLD) is a deletion that really happened and must stay; the check is
+       that cancelling the marker added nothing and left nothing pending */
+    noTombstoneAfterCancel: !R.tombAfterCancel || !R.tombAfterCancel.tomb || !R.tombAfterCancel.tomb.sales || !R.tombAfterCancel.tomb.sales.some((id) => ['s1', 's2', 's3'].indexOf(id) >= 0),
     confirmedMarkerDeleted: !!(R.cloudAfterReload && R.cloudAfterReload.sales.indexOf('s3') < 0),
     tombstoneAfterConfirm: !!(R.tombAfterConfirm && R.tombAfterConfirm.tomb && R.tombAfterConfirm.tomb.sales && R.tombAfterConfirm.tomb.sales.indexOf('s3') >= 0),
   };
@@ -202,7 +214,9 @@ if (MODE === 'loss') {
   R.verdict = {
     cloudKept3: !!(R.cloudAfterSecondBoot && R.cloudAfterSecondBoot.sales.length === 3),
     sharedKept3: !!(R.sharedAfterSecondBoot && R.sharedAfterSecondBoot.sales.length === 3),
-    noTombstones: !R.tombAfterBootSave || !R.tombAfterBootSave.sales || R.tombAfterBootSave.sales.length === 0,
+    /* the seed carries a tombstone of its own (sOLD) for a deletion that really happened; the check is
+       that the boot save did not add one for the sales that went missing from the local copy */
+    noTombstones: !R.tombAfterBootSave || !R.tombAfterBootSave.sales || !R.tombAfterBootSave.sales.some((id) => ['s1', 's2', 's3'].indexOf(id) >= 0),
     deviceRepaired: R.localAfterSecondBoot.length === 3,
   };
 } else if (MODE === 'delete') {
@@ -245,6 +259,7 @@ if (MODE === 'loss') {
   };
 }
 R.errors = errs.slice(0, 4);
+R.verdict = Object.assign({}, R.verdict, { touchedTheCloud: mockLogLines() > mockLogStart });
 console.log(JSON.stringify(R, null, 1));
 fs.writeFileSync(OUT_DIR + '/p03b-' + MODE + '.json', JSON.stringify(R, null, 1));
 await br.close();
