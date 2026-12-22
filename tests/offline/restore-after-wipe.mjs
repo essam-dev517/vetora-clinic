@@ -17,6 +17,20 @@ const puppeteer = (await import(PUP)).default;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const WS = 'vtr-qa-par';
 const DAY = 86400000;
+/* the app reloads itself in this flow (wipe, restore, first boot), and a reload can detach the frame
+   under an evaluate. A detached frame is not a test result, so the read is retried on the new frame. */
+async function ev(page, fn, arg) {
+  for (let i = 0; i < 3; i++) {
+    try { return await page.evaluate(fn, arg); }
+    catch (e) {
+      const m = String(e && e.message);
+      if (!/detached|Target closed|Execution context|Session closed/i.test(m)) throw e;
+      await new Promise((r) => setTimeout(r, 2500));
+    }
+  }
+  return await page.evaluate(fn, arg);
+}
+
 const R = {};
 const rowsFile = () => { try { return JSON.parse(fs.readFileSync('MOCK_ROWS', 'utf8')) } catch (e) { return {} } };
 
@@ -69,32 +83,32 @@ const click = (p, label) => p.evaluate((l) => { const b = [...document.querySele
 /* ---------- device A ---------- */
 const A = await device('A', { meta: { tomb: { at: Date.now() - 2 * DAY, ids: { sales: ['sOLD'], clients: ['cOLD'] } } } });
 R.A_loaded = await counts(A.p);
-R.pin = await A.p.evaluate(async () => { try { const rec = await window.VetoraPin.make('1234'); window.VetoraPin.write(rec); return 'ok' } catch (e) { return String(e).slice(0, 60) } });
-await A.p.evaluate(() => { try { window.__vetoraMode.unlock() } catch (e) {} });
-R.wipe = await A.p.evaluate(async () => { try { const w = await window.__vetoraWipe.run(); return { ok: w.ok, error: w.error || null, step: w.step || null, sharedError: w.sharedError || null, rolledBack: !!w.rolledBack, rowsLeft: w.cloudRowsLeft, sharedLeft: w.cloudRowsLeftShared, table: w.cloudBackupTable, rowReadBack: w.cloudBackupRowRead } } catch (e) { return String(e).slice(0, 120) } });
+R.pin = await ev(A.p, async () => { try { const rec = await window.VetoraPin.make('1234'); window.VetoraPin.write(rec); return 'ok' } catch (e) { return String(e).slice(0, 60) } });
+await ev(A.p, () => { try { window.__vetoraMode.unlock() } catch (e) {} });
+R.wipe = await ev(A.p, async () => { try { const w = await window.__vetoraWipe.run(); return { ok: w.ok, error: w.error || null, step: w.step || null, sharedError: w.sharedError || null, rolledBack: !!w.rolledBack, rowsLeft: w.cloudRowsLeft, sharedLeft: w.cloudRowsLeftShared, table: w.cloudBackupTable, rowReadBack: w.cloudBackupRowRead } } catch (e) { return String(e).slice(0, 120) } });
 await sleep(2500);
 R.A_afterWipe = await counts(A.p);
-R.A_tombAfterWipe = await A.p.evaluate(() => { try { const m = JSON.parse(localStorage.getItem('vetora_offline_sync_v1') || '{}'); return (m.tomb && m.tomb.ids) || null } catch (e) { return 'err' } });
+R.A_tombAfterWipe = await ev(A.p, () => { try { const m = JSON.parse(localStorage.getItem('vetora_offline_sync_v1') || '{}'); return (m.tomb && m.tomb.ids) || null } catch (e) { return 'err' } });
 
 /* restore the copy from before the wipe */
-await A.p.evaluate(() => { try { window.VetoraSnapshots.ui() } catch (e) {} });
+await ev(A.p, () => { try { window.VetoraSnapshots.ui() } catch (e) {} });
 await sleep(1500);
-await A.p.evaluate(() => { const b = [...document.querySelectorAll('button')].filter((x) => (x.textContent || '').trim() === 'استعادة'); if (b.length) b[0].click() });
+await ev(A.p, () => { const b = [...document.querySelectorAll('button')].filter((x) => (x.textContent || '').trim() === 'استعادة'); if (b.length) b[0].click() });
 await sleep(1500);
 R.continue = await click(A.p, 'متابعة');
 await sleep(1500);
-await A.p.evaluate(() => { const a = [...document.querySelectorAll('input')].filter((i) => !i.disabled); if (!a.length) return; const el = a[a.length - 1]; const d = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value'); d.set.call(el, '1234'); el.dispatchEvent(new Event('input', { bubbles: true })) });
+await ev(A.p, () => { const a = [...document.querySelectorAll('input')].filter((i) => !i.disabled); if (!a.length) return; const el = a[a.length - 1]; const d = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value'); d.set.call(el, '1234'); el.dispatchEvent(new Event('input', { bubbles: true })) });
 await sleep(500);
 R.confirm = await click(A.p, 'تأكيد');
 await sleep(2000);
 R.overwrite = await click(A.p, 'استبدل السحابة بالنسخة');
 await sleep(9000);
 R.A_afterRestore = await counts(A.p);
-R.A_tombAfterRestore = await A.p.evaluate(() => { try { const m = JSON.parse(localStorage.getItem('vetora_offline_sync_v1') || '{}'); return (m.tomb && m.tomb.ids) || null } catch (e) { return 'err' } });
+R.A_tombAfterRestore = await ev(A.p, () => { try { const m = JSON.parse(localStorage.getItem('vetora_offline_sync_v1') || '{}'); return (m.tomb && m.tomb.ids) || null } catch (e) { return 'err' } });
 R.mockAfterRestore = Object.entries(rowsFile()).filter(([k]) => k.indexOf(WS) === 0).map(([k, v]) => ({ row: k, sales: ((v.payload || {}).sales || []).length }));
 
 /* a sync, then a reload: the counts must not move */
-R.sync = await A.p.evaluate(async () => { try { await window.__vetoraOffline.syncNow('qa'); return 'ok' } catch (e) { return String(e).slice(0, 80) } });
+R.sync = await ev(A.p, async () => { try { await window.__vetoraOffline.syncNow('qa'); return 'ok' } catch (e) { return String(e).slice(0, 80) } });
 await sleep(4000);
 R.A_afterSync = await counts(A.p);
 R.mockAfterSync = Object.entries(rowsFile()).filter(([k]) => k.indexOf(WS) === 0).map(([k, v]) => ({ row: k, sales: ((v.payload || {}).sales || []).length }));
@@ -107,7 +121,7 @@ R.allowlist = Object.entries(rowsFile()).filter(([k]) => k.indexOf(WS) === 0).ma
 await A.p.reload({ waitUntil: 'domcontentloaded' });
 await sleep(16000);
 R.A_afterReload = await counts(A.p);
-R.A_backupStillListed = await A.p.evaluate(() => { try { return JSON.parse(localStorage.getItem('vetora_backups_v1') || '[]').map((b) => ({ reason: b.reason, hasBody: !!b.payload })) } catch (e) { return 'err' } });
+R.A_backupStillListed = await ev(A.p, () => { try { return JSON.parse(localStorage.getItem('vetora_backups_v1') || '[]').map((b) => ({ reason: b.reason, hasBody: !!b.payload })) } catch (e) { return 'err' } });
 
 /* ---------- device B: same workspace ---------- */
 const B = await device('B', null);
@@ -117,7 +131,7 @@ R.B_loaded = await counts(B.p);
 /* a deletion in the app is a save: the screen writes the shorter list and upserts it. A raw
  * localStorage write followed by a background sync is not a user action, and since P-03 the
  * background path no longer turns a short list into a tombstone. */
-R.deleteLocal = await A.p.evaluate(async () => {
+R.deleteLocal = await ev(A.p, async () => {
   try {
     const LSM = { clients: 'vetora_clients_v5', inventory: 'vetora_inventory_v5', payables: 'vetora_payables_v5', sales: 'vetora_sales_v5', expenses: 'vetora_expenses_v5', grooming: 'vetora_grooming_v5', auditLogs: 'vetora_audit_log_v5', wasteLogs: 'vetora_waste_log_v5', staffList: 'vetora_staff_v5', instapayPurchases: 'vetora_instapay_purchases_v5', movements: 'vetora_movements_v1', backups: 'vetora_backups_v1', staffRoster: 'vetora_staff_roster_v1', attendance: 'vetora_attendance_v1', stockCounts: 'vetora_stock_counts_v1', petSpecies: 'vetora_pet_species_v1' };
     const ARRAYS = ['clients', 'inventory', 'payables', 'sales', 'expenses', 'grooming', 'auditLogs', 'wasteLogs', 'staffList', 'instapayPurchases', 'movements', 'backups', 'staffRoster', 'attendance', 'stockCounts', 'petSpecies'];
@@ -133,11 +147,11 @@ R.deleteLocal = await A.p.evaluate(async () => {
     return { left: a.length, status: res.status };
   } catch (e) { return 'err' }
 });
-R.syncAfterDelete = await A.p.evaluate(async () => { try { await window.__vetoraOffline.syncNow('qa-del'); return 'ok' } catch (e) { return String(e).slice(0, 80) } });
+R.syncAfterDelete = await ev(A.p, async () => { try { await window.__vetoraOffline.syncNow('qa-del'); return 'ok' } catch (e) { return String(e).slice(0, 80) } });
 await sleep(5000);
 R.mockAfterDelete = Object.entries(rowsFile()).filter(([k]) => k.indexOf(WS) === 0).map(([k, v]) => ({ row: k, sales: ((v.payload || {}).sales || []).length }));
-R.A_tombAfterDelete = await A.p.evaluate(() => { try { const m = JSON.parse(localStorage.getItem('vetora_offline_sync_v1') || '{}'); return (m.tomb && m.tomb.ids) || null } catch (e) { return 'err' } });
-R.B_sync = await B.p.evaluate(async () => { try { await window.__vetoraOffline.syncNow('qa-b'); return 'ok' } catch (e) { return String(e).slice(0, 80) } });
+R.A_tombAfterDelete = await ev(A.p, () => { try { const m = JSON.parse(localStorage.getItem('vetora_offline_sync_v1') || '{}'); return (m.tomb && m.tomb.ids) || null } catch (e) { return 'err' } });
+R.B_sync = await ev(B.p, async () => { try { await window.__vetoraOffline.syncNow('qa-b'); return 'ok' } catch (e) { return String(e).slice(0, 80) } });
 await sleep(4000);
 R.B_afterDelete = await counts(B.p);
 await B.p.reload({ waitUntil: 'domcontentloaded' });

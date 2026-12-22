@@ -15,6 +15,20 @@ const puppeteer = (await import(PUP)).default;
 const MODE = process.env.MODE || 'loss';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const WS = process.env.QA_WORKSPACE || 'vtr-qa-par';
+/* the app reloads itself in this flow (wipe, restore, first boot), and a reload can detach the frame
+   under an evaluate. A detached frame is not a test result, so the read is retried on the new frame. */
+async function ev(page, fn, arg) {
+  for (let i = 0; i < 3; i++) {
+    try { return await page.evaluate(fn, arg); }
+    catch (e) {
+      const m = String(e && e.message);
+      if (!/detached|Target closed|Execution context|Session closed/i.test(m)) throw e;
+      await new Promise((r) => setTimeout(r, 2500));
+    }
+  }
+  return await page.evaluate(fn, arg);
+}
+
 const R = { mode: MODE };
 const rowsFile = () => { try { return JSON.parse(fs.readFileSync(MOCK_ROWS, 'utf8')) } catch (e) { return {} } };
 const rowOf = (br) => {
