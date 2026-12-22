@@ -75,3 +75,16 @@ owner mode once with the password it just set. That is the intended flow, not th
 
 **Status:** closed as not reproducible on v104. If it is reported again, the thing to capture is the
 build it happened on and whether the device was mid-first-run, because neither shows it now.
+
+## A wipe that cannot reach the backup table stops and leaves everything alone
+
+**Verified:** Dec 22, in `tests/offline/restore-after-wipe.mjs`, while the harness could not complete the
+wipe. The wipe answered with «جدول النسخ مش بيرد — المسح اتوقف والبيانات زي ما هي. جرّب تاني بعد شوية»
+(step `cloudBackup`), and the data on the device afterwards was byte-for-byte what it was before:
+3 sales, 2 clients, 2 items, the backup list and both tombstones. Nothing was half-deleted, and the
+shared row was not touched either.
+
+**Why this is worth keeping:** the old defect (P-03) erased data silently. This is the opposite
+behaviour on the same path: when the cloud cannot confirm it holds a copy, the wipe refuses to start
+rather than deleting a clinic's records with no way back. If the wipe path is ever refactored, this
+property must survive — it is the last line before data loss.
