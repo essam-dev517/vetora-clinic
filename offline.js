@@ -3314,11 +3314,6 @@
     }
   };
   try {
-    if (typeof location !== 'undefined' && /[?&]selftest=1/.test(location.search)) {
-      window.__vetoraSelftest = { merge: merge, foldShared: foldShared, localPayload: localPayload, closedRecordOf: closedRecordOf, meta: function () { return meta } };
-    }
-  } catch (e) {}
-  try {
     window.__vetoraDevice = {
       isClinic: isClinicDevice,
       info: clinicInfo,

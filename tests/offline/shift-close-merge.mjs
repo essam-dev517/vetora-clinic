@@ -47,7 +47,21 @@ await p.evaluateOnNewDocument((MOCKURL, openedAtMs, ymd) => {
   localStorage.setItem('vetora_sales_v5', JSON.stringify([{ id: 'sale-a3-1', date: ymd, total: 200, payMethod: 'cash', shiftId: String(openedAtMs), items: [] }]));
 }, MOCK, A, YMD);
 
-const url = new URL('../../index.html', import.meta.url);
+/* the shipped offline.js carries no test hook: the test builds a throwaway copy of the app and
+ * injects one line into that copy only. Nothing here changes the file that ships. */
+const REPO = new URL('../../', import.meta.url);
+const APP_DIR = '/tmp/a3-app-' + Date.now();
+fs.cpSync(REPO.pathname, APP_DIR, {
+  recursive: true,
+  filter: (src) => !src.includes('/.git') && !src.includes('/node_modules') && !src.endsWith('.png'),
+});
+const HOOK_ANCHOR = '  try {\n    window.__vetoraDevice = {';
+const HOOK = '  try {\n    if (typeof location !== \'undefined\' && /[?&]selftest=1/.test(location.search)) {\n      window.__vetoraSelftest = { merge: merge, foldShared: foldShared, localPayload: localPayload, closedRecordOf: closedRecordOf, meta: function () { return meta } };\n    }\n  } catch (e) {}\n';
+const appOffline = fs.readFileSync(APP_DIR + '/offline.js', 'utf8');
+if (appOffline.split(HOOK_ANCHOR).length !== 2) throw new Error('hook anchor not unique in offline.js');
+fs.writeFileSync(APP_DIR + '/offline.js', appOffline.replace(HOOK_ANCHOR, HOOK + HOOK_ANCHOR));
+
+const url = new URL('file://' + APP_DIR + '/index.html');
 url.searchParams.set('selftest', '1');
 await p.goto(url.href, { waitUntil: 'domcontentloaded', timeout: 45000 });
 await sleep(13000);
