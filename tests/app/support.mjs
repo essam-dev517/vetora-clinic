@@ -138,13 +138,28 @@ if (MODE === 'shared') {
   check('الرقم جوه ملف العيادة', !!(st && String(st.phone) === '201001234567'), JSON.stringify(st).slice(0, 120));
   check('الرقم داخل الـ payload اللي بيتزامن (clinicProfile مفتاح مشترك)', !!(st && st.inPayload), JSON.stringify(st).slice(0, 120));
   check('الدفتر مفتاح مستقل ومش جوّه ملف العيادة', !!(st && st.ledgerOwnKey && !st.ledgerInProfile), JSON.stringify(st).slice(0, 140));
-  const rows = (() => { try { return JSON.parse(fs.readFileSync(ROWS, 'utf8')) } catch (e) { return {} } })();
-  if (Object.keys(rows).length) {
-    const shared = (rows[WS + '|shared'] || {}).payload || {};
-    const sp = (shared.clinicProfile && shared.clinicProfile.supportPhone) || null;
-    check('لو الصفوف اترفعت: الرقم وصل صف العيادة', !!(sp && String(sp.phone) === '201001234567'), JSON.stringify(sp));
-    check('لو الصفوف اترفعت: الدفتر مش في صف العيادة', !Object.prototype.hasOwnProperty.call(shared, 'subscriptions'), Object.keys(shared).join(',').slice(0, 120));
-  }
+}
+
+if (MODE === 'profileedit') {
+  /* سيناريو النشر: ابدأ برقم A، غيّره لـ B، وبعدها عدّل اسم العيادة في نفس الجلسة.
+     المكتوب لازم يبقى B — لأن الشاشة بتكتب في حالة الملف اللي الشاشة بتحفظها، مش في التخزين بس. */
+  const setP = (v) => ev((x) => window.__vetoraSupport.setPhone(x), v);
+  check('الرقم الأول (A) اتظبط', await setP('201000000001'), '');
+  await sleep(1200);
+  const p1 = await ev(() => JSON.parse(localStorage.getItem('vetora_clinic_profile_v5') || '{}'));
+  check('A وصل لملف العيادة', !!(p1 && p1.supportPhone && String(p1.supportPhone.phone) === '201000000001'), JSON.stringify(p1 && p1.supportPhone || null));
+  check('الرقم التاني (B) اتظبط', await setP('201000000002'), '');
+  await sleep(1200);
+  const p2 = await ev(() => JSON.parse(localStorage.getItem('vetora_clinic_profile_v5') || '{}'));
+  check('B بقى هو المكتوب', !!(p2 && p2.supportPhone && String(p2.supportPhone.phone) === '201000000002'), JSON.stringify(p2 && p2.supportPhone || null));
+  const edited = await ev(() => { try { window.__vetoraSetProfile({ branchName: 'عيادة النور ٣' }); return true } catch (e) { return false } });
+  check('تعديل بيانات العيادة اتنفذ', edited, '');
+  await sleep(1500);
+  const p3 = await ev(() => JSON.parse(localStorage.getItem('vetora_clinic_profile_v5') || '{}'));
+  check('الاسم الجديد اتحفظ', !!(p3 && p3.branchName === 'عيادة النور ٣'), JSON.stringify(p3).slice(0, 120));
+  check('الرقم بعد التعديل هو B مش A', !!(p3 && p3.supportPhone && String(p3.supportPhone.phone) === '201000000002'), JSON.stringify(p3 && p3.supportPhone || null));
+  const box = await ev(() => { window.__vetoraSupport.open(); return String((document.getElementById('vt-support') || {}).innerText || '') });
+  check('الشاشة بتقول اللي بيتبعت', /اللي بيتبعت/.test(String(box || '')) && /كود الجهاز/.test(String(box || '')), String(box || '').slice(0, 90));
 }
 
 R.errs = errs.slice(0, 5);

@@ -22750,13 +22750,13 @@ function yb() {
     E.useEffect(() => ae.save(de.CLOUD, y), [y]),
     E.useEffect(() => ae.save("vetora_workspace_code", m), [m]),
     E.useEffect(() => ae.save("vetora_instapay_purchases_v5", N), [N]),
+    E.useEffect(() => ae.save(de.CLINIC_PROFILE, $), [$]),
+    /* شاشة «رقم الدعم» بتكتب في نفس الحالة اللي الشاشة دي بتحفظها، مش في التخزين بس،
+       عشان أي حفظ بعد كده ما يرجّعش رقم قديم. */
     E.useEffect(() => {
-      /* رقم الدعم بيتكتب من شاشة «رقم الدعم» جوه ملف العيادة، والشاشة دي بتحفظ الملف من
-         الحالة اللي في الذاكرة — من غير السطر ده الحفظ بيمسحه. */
-      let __keep = null;
-      try { const __p = ae.load(de.CLINIC_PROFILE, null); if (__p && __p.supportPhone) __keep = __p.supportPhone } catch (e) {}
-      ae.save(de.CLINIC_PROFILE, __keep && !($ && $.supportPhone) ? Object.assign({}, $, { supportPhone: __keep }) : $);
-    }, [$]),
+      try { window.__vetoraSetProfile = (patch) => H((prev) => Object.assign({}, prev || {}, patch || {})) } catch (e) {}
+      return () => { try { delete window.__vetoraSetProfile } catch (e) { window.__vetoraSetProfile = null } };
+    }, []),
     E.useEffect(() => {
       try {
         window.__vetoraOwnerName = String(($ && $.ownerName) || "").trim();

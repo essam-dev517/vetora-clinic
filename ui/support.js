@@ -103,7 +103,7 @@
       '<b style="font-size:18px">قول مشكلة</b>' +
       '<button id="vt-sup-x" style="margin-inline-start:auto;background:#0b2447;color:#7CC7FF;border:1px solid #1E498A;border-radius:10px;padding:7px 11px;font:800 12px system-ui;cursor:pointer">رجوع</button>' +
       "</div>" +
-      '<div style="font-size:11px;color:#94B8E8;line-height:1.9;margin-bottom:10px">اكتب اللي حصل بالعربي العادي. هتتبعت على واتساب ومعاها اسم العيادة والنسخة والجهاز والشاشة — <b>متكتبش أسماء عملاء ولا أرقام تليفونات</b>.</div>' +
+      '<div style="font-size:11px;color:#94B8E8;line-height:1.9;margin-bottom:10px">اكتب اللي حصل بالعربي العادي. <b>اللي بيتبعت:</b> نص المشكلة · اسم العيادة · نسخة البرنامج · كود الجهاز · آخر خطأ لو ظهر · آخر ٦ حروف من كود المساحة والشاشة اللي انت فيها. <b>متكتبش أسماء عملاء ولا أرقام تليفونات.</b></div>' +
       '<textarea id="vt-sup-txt" rows="6" style="width:100%;box-sizing:border-box;padding:12px;border-radius:12px;border:1px solid #1E498A;background:#041129;color:#fff;font:600 14px/1.8 system-ui;text-align:right;outline:none" placeholder="مثال: لما بضغط طباعة الإيصال مفيش حاجة بتطلع"></textarea>' +
       '<button id="vt-sup-send" style="width:100%;margin-top:12px;background:#25D366;color:#04231A;border:0;border-radius:12px;padding:13px;font:900 15px system-ui;cursor:pointer">ابعت على واتساب</button>' +
       '<div id="vt-sup-err" style="color:#fb7185;font-size:12px;min-height:18px;margin-top:8px;text-align:center"></div>' +
@@ -139,7 +139,7 @@
     var cur = phoneRec();
     ov.innerHTML = '<div style="max-width:420px;width:100%;background:#061838;border:1px solid rgba(0,163,255,.4);border-radius:16px;padding:18px;color:#fff">' +
       '<b style="font-size:16px">رقم الدعم</b>' +
-      '<div style="font-size:11px;color:#94B8E8;line-height:1.9;margin:8px 0 10px">الرقم اللي رسايل «قول مشكلة» تروح عليه، بصيغة دولية من غير + (مثال 2010…). بيتحفظ في صف صاحب البرنامج، مش في صف العيادة.</div>' +
+      '<div style="font-size:11px;color:#94B8E8;line-height:1.9;margin:8px 0 10px">الرقم اللي رسايل «قول مشكلة» تروح عليه، بصيغة دولية من غير + (مثال 2010…). بيتحفظ جوه بيانات العيادة، فبيوصل لكل أجهزة العيادة عشان الموظف يلاقي الزرار.</div>' +
       '<input id="vt-sup-ph" inputmode="tel" style="width:100%;box-sizing:border-box;padding:11px;border-radius:11px;border:1px solid #1E498A;background:#041129;color:#fff;font:800 15px system-ui;text-align:center;outline:none" value="' + (cur ? String(cur.phone) : "") + '" placeholder="2010…">' +
       '<div id="vt-sup-perr" style="color:#fb7185;font-size:12px;min-height:18px;margin-top:8px;text-align:center"></div>' +
       '<div style="display:flex;gap:8px;margin-top:8px">' +
@@ -153,6 +153,7 @@
       var err = ov.querySelector("#vt-sup-perr");
       if (!valid(v)) { err.textContent = "الرقم مش صح — اكتبه بالكود الدولي من غير + ومن غير 0 في الأول (مثال 2010…)"; return }
       var rec = { phone: clean(v), at: new Date().toISOString() };
+      try { if (typeof window.__vetoraSetProfile === "function") window.__vetoraSetProfile({ supportPhone: rec }) } catch (e) {}
       var prof = rd(PROFILE_KEY, null); if (!prof || typeof prof !== "object") prof = {};
       prof.supportPhone = rec;
       if (!wr(PROFILE_KEY, prof)) { err.textContent = "مساحة المتصفح اتملت — مش قادر أحفظ الرقم"; return }
@@ -191,7 +192,19 @@
   function url(text) { return 'https://wa.me/' + phone() + '?text=' + encodeURIComponent(message(text)) }
   window.__vetoraSupport = {
     open: open, phoneForm: askOwner, phone: phone, valid: valid, message: message, url: url,
-    setPhone: function (v) { if (!valid(v)) return false; var prof = rd(PROFILE_KEY, null); if (!prof || typeof prof !== "object") prof = {}; prof.supportPhone = { phone: clean(v), at: new Date().toISOString() }; var ok = wr(PROFILE_KEY, prof); if (ok) push(); chrome(); return ok },
+    setPhone: function (v) {
+      if (!valid(v)) return false;
+      var rec = { phone: clean(v), at: new Date().toISOString() };
+      var ok = true;
+      /* الحالة اللي في الشاشة هي اللي بتتحفظ بعدين: نكتب فيها الأول، والتخزين يبقى نسخة */
+      try { if (typeof window.__vetoraSetProfile === "function") window.__vetoraSetProfile({ supportPhone: rec }) } catch (e) {}
+      var prof = rd(PROFILE_KEY, null); if (!prof || typeof prof !== "object") prof = {};
+      prof.supportPhone = rec;
+      ok = wr(PROFILE_KEY, prof);
+      if (ok) push();
+      chrome();
+      return ok;
+    },
     clearPhone: function () { try { var p = rd(PROFILE_KEY, null); if (p && typeof p === "object") { delete p.supportPhone; wr(PROFILE_KEY, p) } } catch (e) {} chrome(); return true },
     log: function () { return rd(LOG_KEY, []) },
     lastError: function () { return lastErr },
