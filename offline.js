@@ -1903,7 +1903,6 @@
             } catch (eD2) {}
           }
           srcP = __keep;
-          try { (window.__pushDebug = window.__pushDebug || []).push({ br: branch, rowHasProf: !!rowP.clinicProfile, sentProf: !!__keep.clinicProfile, seen: Object.keys(__seen).length }); } catch (eD) {}
         }
       } catch (e9) {}
       var m = merge(rowP, srcP, base);
