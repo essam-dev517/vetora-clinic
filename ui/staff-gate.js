@@ -343,42 +343,87 @@
           }
         );
         stopTab2();
-      }, unlockPrompt2 = function() {
+      }, openOwner2 = function() {
+        var b = document.getElementById("vm-owner-bar");
+        if (b) {
+          try {
+            b.remove();
+          } catch (e) {
+          }
+        }
+        var h = document.getElementById("vm-side-hint");
+        if (h) {
+          try {
+            h.remove();
+          } catch (e) {
+          }
+        }
+        M.unlock();
+      }, pinDialog2 = function() {
         var rec = pinRec2();
         if (!rec) {
           toast2("مفيش كلمة مرور إدارة متظبطة على الجهاز ده — ظبطها من الإعدادات");
           return;
         }
-        var v = null;
-        try {
-          v = window.prompt("ادخل كلمة مرور الإدارة");
-        } catch (e) {
-          v = null;
+        var old = document.getElementById("vm-pin");
+        if (old) {
+          try {
+            old.remove();
+          } catch (e) {
+          }
         }
-        if (v === null || v === "") return;
-        P.verify(rec, String(v)).then(function(ok) {
-          if (!ok) {
-            toast2("كلمة المرور غلط");
+        var d = document.createElement("div");
+        d.id = "vm-pin";
+        d.setAttribute("dir", "rtl");
+        d.style.cssText = "position:fixed;inset:0;z-index:100002;background:rgba(2,8,20,.86);display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,-apple-system,sans-serif";
+        d.innerHTML = '<div style="max-width:400px;width:100%;background:#061838;border:1px solid rgba(0,163,255,.4);border-radius:18px;padding:22px;color:#fff;box-shadow:0 0 50px rgba(0,119,255,.25)"><h3 style="margin:0 0 6px;font-size:16px;font-weight:900;text-align:center">وضع المالك</h3><p style="margin:0 0 12px;font-size:12px;color:#94B8E8;line-height:1.8;text-align:center">اكتب كلمة مرور الإدارة عشان تفتح المخزن والمبيعات والفلوس والموظفين والمراجعة.</p><input id="vm-pin-in" type="password" autocomplete="current-password" placeholder="كلمة مرور الإدارة" style="width:100%;box-sizing:border-box;padding:13px;border-radius:12px;border:1px solid #1E498A;background:#041129;color:#fff;font-size:15px;text-align:center;outline:none"><div id="vm-pin-err" style="color:#fb7185;font-size:12px;min-height:18px;margin-top:8px;text-align:center"></div><button id="vm-pin-go" style="width:100%;padding:13px;border-radius:12px;border:0;background:#0077FF;color:#fff;font-weight:800;font-size:15px;cursor:pointer">تأكيد ودخول</button><button id="vm-pin-cancel" style="width:100%;margin-top:8px;padding:11px;border-radius:12px;border:1px solid #1E498A;background:transparent;color:#94B8E8;font-weight:700;font-size:13px;cursor:pointer">إلغاء</button></div>';
+        document.body.appendChild(d);
+        var inp = document.getElementById("vm-pin-in"), err = document.getElementById("vm-pin-err"), go = document.getElementById("vm-pin-go");
+        function shut() {
+          try {
+            d.remove();
+          } catch (e) {
+          }
+        }
+        function run() {
+          var v = String(inp.value || "");
+          if (!v) {
+            err.textContent = "اكتب كلمة المرور";
             return;
           }
-          var b = document.getElementById("vm-owner-bar");
-          if (b) {
-            try {
-              b.remove();
-            } catch (e) {
+          go.disabled = true;
+          go.textContent = "بيدخل…";
+          P.verify(rec, v).then(function(ok) {
+            go.disabled = false;
+            go.textContent = "تأكيد ودخول";
+            if (!ok) {
+              err.textContent = "كلمة المرور غلط";
+              try {
+                inp.select();
+              } catch (e) {
+              }
+              ;
+              return;
             }
-          }
-          var h = document.getElementById("vm-side-hint");
-          if (h) {
-            try {
-              h.remove();
-            } catch (e) {
-            }
-          }
-          M.unlock();
-        }, function() {
-          toast2("مش قادر أتحقق من كلمة المرور");
+            shut();
+            openOwner2();
+          }, function() {
+            go.disabled = false;
+            go.textContent = "تأكيد ودخول";
+            err.textContent = "مش قادر أتحقق من كلمة المرور";
+          });
+        }
+        go.onclick = run;
+        inp.addEventListener("keydown", function(e) {
+          if (e.key === "Enter") run();
         });
+        document.getElementById("vm-pin-cancel").onclick = shut;
+        try {
+          inp.focus();
+        } catch (e) {
+        }
+      }, unlockPrompt2 = function() {
+        pinDialog2();
       }, chrome2 = function() {
         var old = document.getElementById("vm-owner");
         if (old) {
@@ -522,7 +567,7 @@
         close2();
         chrome2();
       };
-      var rd = rd2, wr = wr2, day = day2, hhmm = hhmm2, pinRec = pinRec2, toast = toast2, blocked = blocked2, reload = reload2, close = close2, show = show2, stopTab = stopTab2, attIn = attIn2, codeGate = codeGate2, cashGate = cashGate2, unlockPrompt = unlockPrompt2, chrome = chrome2, tick = tick2, boot = boot2;
+      var rd = rd2, wr = wr2, day = day2, hhmm = hhmm2, pinRec = pinRec2, toast = toast2, blocked = blocked2, reload = reload2, close = close2, show = show2, stopTab = stopTab2, attIn = attIn2, codeGate = codeGate2, cashGate = cashGate2, openOwner = openOwner2, pinDialog = pinDialog2, unlockPrompt = unlockPrompt2, chrome = chrome2, tick = tick2, boot = boot2;
       var S = window.__vetoraStaff, M = window.__vetoraMode, P = window.VetoraPin;
       if (!S || !M || !P) return;
       var ov = null;
