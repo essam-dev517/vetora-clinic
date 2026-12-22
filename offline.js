@@ -18,9 +18,9 @@
   var BRANCH_SHARED = 'shared';
   var ROLE_KEY = 'vetora_role_v1';
   var SHARED_KEYS = ['clients', 'inventory', 'grooming', 'sales', 'shift', 'clinicProfile', 'staffRoster', 'attendance', 'stockCounts', 'petSpecies'];
-  var OWNER_KEYS = ['expenses', 'payables', 'movements', 'auditLogs', 'wasteLogs', 'staffList', 'instapayPurchases', 'backups', 'homeVisits'];
+  var OWNER_KEYS = ['expenses', 'payables', 'movements', 'auditLogs', 'wasteLogs', 'staffList', 'instapayPurchases', 'backups', 'homeVisits', 'subscriptions'];
   var SALES_WINDOW_DAYS = 30;
-  var ARRAYS = ['clients', 'inventory', 'payables', 'sales', 'expenses', 'grooming', 'auditLogs', 'wasteLogs', 'staffList', 'instapayPurchases', 'movements', 'backups', 'staffRoster', 'attendance', 'stockCounts', 'petSpecies', 'homeVisits'];
+  var ARRAYS = ['clients', 'inventory', 'payables', 'sales', 'expenses', 'grooming', 'auditLogs', 'wasteLogs', 'staffList', 'instapayPurchases', 'movements', 'backups', 'staffRoster', 'attendance', 'stockCounts', 'petSpecies', 'homeVisits', 'subscriptions'];
   var OBJS = ['shift', 'clinicProfile'];
   var LS = {
     clients: 'vetora_clients_v5',
@@ -39,6 +39,7 @@
     backups: 'vetora_backups_v1',
     staffRoster: 'vetora_staff_roster_v1',
     attendance: 'vetora_attendance_v1',
+    subscriptions: 'vetora_subscriptions_v1',
     /* a physical shelf count: its own rows, never a write to inventory.quantity */
     stockCounts: 'vetora_stock_counts_v1',
     petSpecies: 'vetora_pet_species_v1',
@@ -2128,6 +2129,15 @@
       }
     } catch (e) {}
   }
+  /* الشريط الأمبر (مؤشر الرفع) ما يقعدش فوق شريط «وضع المالك مقفول»: لو الشريط موجود
+     بينزل تحته، وأول ما يتشال بيرجع مكانه. */
+  function badgePlace() {
+    try { if (badgeEl) badgeEl.style.top = document.getElementById('vm-owner-bar') ? '84px' : '8px' } catch (e) {}
+  }
+  try { window.addEventListener('vetora-mode-changed', function () { setTimeout(badgePlace, 80) }) } catch (e) {}
+  try {
+    if (document.body) new MutationObserver(function () { badgePlace() }).observe(document.body, { childList: true });
+  } catch (e) {}
   function ui() {
     try {
       if (!document.body) return;
@@ -2151,6 +2161,7 @@
         idle: { t: 'لسه بيبدأ', bg: 'rgba(148,163,184,.14)', bd: 'rgba(148,163,184,.45)', fg: '#cbd5e1', dot: '#94a3b8' }
       }[st] || null;
       if (!conf) return;
+      badgePlace();
       badgeEl.style.background = conf.bg;
       badgeEl.style.borderColor = conf.bd;
       badgeEl.style.color = conf.fg;
@@ -2612,6 +2623,14 @@
       } catch (e0) { __backupAt = 0 }
       if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
         throw new Error('ملف النسخة الاحتياطية مش صالح');
+      }
+      /* دفتر اشتراكات العيادات بتاع صاحب البرنامج مش بيانات عيادة: ملف نسخة اتعمل قبل ما
+         الدفتر ده يوجد ما يمسحهوش. لو الملف مش شايله، القائمة اللي على الجهاز تفضل زي ما هي. */
+      if (!Object.prototype.hasOwnProperty.call(payload, 'subscriptions')) {
+        try {
+          var __subs = JSON.parse(localStorage.getItem('vetora_subscriptions_v1') || '[]');
+          if (Array.isArray(__subs) && __subs.length) payload = Object.assign({}, payload, { subscriptions: __subs });
+        } catch (e) {}
       }
       /* a restore has to work with no connection: that is exactly when a device is broken and
        * he needs the file back. Offline it lands on this device now, and the next sync pushes
