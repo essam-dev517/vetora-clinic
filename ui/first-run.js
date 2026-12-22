@@ -38,7 +38,17 @@
         } catch (e) {
           return false;
         }
+      }, quiet2 = function() {
+        if (document.getElementById("vt-firstrun-quiet")) return;
+        var st = document.createElement("style");
+        st.id = "vt-firstrun-quiet";
+        st.textContent = "#vetora-sync-banner,#vetora-net-badge,#vt-backup-note{display:none!important}";
+        (document.head || document.documentElement).appendChild(st);
+      }, unquiet2 = function() {
+        var st = document.getElementById("vt-firstrun-quiet");
+        if (st && st.parentNode) st.parentNode.removeChild(st);
       }, box2 = function(html, mount) {
+        quiet2();
         if (ov) {
           try {
             ov.remove();
@@ -86,6 +96,9 @@
                 var prof = rd2(LS_PROFILE, null) || {};
                 prof.branchName = cn;
                 prof.ownerName = on;
+                prof.phone1 = "";
+                prof.phone2 = "";
+                prof.phonesCleared = true;
                 wr2(LS_PROFILE, prof);
                 state.clinicName = cn;
                 state.ownerName = on;
@@ -295,9 +308,10 @@
           } catch (e) {
           }
           ov = null;
+          unquiet2();
           return;
         }
-        remoteState2().then(function(st) {
+        Promise.resolve(earlyRemote || remoteState2()).then(function(st) {
           if (st === null) {
             if (tries++ < 20) {
               setTimeout(decide2, 1500);
@@ -308,14 +322,16 @@
             } catch (e) {
             }
             ov = null;
+            unquiet2();
             return;
           }
-          if (st.hasProfile || st.hasActivity) {
+          if (hasSetup2() || st.hasProfile || st.hasActivity) {
             try {
               if (ov) ov.remove();
             } catch (e) {
             }
             ov = null;
+            unquiet2();
             return;
           }
           step12();
@@ -328,7 +344,7 @@
         pending2();
         decide2();
       };
-      var rd = rd2, wr = wr2, day = day2, hasSetup = hasSetup2, signedIn = signedIn2, box = box2, head = head2, err = err2, step1 = step12, step2 = step22, step3 = step32, done = done2, pending = pending2, remoteState = remoteState2, decide = decide2, boot = boot2;
+      var rd = rd2, wr = wr2, day = day2, hasSetup = hasSetup2, signedIn = signedIn2, quiet = quiet2, unquiet = unquiet2, box = box2, head = head2, err = err2, step1 = step12, step2 = step22, step3 = step32, done = done2, pending = pending2, remoteState = remoteState2, decide = decide2, boot = boot2;
       var LS_PROFILE = "vetora_clinic_profile_v5";
       var LS_PIN = "vetora_admin_pin_v6";
       var LS_ROSTER = "vetora_staff_roster_v1";
@@ -339,6 +355,11 @@
       if (!signedIn2()) return;
       var ov = null;
       var state = { clinicName: "", ownerName: "", code: "" };
+      var earlyRemote = null;
+      try {
+        earlyRemote = remoteState2();
+      } catch (e) {
+      }
       var IN = "width:100%;box-sizing:border-box;padding:12px;border-radius:12px;border:1px solid #1E498A;background:#041129;color:#fff;font-size:15px;text-align:center;outline:none";
       var BTN = "width:100%;padding:13px;border-radius:12px;border:0;background:#0077FF;color:#fff;font-weight:800;font-size:15px;cursor:pointer";
       var LBL = "display:block;font-size:12px;color:#94B8E8;margin:12px 0 6px;font-weight:700";

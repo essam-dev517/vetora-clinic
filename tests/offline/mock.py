@@ -66,7 +66,13 @@ class H(BaseHTTPRequestHandler):
             f.write(json.dumps(rec, ensure_ascii=False) + '\n')
 
     def do_OPTIONS(self):
-        self._send(204, {})
+        # a preflight must carry the CORS headers and no body: 204 with a JSON body fails the check
+        self.send_response(204)
+        self.send_header('Access-Control-Allow-Origin', '*')
+        self.send_header('Access-Control-Allow-Headers', '*')
+        self.send_header('Access-Control-Allow-Methods', 'GET,POST,PATCH,PUT,OPTIONS,DELETE')
+        self.send_header('Content-Length', '0')
+        self.end_headers()
 
     def _body(self):
         n = int(self.headers.get('Content-Length') or 0)

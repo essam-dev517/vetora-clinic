@@ -42,8 +42,26 @@
 
     var ov = null;
     var state = { clinicName: '', ownerName: '', code: '' };
+    /* the row as it is right now: the app saves its own empty copy seconds after it boots, so this
+       has to be read before that, not after */
+    var earlyRemote = null;
+    try { earlyRemote = remoteState(); } catch (e) {}
 
+    /* a brand-new clinic must not be told its sync failed or that it needs a backup before it has
+       sold anything: those notices belong to a clinic that is running */
+    function quiet() {
+      if (document.getElementById('vt-firstrun-quiet')) return;
+      var st = document.createElement('style');
+      st.id = 'vt-firstrun-quiet';
+      st.textContent = '#vetora-sync-banner,#vetora-net-badge,#vt-backup-note{display:none!important}';
+      (document.head || document.documentElement).appendChild(st);
+    }
+    function unquiet() {
+      var st = document.getElementById('vt-firstrun-quiet');
+      if (st && st.parentNode) st.parentNode.removeChild(st);
+    }
     function box(html, mount) {
+      quiet();
       if (ov) { try { ov.remove(); } catch (e) {} }
       ov = document.createElement('div');
       ov.id = 'vt-firstrun';
@@ -94,6 +112,11 @@
               var prof = rd(LS_PROFILE, null) || {};
               prof.branchName = cn;
               prof.ownerName = on;
+              /* this clinic has no phone numbers yet: say so, so the header shows nothing instead
+                 of another clinic's numbers coming through the built-in default */
+              prof.phone1 = '';
+              prof.phone2 = '';
+              prof.phonesCleared = true;
               wr(LS_PROFILE, prof);
               /* the owner is the first staff member, signed in on this device, with a code he can
                  use later if he signs out */
@@ -245,17 +268,17 @@
     }
     var tries = 0;
     function decide() {
-      if (hasSetup()) { try { if (ov) ov.remove(); } catch (e) {} ov = null; return; }
-      remoteState().then(function (st) {
+      if (hasSetup()) { try { if (ov) ov.remove(); } catch (e) {} ov = null; unquiet(); return; }
+      Promise.resolve(earlyRemote || remoteState()).then(function (st) {
         if (st === null) {
           /* cannot tell: never put a setup screen in front of a clinic that may already exist */
           if (tries++ < 20) { setTimeout(decide, 1500); return; }
-          try { if (ov) ov.remove(); } catch (e) {} ov = null;
+          try { if (ov) ov.remove(); } catch (e) {} ov = null; unquiet();
           return;
         }
-        if (st.hasProfile || st.hasActivity) {
+        if (hasSetup() || st.hasProfile || st.hasActivity) {
           try { if (ov) ov.remove(); } catch (e) {}
-          ov = null;
+          ov = null; unquiet();
           return;
         }
         step1();

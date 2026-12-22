@@ -23419,7 +23419,7 @@ function yb() {
                     children: [
                       o.jsx(Gc, { className: "w-3 h-3 text-[#00A3FF]" }),
                       " ",
-                      $.phone1 || "01005319103",
+                      ($.phonesCleared ? ($.phone1 || "") : ($.phone1 || "01005319103")),
                     ],
                   }),
                   o.jsxs("span", {
@@ -23427,7 +23427,7 @@ function yb() {
                     children: [
                       o.jsx(Gc, { className: "w-3 h-3 text-[#00A3FF]" }),
                       " ",
-                      $.phone2 || "01286163173",
+                      ($.phonesCleared ? ($.phone2 || "") : ($.phone2 || "01286163173")),
                     ],
                   }),
                 ],
@@ -36766,8 +36766,8 @@ function Eb({
       branchName: a.branchName || "الفرع الرئيسي",
       ownerName: a.ownerName || "",
       address: a.address || "",
-      phone1: a.phone1 || "01005319103",
-      phone2: a.phone2 || "01286163173",
+      phone1: a.phonesCleared ? (a.phone1 || "") : (a.phone1 || "01005319103"),
+      phone2: a.phonesCleared ? (a.phone2 || "") : (a.phone2 || "01286163173"),
     }),
     [__sd, __setSd] = E.useState({
       lab: (a.serviceDefaults && a.serviceDefaults.lab) || "",

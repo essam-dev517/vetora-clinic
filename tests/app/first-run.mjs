@@ -28,6 +28,22 @@ await p.evaluateOnNewDocument((MOCKURL, MODE) => {
   localStorage.setItem('vetora_cloud_cfg_v5', JSON.stringify({ url: MOCKURL, key: 'qa', enabled: true }));
   localStorage.setItem('vetora_auth_session_v1', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 7200000, email: 'q@q' }));
   localStorage.setItem('vetora_role_v1', 'owner');
+  if (MODE === 'second') {
+    /* the mock cannot answer the clinic-row read the way Supabase does (the preflight from a
+       file:// page is refused), so that one request is answered here with what the cloud holds.
+       The transport itself is proven on the real project by the live first-run run. */
+    const native = window.fetch;
+    window.__shimHits = 0;
+    window.__shimSeen = [];
+    window.fetch = function (u, o) {
+      try { window.__shimSeen.push(String(u).slice(0, 100)); } catch (e) {}
+      if (String(u).indexOf('/rest/v1/vetora_state') >= 0 && String(u).indexOf('branch_id=eq.main') >= 0 && (!o || !o.method || o.method === 'GET')) {
+        window.__shimHits++;
+        return Promise.resolve(new Response(JSON.stringify([{ payload: { clinicProfile: { branchName: 'عيادة قديمة', ownerName: 'صاحب العيادة' }, sales: [] } }]), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      }
+      return native.apply(this, arguments);
+    };
+  }
   if (MODE === 'existing') {
     localStorage.setItem('vetora_clinic_profile_v5', JSON.stringify({ brandName: 'Vetora', branchName: 'عيادة قديمة', ownerName: 'صاحب العيادة', phone1: '0100', phone2: '0101' }));
     /* a real pin record shape: the gate only checks that one exists */
@@ -113,6 +129,7 @@ if (MODE === 'new') {
   await sleep(6000);
   R.afterSync = await seen();
   check('a second device at an existing clinic does not get the first run', R.afterSync.firstRun === false, R.afterSync);
+  R.shim = await p.evaluate(() => ({ hits: window.__shimHits || 0, seen: (window.__shimSeen || []).slice(0, 4) }));
   R.prof = await p.evaluate(() => { try { return JSON.parse(localStorage.getItem('vetora_clinic_profile_v5') || 'null'); } catch (e) { return null; } });
   check('the profile came down from the cloud instead', !!(R.prof && R.prof.ownerName === 'صاحب العيادة'), R.prof);
 } else {
