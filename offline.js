@@ -17,7 +17,7 @@
   var BRANCH = 'main';
   var BRANCH_SHARED = 'shared';
   var ROLE_KEY = 'vetora_role_v1';
-  var SHARED_KEYS = ['clients', 'inventory', 'grooming', 'sales', 'shift', 'clinicProfile', 'staffRoster', 'attendance', 'stockCounts', 'petSpecies'];
+  var SHARED_KEYS = ['clients', 'inventory', 'grooming', 'sales', 'shift', 'clinicProfile', 'staffRoster', 'attendance', 'stockCounts', 'petSpecies', 'supportPhone'];
   var OWNER_KEYS = ['expenses', 'payables', 'movements', 'auditLogs', 'wasteLogs', 'staffList', 'instapayPurchases', 'backups', 'homeVisits', 'subscriptions', 'supportPhone'];
   var SALES_WINDOW_DAYS = 30;
   var ARRAYS = ['clients', 'inventory', 'payables', 'sales', 'expenses', 'grooming', 'auditLogs', 'wasteLogs', 'staffList', 'instapayPurchases', 'movements', 'backups', 'staffRoster', 'attendance', 'stockCounts', 'petSpecies', 'homeVisits', 'subscriptions'];

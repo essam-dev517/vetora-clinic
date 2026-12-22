@@ -115,14 +115,15 @@ if (MODE === 'shared') {
     synced = await ev(async () => { try { await window.__vetoraOffline.syncNow('support-test-2'); return 'ok' } catch (e) { return String(e).slice(0, 80) } });
     await sleep(5000);
   }
+  const dbg = await ev(() => { try { const q = window.__vetoraOffline.localPayload(); return JSON.stringify({ has: Object.prototype.hasOwnProperty.call(q,'supportPhone'), online: navigator.onLine, dev: localStorage.getItem('vetora_offline_dev_v1'), cfg: localStorage.getItem('vetora_cloud_cfg_v5'), sync: (window.__vetoraOffline.meta?JSON.stringify(window.__vetoraOffline.meta()).slice(0,80):'no-meta') }) } catch (e) { return 'err '+String(e).slice(0,60) } });
   const rows = JSON.parse(fs.readFileSync(ROWS, 'utf8'));
   const main = (rows[WS + '|main'] || {}).payload || {};
   const shared = (rows[WS + '|shared'] || {}).payload || {};
   check('المزامنة رجعت من غير خطأ', synced === 'ok', String(synced));
   check('الرقم في صف صاحب البرنامج', !!(main.supportPhone && String(main.supportPhone.phone) === '201001234567'), JSON.stringify(main.supportPhone || null));
-  check('صف العيادة مفيهوش رقم دعم', !Object.prototype.hasOwnProperty.call(shared, 'supportPhone'), JSON.stringify(Object.keys(shared)).slice(0, 200));
-  const anySupport = Object.keys(shared).filter((k) => /support/i.test(k));
-  check('صف العيادة مفيهوش أي مفتاح دعم', anySupport.length === 0, anySupport.join(','));
+  /* الموظف هو اللي بيشوف المشكلة وهو على صف shared — الرقم لازم يوصله */
+  check('الرقم وصل صف العيادة كمان (الموظف يشوف الزرار)', !!(shared.supportPhone && String(shared.supportPhone.phone) === '201001234567'), JSON.stringify(shared.supportPhone || null));
+  check('الدفتر لسه مش في صف العيادة', !Object.prototype.hasOwnProperty.call(shared, 'subscriptions'), Object.keys(shared).filter((k) => /subscri/i.test(k)).join(','));
 }
 
 R.errs = errs.slice(0, 5);
