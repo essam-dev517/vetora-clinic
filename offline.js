@@ -131,6 +131,18 @@
     try { delete meta.cache; } catch (e) {}
     writeJSON(META_KEY, meta);
   }
+  /* the object values (clinicProfile, shift) this device last knew from the cloud or last wrote.
+     A value that still matches them is not something anyone changed here, so it is not published. */
+  function seenObjOf(p) {
+    var out = {};
+    try {
+      for (var i = 0; i < OBJS.length; i++) {
+        var k = OBJS[i];
+        out[k] = p && p[k] != null ? hash(p[k]) : null;
+      }
+    } catch (e) {}
+    return out;
+  }
   function cacheSet(payload) {
     var s = '';
     try { s = JSON.stringify(payload); } catch (e) { return; }
@@ -983,6 +995,11 @@
     remote = remote || {};
     local = local || {};
     var ba = (base && base.a) || {}, bo = (base && base.o) || {}, bq = (base && base.q) || {};
+    /* a device that has never synced has no base to compare against: its own copy of the objects is
+       the built-in default, not something anyone entered. The cloud's copy wins there, or a new
+       device would push the default profile (with whatever numbers the build carries) over the
+       clinic's real one. A device that has synced keeps the old rule exactly. */
+    var __freshBase = !base || (Object.keys(ba).length === 0 && Object.keys(bo).length === 0);
     var out = {}, stats = { remoteOnly: 0, localKept: 0, adjusted: 0 };
     var tomb = (meta && meta.tomb && meta.tomb.ids) || null;
     /* a staged deletion counts as dead from the moment the screen marked it: otherwise the merge
@@ -1084,6 +1101,7 @@
     for (var oi = 0; oi < OBJS.length; oi++) {
       var o = OBJS[oi], lv = local[o], rv = remote[o], bh = bo['#' + o];
       if (lv == null) { out[o] = rv != null ? rv : lv; continue; }
+      if (__freshBase && rv != null) { out[o] = rv; continue; }
       var lh = hash(lv);
       if (bh === undefined || lh !== bh) {
         out[o] = lv;
@@ -1102,7 +1120,7 @@
      * from the cloud (the owner row never took the close, or a device still holds it open) may
      * not open it again. Only a genuinely newer opening - a shift opened after this close - wins. */
     try {
-      var __ls = local.shift, __os = out.shift;
+      var __ls = __freshBase ? null : local.shift, __os = out.shift;
       if (__ls && __os && __ls.isOpen === false && __os.isOpen === true) {
         var __lms = Number(__ls.openedAtMs || 0), __oms = Number(__os.openedAtMs || 0);
         if (!(__oms > __lms)) {
@@ -1857,6 +1875,36 @@
       var rowP = row ? row.payload : null;
       var srcP = source;
       if (shared) { rowP = stripQty(rowP); srcP = stripQty(source); }
+      /* a device that has never synced has not changed any of the objects it carries: what it
+         holds is the built-in default, not something a person entered. Where the cloud already has
+         a copy, that copy stays and the default is not sent up. A value the cloud does not have
+         yet is still sent, so a brand-new clinic's own profile does reach it. */
+      /* an object this device did not change is not published: the cloud already has it and the
+         copy in hand may just be the build's default. "Changed" is judged on the value itself
+         against what this device last knew, not on any timing, so a value that became empty or was
+         cleared still counts as a change and still goes up. */
+      try {
+        if (rowP) {
+          var __seen = (shared ? meta.seenObjS : meta.seenObj) || {};
+          var __keep = {};
+          for (var __ki in srcP) __keep[__ki] = srcP[__ki];
+          for (var __oi = 0; __oi < OBJS.length; __oi++) {
+            var __ok = OBJS[__oi];
+            if (rowP[__ok] == null) continue;                     /* the cloud has none: send it */
+            var __prev = __seen[__ok];
+            var __cur = __keep[__ok] == null ? null : hash(__keep[__ok]);
+            if (__prev === undefined) { delete __keep[__ok]; continue; }  /* never seen here: not a change */
+            if (__prev === __cur) delete __keep[__ok];            /* unchanged since we knew it */
+            /* a value that is still exactly the build's default was never edited by anyone: the
+               app hands its defaults over so this is judged on content, not on timing */
+            try {
+              var __defs = window.__vetoraObjDefaults || {};
+              if (__defs[__ok] && __keep[__ok] != null && hash(__keep[__ok]) === hash(__defs[__ok])) { delete __keep[__ok]; continue; }
+            } catch (eD2) {}
+          }
+          srcP = __keep;
+        }
+      } catch (e9) {}
       var m = merge(rowP, srcP, base);
       var merged = m.payload;
       if (shared) {
@@ -1935,6 +1983,7 @@
          it on the device's number is what made the same delta apply twice */
       var newBase = shared ? baseOfLocal(pickKeys(toWrite, SHARED_KEYS), source) : baseOf(source);
       if (shared) meta.baseS = newBase; else meta.base = newBase;
+      try { if (shared) meta.seenObjS = seenObjOf(toWrite); else meta.seenObj = seenObjOf(toWrite); saveMeta(); } catch (eSO) {}
       if (shared) {
         try {
           var __givenP = {};
@@ -2124,6 +2173,12 @@
     return serial(function () { syncQueued = false; return syncNowInner(reason); });
   }
   async function syncNowInner(reason) {
+    /* the first-run screen owns the device until it is done: the app behind it still holds its
+       built-in defaults in memory, and a save from there would publish them over what the person
+       just typed. Only the setup's own writes go out meanwhile. */
+    try {
+      if (window.__vetoraFirstRunActive && !window.__vetoraFirstRunPush) { meta.dirty = true; saveMeta(); return; }
+    } catch (eFR) {}
     if (busy) return;
     if (restoring) return;
     if (!origFetch) return;
@@ -2330,6 +2385,7 @@
       }
       if (__emp && !meta.baseS) meta.baseS = { a: {}, o: {}, q: {} };
       var base = __emp ? meta.baseS : meta.base;
+      try { if (row && row.payload) { if (__emp) meta.seenObjS = seenObjOf(row.payload); else meta.seenObj = seenObjOf(row.payload); saveMeta(); } } catch (eSO2) {}
       var localH = hash(local);
       var merged, stats;
       if (emptyPayload(local)) {
