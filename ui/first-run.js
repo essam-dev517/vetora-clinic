@@ -288,19 +288,21 @@
         } catch (e) {
           ws = "";
         }
-        if (!cfg.url || !cfg.key || !ws) return Promise.resolve(null);
+        var base = String(cfg.url || "").trim() || "https://hhklidqfgvkgbnvjojem.supabase.co";
+        var key = String(cfg.anonKey || cfg.key || "").trim() || "sb_publishable_Pf9_-lxqm2prbA0w11JRiQ_daBQT5iS";
+        if (!ws) return Promise.resolve(null);
         var tok = "";
         try {
           var s = JSON.parse(localStorage.getItem("vetora_auth_session_v1") || "null");
           tok = s && s.access_token || "";
         } catch (e) {
         }
-        var url = String(cfg.url).replace(/\/+$/, "") + "/rest/v1/vetora_state?workspace_id=eq." + encodeURIComponent(ws) + "&branch_id=eq.main&select=payload";
+        var url = base.replace(/\/+$/, "") + "/rest/v1/vetora_state?workspace_id=eq." + encodeURIComponent(ws) + "&branch_id=eq.main&select=payload";
         return new Promise(function(resolve) {
           try {
             var x = new XMLHttpRequest();
             x.open("GET", url, true);
-            x.setRequestHeader("apikey", cfg.key);
+            x.setRequestHeader("apikey", key);
             x.setRequestHeader("Authorization", "Bearer " + tok);
             x.setRequestHeader("Accept", "application/json");
             x.onload = function() {
@@ -328,6 +330,21 @@
         }).catch(function() {
           return null;
         });
+      }, stuck2 = function() {
+        box2(
+          '<div style="text-align:center;padding:6px 0"><div style="font-size:22px;font-weight:900">Vet<span style="color:#00A3FF">ora</span></div><h3 style="margin:14px 0 6px;font-size:16px;font-weight:900">مش قادرين نتأكد من بيانات العيادة</h3><p style="margin:0;font-size:12px;color:#94B8E8;line-height:1.9">الجهاز مش قادر يوصل للسحابة دلوقتي. مش هنفتح شاشة الإعداد قبل ما نتأكد إن العيادة دي جديدة — عشان ما نغطّيش على عيادة شغالة. اتأكد من النت وجرّب تاني.</p><button id="fr-retry" style="' + BTN + ';margin-top:14px">حاول تاني</button></div>',
+          function() {
+            var b = document.getElementById("fr-retry");
+            if (!b) return;
+            b.onclick = function() {
+              b.disabled = true;
+              b.textContent = "بحاول…";
+              pending2();
+              tries = 0;
+              setTimeout(decide2, 400);
+            };
+          }
+        );
       }, standDown2 = function() {
         if (decided) return;
         decided = true;
@@ -352,7 +369,8 @@
           return;
         }
         if (tries === 0 || tries % 5 === 0) {
-          Promise.resolve(earlyRemote || remoteState2()).then(function(st) {
+          var read = tries === 0 && earlyRemote ? Promise.resolve(earlyRemote) : remoteState2();
+          read.then(function(st) {
             if (decided) return;
             if (st && (st.hasProfile || st.hasActivity)) {
               standDown2();
@@ -365,7 +383,7 @@
           });
         }
         if (tries++ > 24) {
-          standDown2();
+          stuck2();
           return;
         }
         setTimeout(decide2, 800);
@@ -377,7 +395,7 @@
         pending2();
         decide2();
       };
-      var rd = rd2, wr = wr2, day = day2, hasSetup = hasSetup2, signedIn = signedIn2, push = push2, quiet = quiet2, unquiet = unquiet2, box = box2, head = head2, err = err2, step1 = step12, step2 = step22, step3 = step32, done = done2, pending = pending2, remoteState = remoteState2, standDown = standDown2, openSetup = openSetup2, decide = decide2, boot = boot2;
+      var rd = rd2, wr = wr2, day = day2, hasSetup = hasSetup2, signedIn = signedIn2, push = push2, quiet = quiet2, unquiet = unquiet2, box = box2, head = head2, err = err2, step1 = step12, step2 = step22, step3 = step32, done = done2, pending = pending2, remoteState = remoteState2, stuck = stuck2, standDown = standDown2, openSetup = openSetup2, decide = decide2, boot = boot2;
       var LS_PROFILE = "vetora_clinic_profile_v5";
       var LS_PIN = "vetora_admin_pin_v6";
       var LS_ROSTER = "vetora_staff_roster_v1";
