@@ -1863,6 +1863,22 @@
       var rowP = row ? row.payload : null;
       var srcP = source;
       if (shared) { rowP = stripQty(rowP); srcP = stripQty(source); }
+      /* a device that has never synced has not changed any of the objects it carries: what it
+         holds is the built-in default, not something a person entered. Where the cloud already has
+         a copy, that copy stays and the default is not sent up. A value the cloud does not have
+         yet is still sent, so a brand-new clinic's own profile does reach it. */
+      try {
+        var __freshSrc = !base || (Object.keys(base.a || {}).length === 0 && Object.keys(base.o || {}).length === 0);
+        if (__freshSrc && rowP) {
+          var __keep = {};
+          for (var __ki in srcP) __keep[__ki] = srcP[__ki];
+          for (var __oi = 0; __oi < OBJS.length; __oi++) {
+            var __ok = OBJS[__oi];
+            if (rowP[__ok] != null) delete __keep[__ok];
+          }
+          srcP = __keep;
+        }
+      } catch (e9) {}
       var m = merge(rowP, srcP, base);
       var merged = m.payload;
       if (shared) {
