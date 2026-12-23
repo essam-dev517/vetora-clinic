@@ -143,9 +143,12 @@ function digits(p){
   s=s.replace(/[\u06F0-\u06F9]/g,function(d){return String(d.charCodeAt(0)-0x06F0)});
   return s.trim();
 }
-function make(pin){
+function make(pin,allowShort){
   var p=digits(pin);
   if(!p)return Promise.reject(new Error("empty pin"));
+  /* ٤ أرقام = ١٠ آلاف احتمال، والهاش بيتنشر مع صف العيادة: الحد الأدنى بقى ٦.
+     allowShort للترقية بس (كلمة قديمة مخزّنة كنص صريح بترحّل زي ما هي). */
+  if(!allowShort&&!/^\d{6,}$/.test(p))return Promise.reject(new Error("pin too short"));
   var salt=new Uint8Array(SALTLEN);
   if(window.crypto&&window.crypto.getRandomValues)window.crypto.getRandomValues(salt);
   else for(var i=0;i<SALTLEN;i++)salt[i]=Math.floor(Math.random()*256);
@@ -153,10 +156,10 @@ function make(pin){
     return window.crypto.subtle.importKey("raw",new TextEncoder().encode(p),{name:"PBKDF2"},false,["deriveBits"]).then(function(key){
       return window.crypto.subtle.deriveBits({name:"PBKDF2",salt:salt,iterations:ITER,hash:"SHA-256"},key,LEN*8);
     }).then(function(bits){
-      return {v:1,alg:"pbkdf2-sha256",iter:ITER,salt:b64(salt),hash:hex(new Uint8Array(bits))};
+      return {v:2,alg:"pbkdf2-sha256",iter:ITER,salt:b64(salt),hash:hex(new Uint8Array(bits)),len:p.length};
     });
   }
-  return Promise.resolve({v:1,alg:"sha256",iter:1,salt:b64(salt),hash:hex(sha256(cat(salt,utf8(p))))});
+  return Promise.resolve({v:2,alg:"sha256",iter:1,salt:b64(salt),hash:hex(sha256(cat(salt,utf8(p)))),len:p.length});
 }
 function same(a,b){
   a=String(a==null?"":a);b=String(b==null?"":b);
@@ -204,7 +207,7 @@ function load(){
   }
   legacy=legacy==null?null:String(legacy).trim();
   if(!legacy||legacy==="null"||legacy==="undefined")return Promise.resolve(null);
-  return make(legacy).then(function(rec){write(rec);return rec});
+  return make(legacy,true).then(function(rec){write(rec);return rec});
 }
 window.VetoraPin={SLOT:SLOT,make:make,verify:verify,peek:peek,load:load,write:write,isRecord:isRec};
 })();
@@ -37215,6 +37218,7 @@ function Eb({
                 "تغيير كلمة مرور الإدارة (للمبيعات وبداية/نهاية اليوم وتعديل المخزن)",
               ],
             }),
+            t && !(Number(t.len) >= 6) && o.jsx("p", { className: "text-[11px] text-amber-300 font-bold leading-relaxed", children: "كلمة مرورك الحالية ٤ أرقام — غيّرها ل٦ أرقام على الأقل. كل حاجة شغالة زي ما هي، والتغيير بياخد دقيقة." }),
             o.jsxs("div", {
               className: "space-y-2",
               children: [
@@ -37242,7 +37246,7 @@ function Eb({
                     o.jsx("label", {
                       className:
                         "block text-[11px] font-bold text-[#94B8E8] mb-1",
-                      children: "كلمة المرور الجديدة (4 أرقام على الأقل)",
+                      children: "كلمة المرور الجديدة (٦ أرقام على الأقل)",
                     }),
                     o.jsxs("div", {
                       className: "flex gap-2",
@@ -37262,9 +37266,9 @@ function Eb({
                           onClick: () => {
                             const __np = String(g).trim();
                             if (__pb2) return;
-                            if (!/^\d{4,}$/.test(__np)) {
+                            if (!/^\d{6,}$/.test(__np)) {
                               __setPerr(
-                                "كلمة المرور الجديدة لازم تكون 4 أرقام على الأقل",
+                                "كلمة المرور الجديدة لازم تكون ٦ أرقام على الأقل",
                               );
                               return;
                             }
@@ -37725,8 +37729,8 @@ function VetoraPinSetup({ onDone: __d, onSkip: __skip, onOwnerName: __on }) {
       if ((__e && __e.preventDefault(), __busy)) return;
       const A = String(p1).trim(),
         Ne = String(p2).trim();
-      if (!/^\d{4,}$/.test(A))
-        return void __se("كلمة المرور لازم تكون 4 أرقام على الأقل (أرقام بس)");
+      if (!/^\d{6,}$/.test(A))
+        return void __se("كلمة المرور لازم تكون ٦ أرقام على الأقل (أرقام بس)");
       if (A !== Ne) return void __se("الرقمين مش زي بعض");
       if (!String(__own).trim())
         return void __se("اكتب اسم الطبيب / المالك — الاسم ده هو اللي هيتسجل على الفواتير وحركات المخزن");
@@ -37786,7 +37790,7 @@ function VetoraPinSetup({ onDone: __d, onSkip: __skip, onOwnerName: __on }) {
             o.jsx("p", {
               className: "text-xs text-[#94B8E8] leading-relaxed",
               children:
-                "اختار كلمة مرور الإدارة للعيادة (4 أرقام على الأقل). بتتحفظ كهاش ومش بترجع نص أبداً، وبتتزامن مع أجهزة العيادة عشان أي جهاز جديد يستخدم نفس الكلمة بدل ما يعمل واحدة لنفسه. لو مش عايزها دلوقتي اضغط «كمّل من غير كلمة مرور».",
+                "اختار كلمة مرور الإدارة للعيادة (٦ أرقام على الأقل). بتتحفظ كهاش ومش بترجع نص أبداً، وبتتزامن مع أجهزة العيادة عشان أي جهاز جديد يستخدم نفس الكلمة بدل ما يعمل واحدة لنفسه. لو مش عايزها دلوقتي اضغط «كمّل من غير كلمة مرور».",
             }),
             o.jsxs("div", {
               children: [
@@ -38005,7 +38009,7 @@ function Cb({
                       onClick: function () {
                         var A = String(__rp1 || "").trim(),
                           B = String(__rp2 || "").trim();
-                        if (!/^\d{4,}$/.test(A)) return void __setRmsg("4 أرقام على الأقل");
+                        if (!/^\d{6,}$/.test(A)) return void __setRmsg("٦ أرقام على الأقل");
                         if (A !== B) return void __setRmsg("الرقمين مش زي بعض");
                         window.VetoraPin.make(A).then(
                           function (rec) {
