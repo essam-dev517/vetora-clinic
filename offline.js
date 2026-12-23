@@ -448,8 +448,12 @@
      * a record an older build published back off the row on the next shared write. */
     if (m.pin && !isShared) p.pin = pinStamp(m.pin); else delete p.pin;
     p.pinReset = m.pinReset;
+    /* سجل «مين جهاز العيادة» صف المالك بس. كان بيتحط في الصف المشترك كمان، والدالة
+     * vetora_restore بترفض أي مفتاح برّه قائمتها للصف المشترك، وبرفضها بترجع المعاملة
+     * كلها — يعني استعادة واحدة كانت بتوقف كل حفظ على الجهاز. القارئ الوحيد للمفتاح
+     * ده هو adoptRemote() (صف المالك)، وadoptSharedSlice() بينسخ SHARED_KEYS بس. */
     var __cl = clinicGet();
-    if (__cl) p.clinic = __cl; else delete p.clinic;
+    if (__cl && !isShared) p.clinic = __cl; else delete p.clinic;
     p.locks = m.locks || [];
     /* a deletion for a row this very payload carries is a contradiction: it says the row is gone
      * while sending it. That pair is what re-armed the wipe's deletions over a restored file and
@@ -2129,15 +2133,188 @@
       }
     } catch (e) {}
   }
-  /* الشريط الأمبر (مؤشر الرفع) ما يقعدش فوق شريط «وضع المالك مقفول»: لو الشريط موجود
-     بينزل تحته، وأول ما يتشال بيرجع مكانه. */
+  /* الشريط (مؤشر الرفع) ما يقعدش فوق أي شريط أو زر فوق: بنقيس آخر حد سفلي ظاهر في الشريط
+     الأعلى (وضع المالك، شريط الجهاز للعرض، إشعار الاستعادة، شريط المزامنة، أزرار الدعم
+     والاشتراكات) وبننزل تحته. مفيش رقم ثابت: 84px كانت بتعرف وضع المالك لوحده. */
+  var APP_VER = 'v111';
+  try { window.__vetoraVersion = APP_VER } catch (e0) {}
+  function badgeSpan() {
+    var w = 320;
+    try { if (badgeEl && badgeEl.offsetWidth) w = badgeEl.offsetWidth } catch (e) {}
+    return { l: 8, r: 8 + w };
+  }
+  function topStackBottom(self) {
+    var best = 0, vh = (window.innerHeight || 0), cands = [], i, span = badgeSpan();
+    try {
+      if (document.body && document.body.children) {
+        for (i = 0; i < document.body.children.length; i++) cands.push(document.body.children[i]);
+      }
+      var hs = document.querySelectorAll('header');
+      for (i = 0; i < hs.length; i++) cands.push(hs[i]);
+    } catch (e1) { return 0 }
+    for (i = 0; i < cands.length; i++) {
+      var el = cands[i];
+      if (!el || el === self || (self && self.contains && self.contains(el))) continue;
+      /* أزرارنا إحنا (الدعم والاشتراكات) بتتحرك بالنسبة للشريط، فلو الشريط قاسها هيحصل
+         لفّة: الشريط ينزل تحتها، وهي تنزل تحته، وهكذا. القياس للأشرطة الحقيقية بس. */
+      if (el.id === 'vt-help-btn' || el.id === 'vt-subs-btn' || el.id === 'vt-support-btn' ||
+        el.id === 'vetora-net-panel') continue;
+      var st = null;
+      try { st = window.getComputedStyle(el) } catch (e2) { continue }
+      if (!st || (st.position !== 'fixed' && st.position !== 'sticky')) continue;
+      if (st.display === 'none' || st.visibility === 'hidden' || st.opacity === '0') continue;
+      var r = null;
+      try { r = el.getBoundingClientRect() } catch (e3) { continue }
+      if (!r || r.height <= 0 || r.width <= 0) continue;
+      /* مش في الشريط الأعلى، أو طبقة بتغطي الشاشة كلها (مش شريط) */
+      if (r.top > 120 || r.height > 220) continue;
+      if (r.bottom <= 0 || r.bottom > vh * 0.5) continue;
+      /* اللي على اليمين مش فوق الشريط: الشريط في اليسار، وزر «مشكلة؟» في اليمين */
+      if (r.right <= span.l || r.left >= span.r) continue;
+      if (r.bottom > best) best = r.bottom;
+    }
+    return best;
+  }
+  /* الأشرطة الثابتة مش كل الحكاية: الشريط بيقعد فوق عنوان الشاشة أو زر «نهاية اليوم» اللي
+     جوه المحتوى. فبعد ما ننزل تحت الأشرطة، بنبص على اللي تحت الشريط فعلاً وننزل لحد ما
+     يقف على مساحة فاضية (مش على نص ولا على زر)، وبحد أقصى ٤٨px عشان ما يهربش وسط الصفحة. */
+  function blockedAt(y, span) {
+    var xs = [span.l + 4, Math.min(span.r - 4, span.l + 160)], k, i, n;
+    for (k = 0; k < xs.length; k++) {
+      var els = null;
+      try { els = document.elementsFromPoint(xs[k], y) } catch (e) { els = null }
+      if (!els || !els.length) continue;
+      for (i = 0; i < els.length; i++) {
+        var el = els[i];
+        if (!el) continue;
+        if (el === badgeEl || (badgeEl && badgeEl.contains(el))) continue;
+        if (el === document.body || el === document.documentElement) break;
+        var tag = String(el.tagName || '').toUpperCase();
+        if (tag === 'BUTTON' || tag === 'A' || tag === 'INPUT' || tag === 'SELECT' ||
+          tag === 'TEXTAREA' || tag === 'LABEL' || tag === 'IMG' || tag === 'svg' || tag === 'SVG') return true;
+        for (n = 0; n < el.childNodes.length; n++) {
+          var c = el.childNodes[n];
+          if (c && c.nodeType === 3 && c.nodeValue && String(c.nodeValue).trim().length > 1) return true;
+        }
+      }
+    }
+    return false;
+  }
+  function topOffset() {
+    var b = 0;
+    try { b = topStackBottom(badgeEl) } catch (e4) { b = 0 }
+    var off = Math.round(b > 0 ? b + 6 : 8);
+    try {
+      var span = badgeSpan(), vh = window.innerHeight || 0;
+      var limit = Math.min(Math.round(vh * 0.4), off + 48), y = off;
+      while (y <= limit) {
+        if (!blockedAt(y, span)) return y;
+        y += 4;
+      }
+    } catch (e7) {}
+    return off;
+  }
+  try { window.__vetoraTopOffset = topOffset } catch (e5) {}
+  var lastTopOffset = -1;
   function badgePlace() {
-    try { if (badgeEl) badgeEl.style.top = document.getElementById('vm-owner-bar') ? '84px' : '8px' } catch (e) {}
+    try {
+      if (!badgeEl) return;
+      var off = topOffset();
+      badgeEl.style.top = off + 'px';
+      panelPlace();
+      /* أزرار الدعم والاشتراكات بتقعد بالنسبة لنفس القياس: أول ما الأساس يتغير بنقولهم */
+      if (off !== lastTopOffset) {
+        lastTopOffset = off;
+        try { window.dispatchEvent(new CustomEvent('vetora-top-changed', { detail: { top: off } })) } catch (e6) {}
+      }
+    } catch (e) {}
   }
   try { window.addEventListener('vetora-mode-changed', function () { setTimeout(badgePlace, 80) }) } catch (e) {}
-  try {
-    if (document.body) new MutationObserver(function () { badgePlace() }).observe(document.body, { childList: true });
-  } catch (e) {}
+  try { window.addEventListener('resize', function () { setTimeout(badgePlace, 60) }) } catch (e) {}
+  /* body مش موجود وقت تحميل الملف (السكربت في الهيد)، فالمراقبة بتتظبط بعد ما الصفحة تجهز:
+     أي شريط أو زر بيتضاف أو بيتشال بيحرّك الشريط من غير ما نستنى مزامنة */
+  function watchBars() {
+    try {
+      if (!document.body || !window.MutationObserver) return;
+      new MutationObserver(function () { badgePlace() }).observe(document.body, { childList: true });
+      badgePlace();
+    } catch (e) {}
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchBars);
+  else watchBars();
+
+  /* الخطأ لازم يبقى مقروء من غير الكونسول: الضغط على الشريط بيفتح لوحة فيها آخر مزامنة،
+     آخر خطأ بالنص الكامل، والنسخة، وزرار نسخ. */
+  var panelEl = null;
+  function panelClose() {
+    try { if (panelEl) panelEl.remove() } catch (e) {}
+    panelEl = null;
+  }
+  function panelPlace() {
+    try {
+      if (!panelEl || !badgeEl) return;
+      var r = badgeEl.getBoundingClientRect();
+      panelEl.style.top = Math.round(r.bottom + 6) + 'px';
+      panelEl.style.left = '8px';
+    } catch (e) {}
+  }
+  function panelOpen() {
+    panelClose();
+    var d = document.createElement('div');
+    d.id = 'vetora-net-panel';
+    d.setAttribute('dir', 'rtl');
+    d.style.cssText = 'position:fixed;z-index:100000;left:8px;top:44px;max-width:min(340px,92vw);background:#061838;color:#E6F1FF;' +
+      'border:1px solid #1E498A;border-radius:14px;padding:12px 14px;box-shadow:0 12px 34px rgba(0,0,0,.55);' +
+      'font:700 12px/1.9 system-ui,sans-serif;text-align:right';
+    var h = document.createElement('div');
+    h.textContent = 'حالة المزامنة';
+    h.style.cssText = 'font:900 13px/1.6 system-ui;margin-bottom:6px;color:#7CC7FF';
+    d.appendChild(h);
+    function line(k, v, color) {
+      var p = document.createElement('div');
+      p.style.cssText = 'margin:2px 0;color:' + (color || '#CBD5E1') + ';word-break:break-word';
+      var b = document.createElement('b');
+      b.textContent = k + ': ';
+      b.style.color = '#94B8E8';
+      p.appendChild(b);
+      p.appendChild(document.createTextNode(String(v == null || v === '' ? '—' : v)));
+      d.appendChild(p);
+      return p;
+    }
+    line('آخر مزامنة ناجحة', fmtTime(lastSync));
+    line('آخر خطأ', lastError || 'مفيش', lastError ? '#FDA4AF' : '#6EE7B7');
+    line('النسخة', APP_VER);
+    var row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:8px;margin-top:10px';
+    var cp = document.createElement('button');
+    cp.textContent = 'نسخ التفاصيل';
+    cp.style.cssText = 'flex:1;background:#0077FF;color:#fff;border:0;border-radius:9px;padding:7px 10px;font:800 11px system-ui;cursor:pointer';
+    cp.onclick = function () {
+      var txt = 'آخر مزامنة: ' + fmtTime(lastSync) + '\nآخر خطأ: ' + (lastError || 'مفيش') + '\nالنسخة: ' + APP_VER;
+      try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt); } catch (e) {}
+      cp.textContent = 'اتنسخ';
+    };
+    var cl = document.createElement('button');
+    cl.textContent = 'إغلاق';
+    cl.style.cssText = 'flex:0 0 auto;background:transparent;color:#94B8E8;border:1px solid #1E498A;border-radius:9px;padding:7px 10px;font:800 11px system-ui;cursor:pointer';
+    cl.onclick = panelClose;
+    row.appendChild(cp);
+    row.appendChild(cl);
+    d.appendChild(row);
+    document.body.appendChild(d);
+    panelEl = d;
+    panelPlace();
+    setTimeout(function () {
+      try {
+        document.addEventListener('click', function once(ev) {
+          if (!panelEl) return;
+          if (panelEl.contains(ev.target) || (badgeEl && badgeEl.contains(ev.target))) return;
+          document.removeEventListener('click', once);
+          panelClose();
+        });
+      } catch (e) {}
+    }, 0);
+  }
   function ui() {
     try {
       if (!document.body) return;
@@ -2145,11 +2322,13 @@
       if (!badgeEl) {
         badgeEl = document.createElement('div');
         badgeEl.id = 'vetora-net-badge';
-        badgeEl.style.cssText = 'position:fixed;z-index:2147483000;top:8px;left:8px;display:flex;align-items:center;gap:6px;' +
+        badgeEl.style.cssText = 'position:fixed;z-index:45;top:8px;left:8px;display:flex;align-items:center;gap:6px;' +
           'padding:5px 10px;border-radius:999px;font:700 11px/1.5 Cairo,system-ui,sans-serif;direction:rtl;' +
           'box-shadow:0 4px 14px rgba(0,0,0,.45);cursor:default;user-select:none;border:1px solid transparent;' +
           'transition:background .2s,color .2s;opacity:.92';
         document.body.appendChild(badgeEl);
+        badgeEl.style.cursor = 'pointer';
+        badgeEl.onclick = function () { try { if (panelEl) panelClose(); else panelOpen() } catch (e) {} };
       }
       var st = (state === 'pending' && navigator.onLine === false) ? 'offline' : state;
       var conf = {
@@ -2167,8 +2346,10 @@
       badgeEl.style.color = conf.fg;
       badgeEl.innerHTML = '<span style="width:7px;height:7px;border-radius:50%;background:' + conf.dot + ';display:inline-block"></span>' +
         '<span>' + conf.t + '</span>' +
-        '<span style="opacity:.65;font-weight:600">· ' + fmtTime(lastSync) + '</span>';
-      badgeEl.title = 'آخر مزامنة: ' + fmtTime(lastSync) + (lastError ? '\nآخر خطأ: ' + lastError : '');
+        '<span style="opacity:.65;font-weight:600"> · ' + fmtTime(lastSync) + '</span>';
+      badgeEl.title = 'آخر مزامنة: ' + fmtTime(lastSync) + '\nآخر خطأ: ' + (lastError || 'مفيش') +
+        '\nالنسخة: ' + APP_VER + '\n(اضغط للتفاصيل)';
+      if (panelEl) panelOpen();
 
       if (remoteOnlyPending > 0 && state !== 'offline') {
         if (!bannerEl) {
@@ -3369,6 +3550,14 @@
     hash: hash,
     localPayload: localPayload,
     meta: function () { return meta; },
+    /* اللي هيتكتب على كل صف، من غير ما يتبعت: التست بيقارن مفاتيح الصف المشترك بقائمة
+       vetora_restore في ملف الـ SQL، لأن أي مفتاح زيادة بيرجّع الاستعادة كلها */
+    outbound: function (which) {
+      try {
+        var p = localPayload();
+        return which === 'shared' ? withMeta(sharedCopy(p), true) : withMeta(p, false);
+      } catch (e) { return null }
+    },
     state: function () { return state; },
     setDirty: function () { meta.dirty = true; saveMeta(); },
     readRemote: function () { return fetchRemote(); },
