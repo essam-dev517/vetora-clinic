@@ -362,7 +362,7 @@
                   idSuffix: 'pin-remote',
                   actionType: 'تغيير كلمة مرور الإدارة',
                   target: 'إعدادات الأمان',
-                  details: 'كلمة مرور الإدارة اتغيرت من جهاز تاني — كل الأجهزة بقت على الكلمة الجديدة',
+                  details: 'كلمة مرور الإدارة على السحابة مختلفة عن اللي على الجهاز ده — اتعتمدت اللي على السحابة',
                   severity: 'warning'
                 });
               } catch (e) {}
@@ -984,9 +984,9 @@
       conflictsWrite(list);
       try {
         auditAppend({
-          actionType: 'تعارض بين جهازين',
+          actionType: 'تعارض في صفوف',
           target: __conflictBatch[0].collection,
-          details: 'اتحل ' + n + ' صف اتغيروا على جهازين — التفاصيل في شاشة سجل الرقابة',
+          details: 'اتحل ' + n + ' صف اتغيروا في نسختين مختلفتين — التفاصيل في شاشة سجل الرقابة',
           severity: 'warning',
           idSuffix: 'conflict'
         });
@@ -1145,6 +1145,10 @@
       if (sv && rsh && sv.isOpen && rsh.isOpen && Number(sv.openedAtMs || 0) !== Number(rsh.openedAtMs || 0)) {
         var newer = Number(sv.openedAtMs || 0) > Number(rsh.openedAtMs || 0) ? sv : rsh;
         var older = newer === sv ? rsh : sv;
+        /* الوردية بقالها `openedOn` من v113. لو الطرفين شايلينه نعرف نقول نفس الجهاز ولا لأ؛
+           لو مش موجود (وردية قديمة) مندّعيش حاجة: النص يبقى محايد. */
+        var __onA = String(newer.openedOn || ''), __onB = String(older.openedOn || '');
+        var __sameDev = (__onA && __onB) ? (__onA === __onB ? 1 : 0) : -1;
         var __sup = supersedeInto(newer, older);
         out.shift = Object.assign({}, newer, { history: __sup.history });
         if (!__sup.added) return { payload: out, stats: stats };
@@ -1157,7 +1161,7 @@
           time: nd.toLocaleTimeString('ar-EG'),
           actionType: 'تعارض وردية',
           target: 'الوردية',
-          details: 'اتفتحت ورديتين في نفس الوقت من جهازين — اتعتمدت اللي فتحت أحدث (' + String(newer.staffName || '') + ') واتسابت التانية في سجل التقفيل',
+          details: 'فيه وردية مفتوحة والوردية القديمة لسه مفتوحة على السحابة (' + (__sameDev === 1 ? 'نفس الجهاز' : (__sameDev === 0 ? 'جهازين مختلفين' : 'مصدر الوردية القديمة مش مسجل')) + ') — اتعتمدت اللي فتحت أحدث (' + String(newer.staffName || '') + ') واتسابت التانية في سجل التقفيل',
           severity: 'warning'
         }));
         out.auditLogs = al;
@@ -1326,6 +1330,10 @@
       }
     } catch (e1) { __lost = {}; __lostTotal = 0 }
     var __wipeKey = wipeIdOf(p);
+    /* مين عمل المسح: من v113 المسح بيسجل `by: deviceId` جوه __wipeMeta. لو مش موجود (مسح قديم)
+       بنقول «من برّه الجهاز ده» بدل ما نخمّن إنه جهاز تاني. */
+    var __wipeByDev = String((p && p.__wipeMeta && p.__wipeMeta.by) || '');
+    var __wipeBy = __wipeByDev ? (__wipeByDev === String(devId) ? 1 : 0) : -1;
     if (__lostTotal > 0 && __wipeKey && meta.wipeLostFor === __wipeKey) { __lostTotal = 0 }
     if (__lostTotal > 0) {
       try { meta.wipeLostFor = __wipeKey; } catch (e3) {}
@@ -1340,7 +1348,7 @@
             id: __snapId,
             at: __d0.toISOString(),
             day: __d0.getFullYear() + '-' + ('0' + (__d0.getMonth() + 1)).slice(-2) + '-' + ('0' + __d0.getDate()).slice(-2),
-            reason: 'قبل استلام مسح من جهاز تاني',
+            reason: __wipeBy === 1 ? 'قبل استلام مسح من الجهاز ده' : (__wipeBy === 0 ? 'قبل استلام مسح من جهاز تاني' : 'قبل استلام مسح من برّه الجهاز ده'),
             payload: localPayload()
           });
         } else { __snapId = null }
@@ -1350,14 +1358,14 @@
       } catch (e2) {}
       try {
         auditAppend({
-          actionType: 'مسح من جهاز تاني',
+          actionType: __wipeBy === 1 ? 'مسح من الجهاز ده' : (__wipeBy === 0 ? 'مسح من جهاز تاني' : 'مسح من برّه الجهاز ده'),
           target: 'الجهاز ده',
           details: 'المسح شال ' + __lostTotal + ' صف كانوا على الجهاز ده (فواتير: ' + ((__lost.sales || []).length) + ')، ومحفوظين في نسخة على الجهاز',
           severity: 'danger',
           idSuffix: 'wipe-adopt'
         });
       } catch (e2) {}
-      try { window.dispatchEvent(new CustomEvent('vetora-wipe-lost', { detail: { total: __lostTotal, counts: __lost, snapId: __snapId } })); } catch (e2) {}
+      try { window.dispatchEvent(new CustomEvent('vetora-wipe-lost', { detail: { total: __lostTotal, counts: __lost, snapId: __snapId, by: __wipeBy } })); } catch (e2) {}
     }
     for (var i = 0; i < ARRAYS.length; i++) writeJSON(LS[ARRAYS[i]], Array.isArray(p[ARRAYS[i]]) ? p[ARRAYS[i]] : []);
     for (var j = 0; j < OBJS.length; j++) {
@@ -1839,7 +1847,7 @@
           meta.dirty = true;
           try { saveMeta() } catch (e3) {}
           try { setState('pending') } catch (e3) {}
-          lastError = 'الاستعادة مستنية موافقتك: في شغل اتسجل على جهاز تاني بعد النسخة دي';
+          lastError = 'الاستعادة مستنية موافقتك: فيه شغل اتسجل على السحابة بعد ما النسخة دي اتاخدت';
           try {
             window.dispatchEvent(new CustomEvent('vetora-restore-conflict', {
               detail: { cloudAt: row.updated_at, restoreAt: __rAt }
@@ -1865,7 +1873,7 @@
         /* every other answer is named, and none of them claims the restore landed */
         var __rbMsg = 'الاستعادة محلياً بس: ما وصلتش للسحابة — جرّب المزامنة تاني';
         if (__rb.kind === 'moved') {
-          __rbMsg = 'الاستعادة مستنية موافقتك: في شغل اتسجل على جهاز تاني بعد النسخة دي';
+          __rbMsg = 'الاستعادة مستنية موافقتك: فيه شغل اتسجل على السحابة بعد ما النسخة دي اتاخدت';
           try {
             if (meta.pendingReplace) { meta.pendingReplace.conflict = true; meta.pendingReplace.why = 'moved' }
           } catch (eM) {}
@@ -2161,7 +2169,7 @@
   /* الشريط (مؤشر الرفع) ما يقعدش فوق أي شريط أو زر فوق: بنقيس آخر حد سفلي ظاهر في الشريط
      الأعلى (وضع المالك، شريط الجهاز للعرض، إشعار الاستعادة، شريط المزامنة، أزرار الدعم
      والاشتراكات) وبننزل تحته. مفيش رقم ثابت: 84px كانت بتعرف وضع المالك لوحده. */
-  var APP_VER = 'v112';
+  var APP_VER = 'v113';
   try { window.__vetoraVersion = APP_VER } catch (e0) {}
   function badgeSpan() {
     var w = 320;
@@ -3039,7 +3047,7 @@
         if (__rb2.kind === 'missing') __rbMsg2 = 'الاستعادة محتاجة تحديث قاعدة البيانات (دالة الاستعادة مش موجودة) — ما اتحفظش حاجة';
         else if (__rb2.kind === 'notOwner') __rbMsg2 = 'الاستعادة للأونر بس — ما اتحفظش حاجة';
         else if (__rb2.kind === 'boundary') __rbMsg2 = 'الاستعادة اتوقفت: في حقل من حق المالك في بيانات الصف المشترك — ما اتحفظش حاجة';
-        else if (__rb2.kind === 'moved') __rbMsg2 = 'الاستعادة مستنية موافقتك: في شغل اتسجل على جهاز تاني بعد النسخة دي';
+        else if (__rb2.kind === 'moved') __rbMsg2 = 'الاستعادة مستنية موافقتك: فيه شغل اتسجل على السحابة بعد ما النسخة دي اتاخدت';
         else if (__rb2.kind === 'half') __rbMsg2 = 'الاستعادة ناقصة: صف المالك على السحابة والصف المشترك لسه متأخر — ما تفتحش العيادة من جهاز تاني لحد ما المزامنة تنجح';
         else if (__rb2.kind === 'other' && __rb2.detail) __rbMsg2 = 'الاستعادة محلياً بس: ' + __rb2.detail;
         setLastError(__rbMsg2);

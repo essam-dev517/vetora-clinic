@@ -24194,6 +24194,7 @@ function vb({
         refundsCash: 0,
         staffName: __nm,
         staffId: String(__sid || (__staffWho() || {}).id || ""),
+        openedOn: (window.__vetoraDevice && window.__vetoraDevice.devId ? window.__vetoraDevice.devId() : ""),
       })),
         i(
           "فتح وردية (بداية اليوم)",

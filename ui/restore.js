@@ -127,7 +127,7 @@ window.__vetoraWipe = {
          replace goes through without the "the cloud moved after the backup" question a file
          restore gets. Without this the wipe queued a pending replace and then verified against a
          cloud row it had never written. */
-      try { cleared.__wipeMeta = { at: d.toISOString() } } catch (e) {}
+      try { cleared.__wipeMeta = { at: d.toISOString(), by: String((window.__vetoraDevice && window.__vetoraDevice.devId && window.__vetoraDevice.devId()) || '') } } catch (e) {}
 
       /* the month locks go with the data they froze: a wiped clinic reads as day one, not as a
          month still locked over figures that no longer exist (the old lock rows stay inside the
@@ -522,10 +522,11 @@ window.__vetoraBackupNotice=backupNotice;
     var box=document.createElement("div");
     box.style.cssText="max-width:440px;width:100%;background:#1c1917;border:1px solid rgba(244,63,94,.6);border-radius:16px;padding:16px;color:#ffe4e6;font:700 13px/1.9 system-ui;box-shadow:0 20px 50px rgba(0,0,0,.5)";
     var h=document.createElement("div");
-    h.textContent="مسح من جهاز تاني شال شغل من الجهاز ده";
+    var __by=(ev&&ev.detail&&typeof ev.detail.by==="number")?ev.detail.by:-1;
+    h.textContent=__by===1?"مسح اتعمل من الجهاز ده شال شغل منه":(__by===0?"مسح من جهاز تاني شال شغل من الجهاز ده":"مسح شال شغل من الجهاز ده");
     h.style.cssText="font:800 15px system-ui;color:#fb7185;margin-bottom:8px";
     var p=document.createElement("div");
-    p.textContent="المسح اللي اتعمل من جهاز تاني شال "+total+" صف كانوا لسه على الجهاز ده"+(sales?("، منهم "+sales+" فاتورة"):"")+". الحاجات دي محفوظة في نسخة على الجهاز باسم «قبل استلام مسح من جهاز تاني» — تقدر ترجعها لو محتاجها.";
+    p.textContent=(__by===1?"المسح اللي اتعمل من الجهاز ده شال ":__by===0?"المسح اللي اتعمل من جهاز تاني شال ":"المسح اللي اتعمل شال ")+total+" صف كانوا لسه على الجهاز ده"+(sales?("، منهم "+sales+" فاتورة"):"")+". الحاجات دي محفوظة في نسخة على الجهاز باسم «قبل استلام مسح من جهاز تاني» — تقدر ترجعها لو محتاجها.";
     var row=document.createElement("div");
     row.style.cssText="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap";
     var open=document.createElement("button");
@@ -572,8 +573,8 @@ window.__vetoraBackupNotice=backupNotice;
     var all=list();
     var rows=all.filter(function(r){ return filter==="all" ? true : (filter==="local" ? r.resolution==="kept-local" : (filter==="remote" ? r.resolution==="kept-remote" : r.resolution==="added")) });
     var head='<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px">'+
-      '<div style="font:800 14px system-ui;color:#e2e8f0">تعارض بين جهازين</div>'+
-      '<div style="font:700 11px system-ui;color:#94a3b8">'+(all.length?all.length+" صف اتغير على جهازين":"مفيش تعارضات")+'</div>'+
+      '<div style="font:800 14px system-ui;color:#e2e8f0">تعارض في صفوف</div>'+
+      '<div style="font:700 11px system-ui;color:#94a3b8">'+(all.length?all.length+" صف اتغير في نسختين مختلفتين":"مفيش تعارضات")+'</div>'+
       '</div>';
     var bar='<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">'+
       [["all","الكل"],["local","لصالح الجهاز ده"],["remote","لصالح التاني"],["added","اتجمع الرقمين"]].map(function(p){
@@ -642,7 +643,7 @@ window.__vetoraBackupNotice=backupNotice;
       ? "الاستعادة دي معلّقة على الجهاز من غير ما حد يأكّدها، ومش هتتنفذ لوحدها. لو كمّلتها، صف السحابة هيتبدّل بالنسخة اللي على الجهاز — أي شغل اتسجل على جهاز تاني بعد النسخة هيتشال ومش هيرجع. ولو مش انت اللي طلبتها، الغيها: بياناتك هتترفع زي ما هي من غير أي استبدال."
       : (__pr&&__pr.why==="unknown")
       ? "الملف ده مش مكتوب فيه تاريخ النسخة، فمش قادرين نتأكد إن السحابة اتغيرت بعده ولا لأ. لو كمّلت، أي شغل اتسجل بعد النسخة هيتشال ومش هيرجع."
-      : "في شغل اتسجل على جهاز تاني بعد ما النسخة الاحتياطية دي اتاخدت. لو كمّلت الاستعادة، الشغل ده هيتشال من السحابة ومش هيرجع.";
+      : "فيه شغل اتسجل على السحابة بعد ما النسخة الاحتياطية دي اتاخدت. لو كمّلت الاستعادة، الشغل ده هيتشال من السحابة ومش هيرجع.";
     var p2=document.createElement("div");
     p2.textContent="لو مش متأكد، سيبها على الجهاز ده بس، والسحابة تفضل زي ما هي.";
     p2.style.cssText="margin-top:8px;opacity:.85";

@@ -99,7 +99,7 @@ const overlaps = (a, b) => !!a && !!b && a.left < b.right && b.left < a.right &&
   check('الشريط نزل تحت شريط وضع المالك بالقياس', !!v.ownerBar && v.badge.top >= v.ownerBar.bottom + 5, 'badge.top=' + (v.badge && v.badge.top) + ' owner.bottom=' + (v.ownerBar && v.ownerBar.bottom));
   check('الشريط مش راكب على زر «نهاية اليوم (تقفيل الدرج)»', !!v.endDay && !overlaps(v.badge, v.endDay), 'badge=' + JSON.stringify(rect(v.badge)) + ' endDay=' + JSON.stringify(rect(v.endDay)));
   check('tooltip فيه آخر خطأ بالنص', /آخر خطأ: Failed to fetch/.test(v.title || ''), v.title);
-  check('tooltip فيه رقم النسخة', /النسخة: v111/.test(v.title || ''), v.title);
+  check('tooltip فيه رقم النسخة', /النسخة: v\d+/.test(v.title || ''), v.title);
   await p.evaluate(() => { const b = document.getElementById('vetora-net-badge'); b.click(); });
   await new Promise((r) => setTimeout(r, 300));
   const v2 = await read(p);
