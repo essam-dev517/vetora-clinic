@@ -7,6 +7,10 @@
         var t = document.createElement("div");
         t.style.cssText = "position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#7f1d1d;color:#fff;padding:12px 18px;border-radius:12px;font:700 13px system-ui;z-index:100000;box-shadow:0 8px 30px rgba(0,0,0,.5)";
         t.textContent = msg;
+        try {
+          if (window.__vetoraBottom) window.__vetoraBottom.raise(t);
+        } catch (e) {
+        }
         document.body.appendChild(t);
         setTimeout(function() {
           t.remove();
@@ -57,6 +61,10 @@
           });
         };
         document.body.appendChild(b);
+        try {
+          if (window.__vetoraBottom) window.__vetoraBottom.add(b, 4);
+        } catch (e) {
+        }
       }, readOnlyTxt2 = function(txt) {
         for (var i = 0; i < READOK.length; i++) {
           if (txt.indexOf(READOK[i]) >= 0) return true;

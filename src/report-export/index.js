@@ -134,8 +134,10 @@
     var t=document.getElementById('vt-exp-toast');
     if(!t){t=document.createElement('div');t.id='vt-exp-toast';
       t.style.cssText='position:fixed;bottom:70px;left:16px;z-index:10001;background:#0B2545;color:#E6F1FF;border:1px solid #1E498A;border-radius:10px;padding:8px 12px;font:800 12px system-ui';
-      document.body.appendChild(t);}
+      document.body.appendChild(t);
+      try{if(window.__vetoraBottom)window.__vetoraBottom.add(t,2)}catch(e){}}
     t.textContent=msg; t.style.display='block';
+    try{if(window.__vetoraBottom)window.__vetoraBottom.reflow()}catch(e){}
     setTimeout(function(){try{t.style.display='none'}catch(e){}},2600);
   }
   var bar=null;
@@ -167,6 +169,7 @@
         try{ navigator.clipboard.writeText(b.csv); toast('تم النسخ'); }catch(e){ toast('النسخ مش متاح'); }
       });
       document.body.appendChild(bar);
+      try{if(window.__vetoraBottom)window.__vetoraBottom.add(bar,1)}catch(e){}
     }
     bar.style.display='flex';
   }

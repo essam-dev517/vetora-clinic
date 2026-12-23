@@ -61,6 +61,10 @@
       }
     }, [el("span", { "data-role": "text", text })]);
     document.body.appendChild(chip);
+    try {
+      if (window.__vetoraBottom) window.__vetoraBottom.add(chip, 3);
+    } catch (e) {
+    }
     return info;
   }
   function start() {

@@ -29,6 +29,10 @@
           t.setAttribute("dir", "rtl");
           t.style.cssText = "position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#7f1d1d;color:#fff;padding:12px 18px;border-radius:12px;font:700 13px system-ui;z-index:100001;max-width:90vw;text-align:center";
           t.textContent = m;
+          try {
+            if (window.__vetoraBottom) window.__vetoraBottom.raise(t);
+          } catch (e) {
+          }
           document.body.appendChild(t);
           setTimeout(function() {
             try {
@@ -439,8 +443,7 @@
           } catch (e) {
           }
         }
-        var shift = document.getElementById("ro-on");
-        var bottom = shift ? "58px" : "14px";
+        var bottom = "14px";
         if (M.isOwner()) {
           var b = document.createElement("div");
           b.id = "vm-chip";
@@ -457,6 +460,10 @@
           b.appendChild(left);
           b.appendChild(ex);
           document.body.appendChild(b);
+          try {
+            if (window.__vetoraBottom) window.__vetoraBottom.add(b, 5);
+          } catch (e) {
+          }
           tick2();
         } else {
           var o = document.createElement("button");
@@ -466,6 +473,10 @@
           o.style.cssText = "position:fixed;bottom:" + bottom + ";left:14px;z-index:99997;background:#0b2447;color:#7CC7FF;border:1px solid #1E498A;border-radius:10px;padding:7px 11px;font:800 11px system-ui;cursor:pointer;opacity:.95";
           o.onclick = unlockPrompt2;
           document.body.appendChild(o);
+          try {
+            if (window.__vetoraBottom) window.__vetoraBottom.add(o, 5);
+          } catch (e) {
+          }
           var barOld = document.getElementById("vm-owner-bar");
           if (barOld) {
             try {

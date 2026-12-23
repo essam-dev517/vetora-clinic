@@ -7,7 +7,7 @@ function wr(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 function day(){var d=new Date();return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2)}
 function hhmm(){var d=new Date();return ("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2)}
 function pinRec(){return rd("vetora_admin_pin_v6",null)}
-function toast(m){try{var t=document.createElement("div");t.setAttribute("dir","rtl");t.style.cssText="position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#7f1d1d;color:#fff;padding:12px 18px;border-radius:12px;font:700 13px system-ui;z-index:100001;max-width:90vw;text-align:center";t.textContent=m;document.body.appendChild(t);setTimeout(function(){try{t.remove()}catch(e){}},3200)}catch(e){}}
+function toast(m){try{var t=document.createElement("div");t.setAttribute("dir","rtl");t.style.cssText="position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#7f1d1d;color:#fff;padding:12px 18px;border-radius:12px;font:700 13px system-ui;z-index:100001;max-width:90vw;text-align:center";t.textContent=m;try{if(window.__vetoraBottom)window.__vetoraBottom.raise(t)}catch(e){}document.body.appendChild(t);setTimeout(function(){try{t.remove()}catch(e){}},3200)}catch(e){}}
 function blocked(){return !!(document.getElementById("vt-login")||document.getElementById("vt-wscode")||document.getElementById("vt-firstrun"))}
 function reload(){try{location.reload()}catch(e){}}
 var ov=null;
@@ -190,8 +190,8 @@ function unlockPrompt(){pinDialog()}
 function chrome(){
   var old=document.getElementById("vm-owner");if(old){try{old.remove()}catch(e){}}
   var old2=document.getElementById("vm-chip");if(old2){try{old2.remove()}catch(e){}}
-  var shift=document.getElementById("ro-on");
-  var bottom=shift?"58px":"14px";
+  /* مكان الشريط مش رقم متخمّن: __vetoraBottom بيقيس شيب وضع العرض وتحته ويتحسب فوقه */
+  var bottom="14px";
   if(M.isOwner()){
     var b=document.createElement("div");
     b.id="vm-chip";b.setAttribute("dir","rtl");
@@ -203,6 +203,7 @@ function chrome(){
     ex.onclick=function(){M.lock("exit")};
     b.appendChild(left);b.appendChild(ex);
     document.body.appendChild(b);
+    try{if(window.__vetoraBottom)window.__vetoraBottom.add(b,5)}catch(e){}
     tick();
   }else{
     /* وضع المالك بيتقفل مع أي تحديث صفحة، والشاشات اللي للمالك بتختفي من القايمة من غير
@@ -214,6 +215,7 @@ function chrome(){
     o.style.cssText="position:fixed;bottom:"+bottom+";left:14px;z-index:99997;background:#0b2447;color:#7CC7FF;border:1px solid #1E498A;border-radius:10px;padding:7px 11px;font:800 11px system-ui;cursor:pointer;opacity:.95";
     o.onclick=unlockPrompt;
     document.body.appendChild(o);
+    try{if(window.__vetoraBottom)window.__vetoraBottom.add(o,5)}catch(e){}
     var barOld=document.getElementById("vm-owner-bar");if(barOld){try{barOld.remove()}catch(e){}}
     var bar=document.createElement("div");
     bar.id="vm-owner-bar";
