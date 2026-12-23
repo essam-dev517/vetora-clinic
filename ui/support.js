@@ -5,7 +5,7 @@
   "use strict";
   var PROFILE_KEY = "vetora_clinic_profile_v5"; /* الرقم جوه ملف العيادة: كائن موجود ومتزامن على main وshared */
   var LOG_KEY = "vetora_support_log_v1";       /* آخر ٥ رسايل، على الجهاز بس، مش بيتزامن */
-  var VER = "v116";
+  var VER = "v117";
 
   function rd(k, d) { try { var v = JSON.parse(localStorage.getItem(k) || "null"); return v == null ? d : v } catch (e) { return d } }
   function wr(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true } catch (e) { return false } }

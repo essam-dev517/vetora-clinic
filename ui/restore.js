@@ -7,30 +7,66 @@ var OBJ = [["shift","الوردية"],["clinicProfile","بيانات العيا�
 /* الفارق الحقيقي بين الملف واللي على الجهاز: الصفوف اللي على الجهاز ومش في الملف (هتضيع)،
    والصفوف اللي في الملف والجهاز شايلها كإنها اتشالت (هترجع). المقارنة بالمعرّف مش بالعدد:
    العدد ممكن يتساوى والصفوف مختلفة. */
+/* الحقول اللي مش محتوى: بتتغير لوحدها أو بتتكتب للتنظيم، واختلافها مش تعديل بشري.
+   القايمة مكتوبة صريحة بقصد — مفيش تجاهل تلقائي لأي حقل فيه "At" في اسمه، لأن ده هيخفي
+   تعديلات حقيقية (زي `at` بتاع الجرعة و`atMs` بتاع فتح الوردية). */
+var DIFF_IGNORE = {
+  id:1,           /* المعرّف نفسه */
+  foldedAt:1,     /* ختم بيتكتب على صف الفاتورة لما تتقفل في الوردية — تنظيم، مش تعديل */
+  createdAt:1,    /* وقت الإنشاء، مش بيتغير بعد كده */
+  updatedAt:1,    /* وقت التعديل نفسه — بنقارن المحتوى، فوجوده مش محتوى */
+  editedAt:1,     /* زي updatedAt */
+  editedFields:1  /* قايمة أسماء الحقول اللي اتعدلت، مش بيانات */
+};
+function stableStr(v){
+  if(v===null||typeof v!=="object") return JSON.stringify(v);
+  if(Array.isArray(v)){ var a=[]; for(var i=0;i<v.length;i++) a.push(stableStr(v[i])); return "["+a.join(",")+"]" }
+  var ks=Object.keys(v).sort(), parts=[];
+  for(var j=0;j<ks.length;j++) parts.push(JSON.stringify(ks[j])+":"+stableStr(v[ks[j]]));
+  return "{"+parts.join(",")+"}";
+}
+/* بصمة المحتوى: نفس دالة hash بتاعة الدمج لو موجودة، وإلا نسخة محلية مستقلة عن ترتيب المفاتيح */
+function contentHash(row){
+  var clean={};
+  for(var k in row){ if(!Object.prototype.hasOwnProperty.call(row,k)) continue; if(DIFF_IGNORE[k]) continue; clean[k]=row[k] }
+  try{
+    var off=window.__vetoraOffline;
+    if(off&&typeof off.hash==="function") return off.hash(clean);
+  }catch(e){}
+  return stableStr(clean);
+}
 function restoreDiff(data, cur, tomb){
   data=data||{}; cur=cur||{}; tomb=tomb||{};
-  var out=[], missTotal=0, backTotal=0;
+  var out=[], missTotal=0, backTotal=0, changedTotal=0;
   for(var i=0;i<ARR.length;i++){
     var k=ARR[i][0], lbl=ARR[i][1];
     var fileRows=Array.isArray(data[k])?data[k]:[];
     var devRows=Array.isArray(cur[k])?cur[k]:[];
     var inFile={}, dead={};
-    for(var a=0;a<fileRows.length;a++){var r=fileRows[a]; if(r&&r.id!=null) inFile[String(r.id)]=1}
+    for(var a=0;a<fileRows.length;a++){var r=fileRows[a]; if(r&&r.id!=null) inFile[String(r.id)]=r}
     var deadIds=Array.isArray(tomb[k])?tomb[k]:[];
     for(var b=0;b<deadIds.length;b++) dead[String(deadIds[b])]=1;
-    var missing=[], back=[];
-    for(var c=0;c<devRows.length;c++){var d=devRows[c]; if(d&&d.id!=null&&!inFile[String(d.id)]) missing.push(d)}
+    var missing=[], back=[], changed=[];
+    for(var c=0;c<devRows.length;c++){
+      var d=devRows[c];
+      if(!d||d.id==null) continue;
+      var inF=inFile[String(d.id)];
+      if(!inF){ missing.push(d); continue }
+      /* موجود في الاتنين: لو المحتوى مختلف، النسخة القديمة هتكتب فوق التعديل */
+      if(contentHash(inF)!==contentHash(d)) changed.push(d);
+    }
     for(var e=0;e<fileRows.length;e++){var f=fileRows[e]; if(f&&f.id!=null&&dead[String(f.id)]) back.push(f)}
-    if(missing.length||back.length) out.push({key:k,label:lbl,fileN:fileRows.length,devN:devRows.length,missing:missing,back:back});
-    missTotal+=missing.length; backTotal+=back.length;
+    if(missing.length||back.length||changed.length) out.push({key:k,label:lbl,fileN:fileRows.length,devN:devRows.length,missing:missing,back:back,changed:changed});
+    missTotal+=missing.length; backTotal+=back.length; changedTotal+=changed.length;
   }
-  return {rows:out,missingTotal:missTotal,backTotal:backTotal};
+  return {rows:out,missingTotal:missTotal,backTotal:backTotal,changedTotal:changedTotal};
 }
 /* صفوف التحذير: الفارق معدود لكل قسم، ومعاها إن فيه نسخة أمان وإزاي يرجعها */
 function restoreWarnRows(diff, wouldClear, fileAt){
   var wrows=[];
   (diff&&diff.rows||[]).forEach(function(r){
     if(r.missing.length) wrows.push([r.label,"عندك "+r.devN+" • الملف فيه "+r.fileN+" • "+r.missing.length+" مش في الملف","#fbbf24"]);
+    if(r.changed&&r.changed.length) wrows.push([r.label+" — هيرجع لإصدار أقدم",r.changed.length+" صف اتعدّل بعد النسخة وهيرجع لإصداره القديم — مش ضياع كامل","#fbbf24"]);
     if(r.back.length) wrows.push([r.label+" — هترجع","+"+r.back.length+" صف اتشالوا بعد الملف","#94a3b8"]);
   });
   (wouldClear||[]).forEach(function(lbl){ wrows.push([lbl,"الملف مفيهوش القسم ده خالص","#fbbf24"]) });
@@ -1269,14 +1305,20 @@ async function flow(file,doRestore){
   }
   var dl=function(){ downloadSnapshot(cur2) };
 
-  var lossTotal=diff.missingTotal+(wouldClear.length?1:0);
+  var lossTotal=diff.missingTotal+(diff.changedTotal||0)+(wouldClear.length?1:0);
   if(lossTotal>0){
     var wrows=restoreWarnRows(diff,wouldClear,fileAt);
-    var s2=await modal({title:"الملف ده هيمسح شغل موجود على جهازك",note:"ده الفارق الحقيقي بين الملف واللي عندك. أي حاجة مكتوب إنها مش في الملف هتتشال من الجهاز والسحابة، ومش هترجع.\nلو مش متأكد: إلغاء، أو نزّل نسخة الوضع الحالي الأول. ولو غلطت بعد كده، الوضع الحالي محفوظ في «النسخ التلقائية».",
+    /* الشرح بيتكتب على قد اللي حاصل فعلًا: رجوع لإصدار أقدم مش زي ضياع، فمش بنحط الشرحين مع بعض */
+    var noteLines=["ده الفارق الحقيقي بين الملف واللي عندك:"];
+    if(diff.missingTotal>0||wouldClear.length) noteLines.push("• «مش في الملف» = هتتشال خالص، ومش هترجع.");
+    if((diff.changedTotal||0)>0) noteLines.push("• «هيرجع لإصدار أقدم» = الصف موجود في الاتنين، بس اتعدّل بعد النسخة، فالتعديل هيرجع لشكله القديم — مش ضياع كامل.");
+    noteLines.push("لو مش متأكد: إلغاء، أو نزّل نسخة الوضع الحالي الأول. ولو غلطت بعد كده، الوضع الحالي محفوظ في «النسخ التلقائية».");
+    var s2=await modal({title:"الملف ده هيغيّر بيانات موجودة على جهازك",note:noteLines.join("\n"),
       rows:wrows,
-      buttons:[{label:"إلغاء",value:"cancel"},{label:"نزّل نسخة الوضع الحالي",value:"dl",download:dl},{label:"رجّع الملف ده وأنا فاهم إن اللي بعده هيضيع",value:"wipe",danger:true}]});
+      buttons:[{label:"إلغاء",value:"cancel"},{label:"نزّل نسخة الوضع الحالي",value:"dl",download:dl},
+        {label:(diff.missingTotal||wouldClear.length)?"رجّع الملف ده وأنا فاهم إن اللي بعده هيضيع":"رجّع الملف ده وأنا فاهم إن التعديلات هترجع لإصدار أقدم",value:"wipe",danger:true}]});
     if(s2.value!=="wipe")return;
-    try{ window.__vetoraRestoreMeta=Object.assign({},window.__vetoraRestoreMeta||{},{numbers:{missing:diff.missingTotal,back:diff.backTotal,rows:diff.rows.map(function(r){return r.label+":"+r.missing.length})}}) }catch(e){}
+    try{ window.__vetoraRestoreMeta=Object.assign({},window.__vetoraRestoreMeta||{},{numbers:{missing:diff.missingTotal,changed:diff.changedTotal||0,back:diff.backTotal,rows:diff.rows.map(function(r){return r.label+":"+r.missing.length+(r.changed&&r.changed.length?"/"+r.changed.length:"")})}}) }catch(e){}
   }else{
     var s3=await modal({title:"جاهز للاستعادة",note:"الملف فيه كل اللي على جهازك (مفيش صف هيتشال). نسخة أمان من الوضع الحالي اتحفظت على الجهاز — لو غلطت، ارجعها من الإعدادات ← النسخ التلقائية.",
       rows:[["الملف",ageText(fileAt),"#34d399"],["الفرق","مفيش صف على جهازك مش في الملف","#34d399"]],
