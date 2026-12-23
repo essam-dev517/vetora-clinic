@@ -25141,10 +25141,29 @@ function bb({
       );
     },
     __shortages = () => {
-      const out = [];
-      s.forEach((ue) => {
-        const Jr = t.filter((rr) => rr.productId === ue.id);
-        if (Jr.length === 0) return;
+      /* الفحص بيتلف على بنود السلة مش على أصناف المخزن: بند اتشال صنفه من المخزن بعد ما
+         اتحط في السلة كان بيعدّي من غير أي حساب، والفاتورة تصدر من غير حركة مخزن. */
+      const out = [],
+        __seen = {};
+      t.forEach((__l) => {
+        const __pid = __l && __l.productId;
+        if (!__pid || __seen[__pid]) return;
+        __seen[__pid] = 1;
+        const Jr = t.filter((rr) => rr.productId === __pid),
+          ue = s.find((x) => x.id === __pid);
+        if (!ue) {
+          const __goneN = Jr.reduce((rr, Qr) => rr + __lineDeduct(Qr), 0);
+          out.push({
+            id: __pid,
+            name: String((__l && __l.name) || "بند"),
+            unit: String((__l && __l.unitLabel) || "وحدة"),
+            need: Number(__goneN.toFixed(2)),
+            avail: 0,
+            short: Number(__goneN.toFixed(2)),
+            gone: !0,
+          });
+          return;
+        }
         const Tt = Jr.reduce((rr, Qr) => rr + __lineDeduct(Qr), 0),
           av = Number(ue.quantity || 0);
         if (Tt > av + 1e-9)
@@ -25165,14 +25184,24 @@ function bb({
       });
       return out;
     },
-    __shortMsg = (sh) =>
-      "المخزون مش كافي — " +
-      sh
-        .slice(0, 3)
-        .map((x) => `${x.name}: المتاح ${x.avail} ${x.unit} والمطلوب ${x.need}`)
-        .join(" • ") +
-      (sh.length > 3 ? ` (+${sh.length - 3} صنف كمان)` : "") +
-      "";
+    __shortMsg = (sh) => {
+      const __goneN = sh.filter((x) => x.gone).length;
+      return (
+        (__goneN === sh.length
+          ? "بند مش موجود في المخزن — "
+          : "المخزون مش كافي — ") +
+        sh
+          .slice(0, 3)
+          .map((x) =>
+            x.gone
+              ? `${x.name}: مش موجود في المخزن والمطلوب ${x.need} ${x.unit}`
+              : `${x.name}: المتاح ${x.avail} ${x.unit} والمطلوب ${x.need}`,
+          )
+          .join(" • ") +
+        (sh.length > 3 ? ` (+${sh.length - 3} صنف كمان)` : "") +
+        ""
+      );
+    };
   const [y, b] = E.useState("الكل"),
     [w, x] = E.useState(""),
     [p, f] = E.useState("كاش"),
@@ -25331,7 +25360,30 @@ function bb({
         m(`تمت إضافة ${q.name} للفاتورة`));
     },
     Q = (S) => {
-      (S.preventDefault(), !(!T || !ve) && (W(T, H, Number(ve)), $(""), P("")));
+      S.preventDefault();
+      const __nm = String(T || "").trim(),
+        __p = Number(ve);
+      if (!__nm) {
+        m("اكتب اسم البند الأول", "error");
+        return;
+      }
+      if (!isFinite(__p) || __p <= 0) {
+        m("السعر لازم يكون أكبر من صفر — اكتب السعر اللي هتحاسب بيه العميل", "error");
+        return;
+      }
+      W(__nm, H, __p);
+      /* بند خارج المخزن: مش بيخصم من المخزن، فبيتسجل عشان يبان في سجل الرقابة */
+      try {
+        __audit &&
+          __audit(
+            "بند مخصص",
+            "المخزن",
+            `بند خارج المخزن: ${__nm} • ${__p} ج.م • ${H}`,
+            "info",
+          );
+      } catch (__e) {}
+      $("");
+      P("");
     },
     __dupFind = () => {
       try {
@@ -25515,13 +25567,16 @@ function bb({
     __issueFinish = () => {
       const __sh2 = __shortages();
       if (__sh2.length) {
-        const __msg = __shortMsg(__sh2);
+        const __msg = __shortMsg(__sh2),
+          __anyGone = __sh2.some((x) => x.gone);
         m(__msg, "error");
         if (__pin)
           __pin(
-            "تجاوز المخزون؟",
+            __anyGone ? "بند مش موجود في المخزن — تكمل؟" : "تجاوز المخزون؟",
             __msg +
-              " — التجاوز للمالك بس وبيتسجل في سجل الرقابة، والمخزون هيبقى بالسالب.",
+              (__anyGone
+                ? " — البند ده مش موجود في المخزن، فمش هيتخصم منه حاجة. التجاوز للمالك بس وبيتسجل في سجل الرقابة."
+                : " — التجاوز للمالك بس وبيتسجل في سجل الرقابة، والمخزون هيبقى بالسالب."),
             () => __issueCore(!0),
           );
         return;
