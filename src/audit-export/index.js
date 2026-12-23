@@ -1,7 +1,22 @@
 /* ---------- audit log export: CSV of the trail, exactly what the screen shows ---------- */
 (function(){
   var KEY='vetora_audit_log_v5';
-  function esc(t){return '"'+String(t==null?'':t).replace(/"/g,'""')+'"'}
+  /* CSV injection: a cell that starts with = + - @ (or a tab/CR) runs as a formula in
+     Excel/Sheets. A real number stays a number; anything else that looks like a formula gets a
+     leading apostrophe so the sheet shows it as text. */
+  function safeCell(v){
+    var s=String(v==null?'':v);
+    var t=s.replace(/^[ \t\r]+/,'');
+    if(!t) return s;
+    if(/^[=+@]/.test(t)) return "'"+s;
+    if(t.charAt(0)==='-'){
+      if(/^-\d+(\.\d+)?$/.test(t)) return s;
+      return "'"+s;
+    }
+    if(/^[\t\r]/.test(s)) return "'"+s;
+    return s;
+  }
+  function esc(t){return '"'+safeCell(t).replace(/"/g,'""')+'"'}
   function stamp(){
     var d=new Date();
     function p(n){return ('0'+n).slice(-2)}

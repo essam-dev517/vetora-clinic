@@ -44,8 +44,20 @@
       }
       return res;
     }
+    function safeCell(v) {
+      var s = String(v == null ? "" : v);
+      var t = s.replace(/^[ \t\r]+/, "");
+      if (!t) return s;
+      if (/^[=+@]/.test(t)) return "'" + s;
+      if (t.charAt(0) === "-") {
+        if (/^-\d+(\.\d+)?$/.test(t)) return s;
+        return "'" + s;
+      }
+      if (/^[\t\r]/.test(s)) return "'" + s;
+      return s;
+    }
     function esc(t) {
-      return '"' + String(t).replace(/"/g, '""') + '"';
+      return '"' + safeCell(t).replace(/"/g, '""') + '"';
     }
     function stamp() {
       var d = /* @__PURE__ */ new Date();
