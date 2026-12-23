@@ -5,7 +5,7 @@
   "use strict";
   var PROFILE_KEY = "vetora_clinic_profile_v5"; /* الرقم جوه ملف العيادة: كائن موجود ومتزامن على main وshared */
   var LOG_KEY = "vetora_support_log_v1";       /* آخر ٥ رسايل، على الجهاز بس، مش بيتزامن */
-  var VER = "v110";
+  var VER = "v111";
 
   function rd(k, d) { try { var v = JSON.parse(localStorage.getItem(k) || "null"); return v == null ? d : v } catch (e) { return d } }
   function wr(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true } catch (e) { return false } }
@@ -63,7 +63,7 @@
   function message(text) {
     var lines = [
       "مشكلة من " + clinicName(),
-      "الكود: …" + wsTail() + " · النسخة: " + VER + " · " + stamp(),
+      "الكود: …" + wsTail() + " · النسخة: " + (window.__vetoraVersion || VER) + " · " + stamp(),
       "الجهاز: …" + devTail() + " · الشاشة: " + screenName(),
     ];
     if (lastErr) lines.push("آخر خطأ: " + lastErr);
@@ -89,7 +89,16 @@
   }
   var ov = null;
   function close() { if (ov) { try { ov.remove() } catch (e) {} ov = null } }
-  function topPad() { return document.getElementById("vm-owner-bar") ? "124px" : "52px" }
+  /* نفس قياس الشريط الأعلى: مفيش رقم ثابت، بنقيس آخر شريط ظاهر فوق ونقعد تحته */
+  function baseTop() {
+    var b = 8;
+    try {
+      if (typeof window.__vetoraTopOffset === "function") b = window.__vetoraTopOffset();
+      else b = document.getElementById("vm-owner-bar") ? 84 : 8;
+    } catch (e) { b = document.getElementById("vm-owner-bar") ? 84 : 8 }
+    return b;
+  }
+  function topPad() { return (baseTop() + 44) + "px" }
   function open() {
     close();
     if (!phoneRec()) { askOwner(); return }
@@ -178,7 +187,7 @@
   function chrome() {
     var owner = false;
     try { owner = !!(window.__vetoraMode && window.__vetoraMode.isOwner && window.__vetoraMode.isOwner()) } catch (e) { owner = false }
-    var top = document.getElementById("vm-owner-bar") ? "84px" : "8px";
+    var top = baseTop() + "px";
     var help = document.getElementById("vt-help-btn");
     if (phoneRec()) {
       if (!help) mk("vt-help-btn", "مشكلة؟", top, "", "14px", open);
@@ -186,7 +195,8 @@
     } else if (help) { try { help.remove() } catch (e) {} }
     var ph = document.getElementById("vt-support-btn");
     if (owner) {
-      if (!ph) mk("vt-support-btn", "رقم الدعم", "124px", "14px", "", askOwner);
+      if (!ph) mk("vt-support-btn", "رقم الدعم", (baseTop() + 68) + "px", "14px", "", askOwner);
+      else ph.style.top = (baseTop() + 68) + "px";
     } else if (ph) { try { ph.remove() } catch (e) {} }
   }
   function url(text) { return 'https://wa.me/' + phone() + '?text=' + encodeURIComponent(message(text)) }
@@ -210,6 +220,7 @@
     lastError: function () { return lastErr },
   };
   try { window.addEventListener("vetora-mode-changed", chrome) } catch (e) {}
+  try { window.addEventListener("vetora-top-changed", chrome) } catch (e) {}
   try { window.addEventListener("load", function () { setTimeout(chrome, 700) }) } catch (e) {}
   try { if (document.readyState !== "loading") setTimeout(chrome, 900) } catch (e) {}
 })();

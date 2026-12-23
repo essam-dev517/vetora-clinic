@@ -140,6 +140,11 @@
   }
 
   /* الزر بيظهر في وضع المالك بس — الدفتر ده مش شاشة عيادة */
+  function baseTop() {
+    var base = 8;
+    try { base = (typeof window.__vetoraTopOffset === "function") ? window.__vetoraTopOffset() : (document.getElementById("vm-owner-bar") ? 84 : 8) } catch (e) { base = 8 }
+    return base;
+  }
   function chrome() {
     var on = false;
     try { on = !!(window.__vetoraMode && window.__vetoraMode.isOwner && window.__vetoraMode.isOwner()) } catch (e) { on = false }
@@ -149,10 +154,12 @@
       b.id = "vt-subs-btn";
       b.setAttribute("dir", "rtl");
       b.textContent = "العيادات والاشتراكات";
-      b.style.cssText = "position:fixed;top:84px;left:14px;z-index:99996;background:#0b2447;color:#7CC7FF;border:1px solid #1E498A;border-radius:10px;padding:7px 11px;font:800 11px system-ui;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.35)";
+      b.style.cssText = "position:fixed;top:" + (baseTop() + 34) + "px;left:14px;z-index:99996;background:#0b2447;color:#7CC7FF;border:1px solid #1E498A;border-radius:10px;padding:7px 11px;font:800 11px system-ui;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.35)";
       b.onclick = open;
       try { document.body.appendChild(b) } catch (e) {}
     }
+    /* الشريط بيتحرك لما يظهر شريط أعلى جديد: الزر بيتبع نفس القياس بدل ما يقعد فوقه */
+    if (on && b) { try { b.style.top = (baseTop() + 34) + "px" } catch (e) {} }
     if (!on && b) { try { b.remove() } catch (e) {} }
     if (!on && ov) close();
   }
@@ -163,6 +170,7 @@
     daysLeft: left,
   };
   try { window.addEventListener("vetora-mode-changed", chrome) } catch (e) {}
+  try { window.addEventListener("vetora-top-changed", chrome) } catch (e) {}
   try { window.addEventListener("load", function () { setTimeout(chrome, 600) }) } catch (e) {}
   try { if (document.readyState !== "loading") setTimeout(chrome, 800) } catch (e) {}
 })();
