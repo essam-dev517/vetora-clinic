@@ -631,13 +631,16 @@ window.__vetoraBackupNotice=backupNotice;
     host.style.cssText="position:fixed;inset:0;z-index:100020;display:flex;align-items:center;justify-content:center;background:rgba(2,6,23,.72);padding:16px";
     var box=document.createElement("div");
     box.style.cssText="max-width:440px;width:100%;background:#1c1917;border:1px solid rgba(245,158,11,.65);border-radius:16px;padding:16px;color:#fef3c7;font:700 13px/1.9 system-ui;box-shadow:0 20px 50px rgba(0,0,0,.5)";
+    var __unconfirmed=!!(__pr&&__pr.confirmed!==true&&__pr.force!==true);
     var h=document.createElement("div");
-    h.textContent="الاستعادة مستنية موافقتك";
+    h.textContent=__unconfirmed?"فيه استعادة معلّقة على الجهاز ده":"الاستعادة مستنية موافقتك";
     h.style.cssText="font:800 15px system-ui;color:#fbbf24;margin-bottom:8px";
     var p=document.createElement("div");
     var __pr=null;
     try{ __pr=window.__vetoraOffline&&window.__vetoraOffline.pendingReplace?window.__vetoraOffline.pendingReplace():null }catch(e){ __pr=null }
-    p.textContent=(__pr&&__pr.why==="unknown")
+    p.textContent=__unconfirmed
+      ? "الاستعادة دي معلّقة على الجهاز من غير ما حد يأكّدها، ومش هتتنفذ لوحدها. لو كمّلتها، صف السحابة هيتبدّل بالنسخة اللي على الجهاز — أي شغل اتسجل على جهاز تاني بعد النسخة هيتشال ومش هيرجع. ولو مش انت اللي طلبتها، الغيها: بياناتك هتترفع زي ما هي من غير أي استبدال."
+      : (__pr&&__pr.why==="unknown")
       ? "الملف ده مش مكتوب فيه تاريخ النسخة، فمش قادرين نتأكد إن السحابة اتغيرت بعده ولا لأ. لو كمّلت، أي شغل اتسجل بعد النسخة هيتشال ومش هيرجع."
       : "في شغل اتسجل على جهاز تاني بعد ما النسخة الاحتياطية دي اتاخدت. لو كمّلت الاستعادة، الشغل ده هيتشال من السحابة ومش هيرجع.";
     var p2=document.createElement("div");
@@ -659,7 +662,15 @@ window.__vetoraBackupNotice=backupNotice;
     /* "keep it on the device": the card stays away for this page instead of popping back on
        every sync tick. The device stays pending, and the next time the page opens it asks again. */
     no.onclick=function(){ held=true; host.remove() };
-    row.appendChild(yes); row.appendChild(no);
+    var cancel=document.createElement("button");
+    cancel.textContent="الغِها — ارفع بياناتي زي ما هي";
+    cancel.style.cssText="flex:1;min-width:190px;background:#0b2447;color:#7CC7FF;border:1px solid #1E498A;border-radius:10px;padding:10px;font:800 13px system-ui;cursor:pointer";
+    cancel.onclick=function(){
+      try{ if(window.__vetoraOffline && window.__vetoraOffline.cancelPendingReplace) window.__vetoraOffline.cancelPendingReplace() }catch(e){}
+      host.remove();
+      try{ window.dispatchEvent(new CustomEvent("vetora-toast",{detail:{t:"تمام — الاستعادة المعلّقة اتشالت، وبياناتك هتترفع زي ما هي",k:"ok"}})) }catch(e){}
+    };
+    row.appendChild(yes); row.appendChild(no); row.appendChild(cancel);
     box.appendChild(h); box.appendChild(p); box.appendChild(p2); box.appendChild(row);
     host.appendChild(box);
     document.body.appendChild(host);
