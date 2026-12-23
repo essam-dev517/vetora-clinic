@@ -2169,7 +2169,7 @@
   /* الشريط (مؤشر الرفع) ما يقعدش فوق أي شريط أو زر فوق: بنقيس آخر حد سفلي ظاهر في الشريط
      الأعلى (وضع المالك، شريط الجهاز للعرض، إشعار الاستعادة، شريط المزامنة، أزرار الدعم
      والاشتراكات) وبننزل تحته. مفيش رقم ثابت: 84px كانت بتعرف وضع المالك لوحده. */
-  var APP_VER = 'v113';
+  var APP_VER = 'v114';
   try { window.__vetoraVersion = APP_VER } catch (e0) {}
   function badgeSpan() {
     var w = 320;
@@ -3272,11 +3272,17 @@
     } catch (e) { return -1 }
   }
   function auditRestore() {
+    /* أرقام الفارق اللي المستخدم شافها قبل ما يأكد: تتسجل مع الاستعادة نفسها */
+    var extra = '';
+    try {
+      var nm = window.__vetoraRestoreMeta && window.__vetoraRestoreMeta.numbers;
+      if (nm) extra = ' — صفوف مش في الملف: ' + String(nm.missing || 0) + (nm.rows && nm.rows.length ? ' (' + nm.rows.join(' · ') + ')' : '');
+    } catch (e) {}
     return auditAppend({
       idSuffix: 'restore',
       actionType: 'استعادة نسخة احتياطية',
       target: 'قاعدة البيانات',
-      details: 'استبدال كامل للبيانات من ملف النسخة الاحتياطية — أي صف مش في الملف اتشال',
+      details: 'استبدال كامل للبيانات من ملف النسخة الاحتياطية — أي صف مش في الملف اتشال' + extra,
       severity: 'warning'
     });
   }
