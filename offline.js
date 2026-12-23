@@ -1738,9 +1738,33 @@
     return n;
   }
 
+  /* استعادة معلّقة مش مؤكدة من صاحب الجهاز: ما تتنفذش لوحدها. الشغل ده هو اللي بيحط
+     * pendingReplace (استعادة من ملف أو مسح)؛ لو الفلاج اتكتب من غير ما حد يأكّد، أو من نسخة
+     * قديمة مش شايلة `confirmed`، بنوقف ونسأل بدل ما نستبدل صف السحابة بحاجة محدش طلبها. */
+  function unconfirmedReplace() {
+    var pr = meta && meta.pendingReplace;
+    if (!pr) return false;
+    return !(pr.confirmed === true || pr.force === true);
+  }
+  function refuseUnconfirmed() {
+    var msg = 'فيه استعادة معلّقة على الجهاز ده من غير تأكيد — مش هتتنفذ لوحدها. افتح «النسخ الاحتياطي والاستعادة» واختار: كمّلها، أو الغيها.';
+    setLastError(msg);
+    meta.dirty = true;
+    try { saveMeta() } catch (eU) {}
+    try { setState('pending') } catch (eU) {}
+    try {
+      window.dispatchEvent(new CustomEvent('vetora-restore-conflict', {
+        detail: { unconfirmed: true, at: (meta.pendingReplace && meta.pendingReplace.at) || null }
+      }));
+    } catch (eU) {}
+    var err = new Error(msg);
+    err.restoreConflict = true;
+    return err;
+  }
   async function pushWithRetry(source, branch, opts) {
     branch = branch || BRANCH;
     var shared = branch === BRANCH_SHARED;
+    if (opts && opts.restore && unconfirmedReplace()) throw refuseUnconfirmed();
     if (!meta.baseS) meta.baseS = { a: {}, o: {}, q: {} };
     var base = shared ? meta.baseS : meta.base;
     var __deducted = false;
@@ -1828,6 +1852,7 @@
         /* One call writes both rows or neither (docs/restore-all-or-nothing.md). The two writes
          * this replaced could leave the owner row restored while the shared row still carried the
          * wipe's deletions, and the next device that read the two deleted the restore. */
+        if (unconfirmedReplace()) throw refuseUnconfirmed();
         var __rb = await restoreBoth(source);
         if (__rb.ok) {
           delete meta.pendingReplace;
@@ -2136,7 +2161,7 @@
   /* الشريط (مؤشر الرفع) ما يقعدش فوق أي شريط أو زر فوق: بنقيس آخر حد سفلي ظاهر في الشريط
      الأعلى (وضع المالك، شريط الجهاز للعرض، إشعار الاستعادة، شريط المزامنة، أزرار الدعم
      والاشتراكات) وبننزل تحته. مفيش رقم ثابت: 84px كانت بتعرف وضع المالك لوحده. */
-  var APP_VER = 'v111';
+  var APP_VER = 'v112';
   try { window.__vetoraVersion = APP_VER } catch (e0) {}
   function badgeSpan() {
     var w = 320;
@@ -2805,6 +2830,8 @@
       if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
         throw new Error('ملف النسخة الاحتياطية مش صالح');
       }
+      /* مصدر الفلاج: مسح ولا استعادة من ملف — بيتسجل معاه عشان يبان بعد كده */
+      var __isWipePayload = !!(payload && payload.__wipeMeta && payload.__wipeMeta.at);
       /* دفتر اشتراكات العيادات بتاع صاحب البرنامج مش بيانات عيادة: ملف نسخة اتعمل قبل ما
          الدفتر ده يوجد ما يمسحهوش. لو الملف مش شايله، القائمة اللي على الجهاز تفضل زي ما هي. */
       if (!Object.prototype.hasOwnProperty.call(payload, 'subscriptions')) {
@@ -2960,7 +2987,7 @@
         /* the file is the device's truth, not the cloud's: mark the push that is owed so the
            next sync writes it as a whole replace instead of merging it with what the cloud
            still holds (which brought every restored-away row straight back) */
-        meta.pendingReplace = { at: Date.now(), backupAt: __backupAt || null };
+        meta.pendingReplace = { at: Date.now(), backupAt: __backupAt || null, src: __isWipePayload ? 'wipe' : 'restore' };
         lastError = '';
         saveMeta();
         setState('pending');
@@ -2987,7 +3014,8 @@
           backupAt: __backupAt || null,
           conflict: true,
           cloudAt: row ? row.updated_at : null,
-          why: __backupAt ? 'moved' : 'unknown'
+          why: __backupAt ? 'moved' : 'unknown',
+          src: __isWipe ? 'wipe' : 'restore'
         };
         setLastError('الاستعادة مستنية موافقتك: السحابة اتغيرت بعد النسخة دي');
         try { saveMeta() } catch (e5) {}
@@ -3018,7 +3046,7 @@
         meta.dirty = true;
         /* the file is on this device and the cloud is unchanged: the push is owed, and it must
            not read its own retry as someone else's write */
-        meta.pendingReplace = { at: Date.now(), backupAt: Date.now() };
+        meta.pendingReplace = { at: Date.now(), backupAt: Date.now(), src: __isWipe ? 'wipe' : 'restore' };
         if (__rb2.kind === 'moved') meta.pendingReplace.conflict = true;
         try { saveMeta(); } catch (e7) {}
         setState(online() ? 'error' : 'pending');
@@ -3529,6 +3557,7 @@
     confirmReplace: function () {
       if (!meta.pendingReplace) return false;
       meta.pendingReplace.force = true;
+      meta.pendingReplace.confirmed = true;
       meta.pendingReplace.confirmedAt = Date.now();
       /* what he agreed to is the write in front of him, not every retry after it: the moment he
          pressed it is kept, so a write that lands later is seen as someone's work */
@@ -3539,6 +3568,18 @@
       return true;
     },
     pendingReplace: function () { return meta.pendingReplace || null; },
+    /* مش استعادة هو طلبها: بنشيل الفلاج وبنرفع حالة الجهاز زي ما هي (دمج عادي، مش استبدال) */
+    cancelPendingReplace: function () {
+      try {
+        delete meta.pendingReplace;
+        meta.dirty = true;
+        saveMeta();
+        setLastError('');
+        try { setState('pending') } catch (eC) {}
+        try { syncNow('restore-cancelled') } catch (eC) {}
+        return true;
+      } catch (e) { return false }
+    },
     auditRestore: auditRestore,
     auditAppend: auditAppend,
     token: token,
