@@ -88,3 +88,22 @@ shared row was not touched either.
 behaviour on the same path: when the cloud cannot confirm it holds a copy, the wipe refuses to start
 rather than deleting a clinic's records with no way back. If the wipe path is ever refactored, this
 property must survive — it is the last line before data loss.
+
+## Floating bottom chips cover the page on a phone
+
+**Found:** Dec 23, on the v118 build, at 430×900 while fixing the bottom-left overlap.
+
+On a phone-width screen the fixed bottom furniture — the device chip «قفل الجهاز (عرض فقط)», the
+backup chip, the owner-mode chip, and the export bar with its three buttons — takes roughly a third
+of the screen and sits on top of the page content: the search field and the category row
+(«الكل» / «دراي فود» / «سوفت…») are covered while the cashier is open.
+
+This is **not** the overlap that was just fixed. Nothing lands on anything else now: the stack
+measures real heights and `tests/app/bottom-stack.mjs` proves zero overlap at both 1280 and 430.
+The remaining problem is that there is too much furniture for a small screen.
+
+**Decision needed (product, not technical):** on a phone, should the chips shrink to one icon that
+opens a small sheet, or stay hidden until the page is idle/scrolled? The owner's own device is a
+phone, so this hits him first, and it is a layout decision he should make rather than one to guess.
+
+**Not in v118.** v118 is held until after the clinic's first real day; this is its own round.
