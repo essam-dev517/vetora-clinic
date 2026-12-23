@@ -4,6 +4,57 @@
 var SNAP = "vetora_restore_snapshot_v1";
 var ARR = [["movements","سجل الحركات المالية"],["clients","العملاء"],["inventory","المخزن"],["sales","الفواتير"],["expenses","المصاريف"],["grooming","الجرومينج"],["payables","الفلوس اللي علينا"],["staffList","الموظفين"],["auditLogs","سجل الرقابة"],["wasteLogs","الهالك"],["instapayPurchases","مشتريات إنستاباي"],["petSpecies","أنواع الحيوانات"]];
 var OBJ = [["shift","الوردية"],["clinicProfile","بيانات العيادة"]];
+/* الفارق الحقيقي بين الملف واللي على الجهاز: الصفوف اللي على الجهاز ومش في الملف (هتضيع)،
+   والصفوف اللي في الملف والجهاز شايلها كإنها اتشالت (هترجع). المقارنة بالمعرّف مش بالعدد:
+   العدد ممكن يتساوى والصفوف مختلفة. */
+function restoreDiff(data, cur, tomb){
+  data=data||{}; cur=cur||{}; tomb=tomb||{};
+  var out=[], missTotal=0, backTotal=0;
+  for(var i=0;i<ARR.length;i++){
+    var k=ARR[i][0], lbl=ARR[i][1];
+    var fileRows=Array.isArray(data[k])?data[k]:[];
+    var devRows=Array.isArray(cur[k])?cur[k]:[];
+    var inFile={}, dead={};
+    for(var a=0;a<fileRows.length;a++){var r=fileRows[a]; if(r&&r.id!=null) inFile[String(r.id)]=1}
+    var deadIds=Array.isArray(tomb[k])?tomb[k]:[];
+    for(var b=0;b<deadIds.length;b++) dead[String(deadIds[b])]=1;
+    var missing=[], back=[];
+    for(var c=0;c<devRows.length;c++){var d=devRows[c]; if(d&&d.id!=null&&!inFile[String(d.id)]) missing.push(d)}
+    for(var e=0;e<fileRows.length;e++){var f=fileRows[e]; if(f&&f.id!=null&&dead[String(f.id)]) back.push(f)}
+    if(missing.length||back.length) out.push({key:k,label:lbl,fileN:fileRows.length,devN:devRows.length,missing:missing,back:back});
+    missTotal+=missing.length; backTotal+=back.length;
+  }
+  return {rows:out,missingTotal:missTotal,backTotal:backTotal};
+}
+/* صفوف التحذير: الفارق معدود لكل قسم، ومعاها إن فيه نسخة أمان وإزاي يرجعها */
+function restoreWarnRows(diff, wouldClear, fileAt){
+  var wrows=[];
+  (diff&&diff.rows||[]).forEach(function(r){
+    if(r.missing.length) wrows.push([r.label,"عندك "+r.devN+" • الملف فيه "+r.fileN+" • "+r.missing.length+" مش في الملف","#fbbf24"]);
+    if(r.back.length) wrows.push([r.label+" — هترجع","+"+r.back.length+" صف اتشالوا بعد الملف","#94a3b8"]);
+  });
+  (wouldClear||[]).forEach(function(lbl){ wrows.push([lbl,"الملف مفيهوش القسم ده خالص","#fbbf24"]) });
+  wrows.push(["الملف",ageText(fileAt),"#94a3b8"]);
+  wrows.push(["نسخة أمان من الوضع الحالي","اتحفظت على الجهاز — الإعدادات ← النسخ التلقائية","#34d399"]);
+  return wrows;
+}
+function ageText(at){
+  if(!at) return "الملف مش مكتوب فيه تاريخ";
+  var ms=Date.now()-at;
+  if(!(ms>0)) return "تاريخ الملف مش مفهوم";
+  var mins=Math.round(ms/60000);
+  if(mins<2) return "الملف اتعمل حالًا";
+  if(mins<60) return "الملف اتعمل قبل "+mins+" دقيقة";
+  var hrs=Math.round(mins/60);
+  if(hrs<24) return "الملف اتعمل قبل "+hrs+" ساعة";
+  var days=Math.floor(hrs/24), rest=hrs%24;
+  var word=days===1?"يوم":(days===2?"يومين":(days<=10?"أيام":"يوم"));
+  var head=days===2?("قبل يومين"):("قبل "+days+" "+word);
+  return "الملف اتعمل "+head+(rest?(" و"+rest+" ساعة"):"");
+}
+try{window.__vetoraRestoreDiff=restoreDiff}catch(e){}
+try{window.__vetoraRestoreWarnRows=restoreWarnRows}catch(e){}
+try{window.__vetoraRestoreAge=ageText}catch(e){}
 var LS = {movements:"vetora_movements_v1",clients:"vetora_clients_v5",inventory:"vetora_inventory_v5",sales:"vetora_sales_v5",expenses:"vetora_expenses_v5",grooming:"vetora_grooming_v5",payables:"vetora_payables_v5",staffList:"vetora_staff_v5",auditLogs:"vetora_audit_log_v5",wasteLogs:"vetora_waste_log_v5",instapayPurchases:"vetora_instapay_purchases_v5",petSpecies:"vetora_pet_species_v1",shift:"vetora_shift_v5",clinicProfile:"vetora_clinic_profile_v5"};
 
 function readJSON(k,d){try{var v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}}
@@ -1193,17 +1244,18 @@ async function flow(file,doRestore){
 
   var cur2=currentPayload();
   var wouldClear=[];
-  ARR.forEach(function(p){
-    var k=p[0],lbl=p[1];
-    var f=(data[k]||[]).length, c=Array.isArray(cur2[k])?cur2[k].length:0;
-    if(f===0&&c>0)wouldClear.push(lbl+" ("+c+")");
-  });
   OBJ.forEach(function(p){
     var k=p[0],lbl=p[1];
     var hasNow=cur2[k]&&typeof cur2[k]==="object";
     var hasFile=data[k]&&typeof data[k]==="object";
     if(hasNow&&!hasFile)wouldClear.push(lbl);
   });
+  /* الفارق الحقيقي، مش العمر ومش العدد لوحده */
+  var tomb={};
+  try{ var __m=window.__vetoraOffline&&window.__vetoraOffline.meta?window.__vetoraOffline.meta():null; tomb=(__m&&__m.tomb&&__m.tomb.ids)||{} }catch(e){ tomb={} }
+  var diff=restoreDiff(data,cur2,tomb);
+  var fileAt=0;
+  try{ fileAt=Date.parse(String((data.__backupMeta&&data.__backupMeta.at)||""))||0 }catch(e){ fileAt=0 }
 
   var snap=null;
   try{
@@ -1217,14 +1269,17 @@ async function flow(file,doRestore){
   }
   var dl=function(){ downloadSnapshot(cur2) };
 
-  if(wouldClear.length){
-    var s2=await modal({title:"تحذير: الملف ده هيشيل بيانات موجودة",note:"الملف ده فاضي في: "+wouldClear.join("، ")+".\nلو كمّلت، الحاجات دي هتتشال خالص من الجهاز والسحابة.",
-      rows:[["نسخة أمان من الوضع الحالي","اتحفظت على الجهاز","#34d399"]],
-      buttons:[{label:"إلغاء",value:"cancel"},{label:"نزّل نسخة الوضع الحالي",value:"dl",download:dl},{label:"أيوة، امسح واستعيد",value:"wipe",danger:true}]});
+  var lossTotal=diff.missingTotal+(wouldClear.length?1:0);
+  if(lossTotal>0){
+    var wrows=restoreWarnRows(diff,wouldClear,fileAt);
+    var s2=await modal({title:"الملف ده هيمسح شغل موجود على جهازك",note:"ده الفارق الحقيقي بين الملف واللي عندك. أي حاجة مكتوب إنها مش في الملف هتتشال من الجهاز والسحابة، ومش هترجع.\nلو مش متأكد: إلغاء، أو نزّل نسخة الوضع الحالي الأول. ولو غلطت بعد كده، الوضع الحالي محفوظ في «النسخ التلقائية».",
+      rows:wrows,
+      buttons:[{label:"إلغاء",value:"cancel"},{label:"نزّل نسخة الوضع الحالي",value:"dl",download:dl},{label:"رجّع الملف ده وأنا فاهم إن اللي بعده هيضيع",value:"wipe",danger:true}]});
     if(s2.value!=="wipe")return;
+    try{ window.__vetoraRestoreMeta=Object.assign({},window.__vetoraRestoreMeta||{},{numbers:{missing:diff.missingTotal,back:diff.backTotal,rows:diff.rows.map(function(r){return r.label+":"+r.missing.length})}}) }catch(e){}
   }else{
-    var s3=await modal({title:"جاهز للاستعادة",note:"نسخة أمان من الوضع الحالي اتحفظت على الجهاز.",
-      rows:[["الملف","اتفحص وجاهز","#34d399"]],
+    var s3=await modal({title:"جاهز للاستعادة",note:"الملف فيه كل اللي على جهازك (مفيش صف هيتشال). نسخة أمان من الوضع الحالي اتحفظت على الجهاز — لو غلطت، ارجعها من الإعدادات ← النسخ التلقائية.",
+      rows:[["الملف",ageText(fileAt),"#34d399"],["الفرق","مفيش صف على جهازك مش في الملف","#34d399"]],
       buttons:[{label:"إلغاء",value:"cancel"},{label:"نزّل نسخة الوضع الحالي",value:"dl",download:dl},{label:"ابدأ الاستعادة",value:"go",primary:true}]});
     if(s3.value!=="go")return;
   }
