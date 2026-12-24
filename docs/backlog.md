@@ -108,21 +108,22 @@ phone, so this hits him first, and it is a layout decision he should make rather
 
 **Not in v118.** v118 is held until after the clinic's first real day; this is its own round.
 
-## A cloud row written short loses the rows it left out
+## deletion-intent harness — closed, it runs green when seeded
 
-**Measured:** Dec 24, `MODE=filtered node tests/offline/deletion-intent.mjs` against the mock.
+**Checked:** Dec 24, all four modes against the mock, each with a fresh mock and `node
+tests/offline/seed.mjs` first.
 
-A device that posts the shared row with one sale missing — a filtered screen plus an unrelated
-expense change — wins: the cloud accepts the new row, the missing sale is **gone from the cloud**,
-and no tombstone records it (`rowSurvivedFilteredSave: false`, `tombstoneRecorded: false`).
+- `MODE=loss` — cloud and shared row kept all three sales, no tombstone, the device repaired itself
+- `MODE=delete` — the deleted sale left both rows, the others stayed, a tombstone was recorded, and
+  it stayed gone after a reload
+- `MODE=filtered` — the filtered save plus an unrelated expense kept `s3` (`rowSurvivedFilteredSave:
+  true`) and wrote no tombstone
+- `MODE=staged` — a cancelled marker kept the row with no tombstone, a confirmed one deleted it and
+  landed the tombstone
 
-The test writes to the cloud directly rather than through the app, which is the point: the shared
-row is replaced whole, so the only thing standing between a client bug and lost rows is the client's
-own guard (`__liveIds`, the P-03 work). Every protection built so far lives on the device side of
-that line.
+No detached frame in any of them: the `ev()` retry helper covers the reload. The old note that this
+harness "loses its frame" and that `MODE=filtered` "currently fails" was stale on both counts.
 
-**Decision needed (needs `sql/` approval, which is the owner's):** either the row stops being a
-whole-payload replace and merges per row server-side, or every write carries the ids it intends to
-delete and the server refuses a payload that drops rows it holds. The first is a schema change; the
-second is a write-contract change on both sides. Neither is a one-line fix, and both touch the path
-a clinic's records travel on, so it waits for a decision rather than being half-built.
+**A warning worth keeping:** run these without `seed.mjs` and every mode still prints a verdict —
+on an empty workspace. That is how a green-looking `MODE=filtered` run reported `cloudBefore:
+{sales: []}` and a lost row that was never there. The seed step is part of the test.

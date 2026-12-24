@@ -19,7 +19,11 @@ python3 tests/offline/mock.py            # listens on 127.0.0.1:8791
 
 ## Run
 
+The seed step is not optional: without it every mode runs against an empty workspace and still
+prints a verdict, which reads as a pass while nothing was tested.
+
 ```
+node tests/offline/seed.mjs                               # 3 sales, 2 clients, 2 items on both rows
 node tests/offline/deletion-intent.mjs                    # a short local copy is not a deletion
 MODE=delete node tests/offline/deletion-intent.mjs        # an ordinary delete still propagates
 MODE=filtered node tests/offline/deletion-intent.mjs      # a filtered view saved with an unrelated change
@@ -43,8 +47,8 @@ recorded, and the device must be repaired from the cloud. MODE=delete: deleting 
 app's save must remove it from both rows and keep it gone after a reload.
 
 `deletion-intent.mjs` MODE=filtered: the screen holds a filtered list (one sale missing) and saves it
-together with an unrelated expense. **This one currently fails**: the missing sale is tombstoned and
-deleted from both rows, which is why a save alone is not evidence of a deletion.
+together with an unrelated expense. The missing sale survives and no tombstone is written (measured
+Dec 24 on the shipped build) — the guard holds for this case.
 
 `deletion-intent.mjs` MODE=staged: `recordDelete` stages a marker; a save that still carries the
 row must drop it with nothing reaching the cloud, and a save that really leaves the row out must turn
