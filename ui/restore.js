@@ -569,11 +569,12 @@ async function restoreFromSnap(id,wrap){
    toast: narrow and centred, above the bottom stack, gone in 12 seconds or on a tap, and shown
    once per session. The backup chip still shows the standing state, so nothing is lost by the
    notice stepping back. */
+var __backupNoteShown=false;   /* في الذاكرة كمان: لو sessionStorage مقفول (وضع خاص) ميرجعش كل دقيقة */
 function backupNotice(){
   try{
     var id="vt-backup-note", SHOWN="vetora_backup_note_shown_v1", el=document.getElementById(id);
-    var already=false;
-    try{ already = sessionStorage.getItem(SHOWN)==="1" }catch(e){ already=false }
+    var already=__backupNoteShown;
+    try{ if(sessionStorage.getItem(SHOWN)==="1") already=true }catch(e){}
     if(already){ if(el&&el.parentNode) el.parentNode.removeChild(el); return }
     var lb=null;
     try{ lb=JSON.parse(localStorage.getItem("vetora_last_manual_backup_v1")||"null") }catch(e){ lb=null }
@@ -594,6 +595,7 @@ function backupNotice(){
       /* عرض محدود في النص: على 1280 كان بياخد الشاشة كلها ويلبس على الكارت اللي تحته */
       el.style.cssText="position:fixed;left:50%;transform:translateX(-50%);width:min(560px,92vw);bottom:24px;z-index:100003;background:rgba(120,53,15,.97);border:1px solid rgba(245,158,11,.65);color:#FDE68A;border-radius:12px;padding:10px 14px;font:800 12px/1.7 system-ui;text-align:center;box-shadow:0 10px 26px rgba(0,0,0,.45);cursor:pointer";
       var close=function(){
+        __backupNoteShown=true;
         try{ sessionStorage.setItem(SHOWN,"1") }catch(e){}
         try{ if(el&&el.parentNode) el.parentNode.removeChild(el) }catch(e){}
       };
