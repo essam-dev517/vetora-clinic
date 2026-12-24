@@ -5,6 +5,12 @@ import http from 'http'; import fs from 'fs'; import path from 'path';
 const PUP='/home/sandbox/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
 const puppeteer=(await import(PUP)).default;
 const REPO=process.env.REPO||'/downloads/repo', PORT=Number(process.env.PORT||8811), SHOTS=process.env.SHOTS||'/downloads';
+const VAR=process.env.CREDIT_EXPECT||'ar';
+const EXPECT={
+  ar:{dir:'rtl',name:'محمد عصام إبراهيم',line:'كلية الحاسبات وعلوم البيانات',lineDir:'rtl',tag:'ar'},
+  en:{dir:'ltr',name:'Mohamed Essam Ibrahim',line:'Faculty of Computers and Data Science',lineDir:'ltr',tag:'en'},
+  mix:{dir:'rtl',name:'محمد عصام إبراهيم',line:'Faculty of Computers and Data Science',lineDir:'ltr',tag:'mix'}
+}[VAR];
 const R={checks:[],pass:true}; const check=(n,ok,d)=>{R.checks.push({name:n,ok:!!ok,detail:d}); if(!ok)R.pass=false};
 const T={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.png':'image/png','.svg':'image/svg+xml'};
 const srv=http.createServer((q,r)=>{let u=decodeURIComponent((q.url||'/').split('?')[0]); if(u==='/')u='/index.html'; const f=path.join(REPO,u); if(!f.startsWith(REPO)||!fs.existsSync(f)||fs.statSync(f).isDirectory()){r.writeHead(404);return r.end('no')} r.writeHead(200,{'Content-Type':T[path.extname(f)]||'application/octet-stream','Cache-Control':'no-store'}); fs.createReadStream(f).pipe(r)});
@@ -45,12 +51,16 @@ const runOne=async(w,h,label)=>{
     const f=document.getElementById('vt-credit-footer');
     if(!f) return {found:false};
     const st=getComputedStyle(f), r=f.getBoundingClientRect();
+    const lineEl=f.querySelector('.vt-credit-line');
     return {found:true, text:(f.innerText||'').replace(/\s+/g,' ').trim(), position:st.position,
+      dir:f.getAttribute('dir'), lineDir:lineEl?getComputedStyle(lineEl).direction:'',
       left:Math.round(r.left), right:Math.round(r.right), w:Math.round(r.width), count:document.querySelectorAll('#vt-credit-footer').length};
   });
-  check(label+': التوقيع موجود مرة واحدة', base.found&&base.count===1, JSON.stringify(base).slice(0,160));
-  check(label+': النص مكتوب صح', /محمد عصام إبراهيم/.test(base.text||'')&&/كلية الحاسبات وعلوم البيانات/.test(base.text||'')&&/جامعة الإسكندرية/.test(base.text||''), base.text);
-  check(label+': جوه مسار الصفحة مش عائم', base.position==='static', base.position);
+  check(label+' ['+VAR+']: التوقيع موجود مرة واحدة', base.found&&base.count===1, JSON.stringify(base).slice(0,160));
+  check(label+' ['+VAR+']: النص مكتوب صح', (base.text||'').indexOf(EXPECT.name)>=0&&(base.text||'').indexOf(EXPECT.line)>=0, base.text);
+  check(label+' ['+VAR+']: اتجاه البلوك '+EXPECT.dir, base.dir===EXPECT.dir, base.dir);
+  check(label+' ['+VAR+']: سطر الكلية اتجاهه '+EXPECT.lineDir, base.lineDir===EXPECT.lineDir, base.lineDir);
+  check(label+' ['+VAR+']: جوه مسار الصفحة مش عائم', base.position==='static', base.position);
   check(label+': مش طالع بره الشاشة أفقيًا', base.left>=-1&&base.right<=w+1, base.left+'..'+base.right+' من '+w);
 
   /* ٢) عند آخر الصفحة: باين كامل ومش راكب على أي عنصر ثابت */
@@ -110,8 +120,9 @@ const runOne=async(w,h,label)=>{
     return out;
   });
   check(label+': تصدير التقرير اشتغل فعلًا', !!exp.report&&/أحمد/.test(exp.report), 'len='+String(exp.report||'').length);
-  check(label+': التوقيع مش في تصدير التقرير', !/عصام|الإسكندرية|الحاسبات/.test(exp.report||''), String(exp.report||'').slice(0,90));
-  check(label+': التوقيع مش في تصدير السجل', !/عصام|الإسكندرية|الحاسبات/.test(exp.audit||''), String(exp.audit||'').slice(0,60));
+  const WORDS=/عصام|الإسكندرية|الحاسبات|Essam|Alexandria|Faculty/;
+  check(label+' ['+VAR+']: التوقيع مش في تصدير التقرير', !WORDS.test(exp.report||''), String(exp.report||'').slice(0,90));
+  check(label+' ['+VAR+']: التوقيع مش في تصدير السجل', !WORDS.test(exp.audit||''), String(exp.audit||'').slice(0,60));
   check(label+': التوقيع بره حاوية البرنامج (فقراءة الشاشة مش هتشوفه)', exp.footerOutsideRoot===true, String(exp.footerOutsideRoot));
   await page.close();
 };

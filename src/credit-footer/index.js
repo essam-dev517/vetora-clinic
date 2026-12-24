@@ -7,8 +7,38 @@
  */
 (function () {
   var ID = 'vt-credit-footer';
-  var NAME = 'محمد عصام إبراهيم';
-  var LINE = 'خريج كلية الحاسبات وعلوم البيانات · جامعة الإسكندرية';
+
+  /* النسخة اللي بتنزل: عربي بالكامل. النسختين التانيتين (إنجليزي ومختلط) محفوظين على
+     branch تاني لحد ما عصام يختار بعينه. */
+  var VARIANT = 'ar';
+
+  var VARIANTS = {
+    ar: {
+      dir: 'rtl',
+      label: 'البرنامج من تطوير',
+      name: 'محمد عصام إبراهيم',
+      line: 'خريج كلية الحاسبات وعلوم البيانات · جامعة الإسكندرية',
+      latin: false, lineDir: ''
+    },
+    en: {
+      dir: 'ltr',
+      label: 'DEVELOPED BY',
+      name: 'Mohamed Essam Ibrahim',
+      line: 'Faculty of Computers and Data Science · Alexandria University',
+      latin: true, lineDir: ''
+    },
+    /* العربي هو البطل، وتحته سطر إنجليزي صغير هادي بنفس المعنى — الاتنين مقصودين */
+    mix: {
+      dir: 'rtl',
+      label: 'البرنامج من تطوير',
+      name: 'محمد عصام إبراهيم',
+      line: 'Faculty of Computers and Data Science · Alexandria University',
+      latin: false, lineDir: 'ltr'
+    }
+  };
+  var V = VARIANTS[VARIANT] || VARIANTS.ar;
+  var NAME = V.name;
+  var LINE = V.line;
 
   var CSS = [
     '#' + ID + '{display:block;position:static;box-sizing:border-box;width:100%;',
@@ -27,6 +57,13 @@
     '@media (max-width:480px){#' + ID + '{padding:22px 14px 16px}',
     '#' + ID + ' .vt-credit-name{font-size:18px}',
     '#' + ID + ' .vt-credit-line{font-size:11.5px;line-height:1.8}}',
+    /* لاتيني: مسافات حروف حقيقية مسموحة هنا (عكس العربي) */
+    V.latin ? '#' + ID + ' .vt-credit-label{letter-spacing:.26em;font-size:10px}' : '',
+    V.latin ? '#' + ID + ' .vt-credit-name{letter-spacing:.4px}' : '',
+    V.latin ? '#' + ID + ' .vt-credit-line{letter-spacing:.3px;font-size:12px}' : '',
+    /* السطر الإنجليزي جوه بلوك عربي: معزول باتجاهه فمش بيأثر على اللي حواليه */
+    V.lineDir ? '#' + ID + ' .vt-credit-line{direction:ltr;unicode-bidi:isolate;' +
+      'font-size:11.5px;font-weight:600;letter-spacing:.2px;color:#6E93C4;margin-top:8px}' : '',
     '@media print{#' + ID + '{display:none!important}}'
   ].join('');
 
@@ -43,18 +80,19 @@
     style();
     var f = document.createElement('footer');
     f.id = ID;
-    f.setAttribute('dir', 'rtl');
+    f.setAttribute('dir', V.dir);
     f.setAttribute('role', 'contentinfo');
     var rule = document.createElement('div');
     rule.className = 'vt-credit-rule';
     var label = document.createElement('div');
     label.className = 'vt-credit-label';
-    label.textContent = 'البرنامج من تطوير';
+    label.textContent = V.label;
     var name = document.createElement('p');
     name.className = 'vt-credit-name';
     name.textContent = NAME;
     var line = document.createElement('p');
     line.className = 'vt-credit-line';
+    if (V.lineDir) line.setAttribute('dir', V.lineDir);
     line.textContent = LINE;
     f.appendChild(rule); f.appendChild(label); f.appendChild(name); f.appendChild(line);
     /* آخر حاجة في الصفحة: بعد محتوى البرنامج، جوه مسار الصفحة مش عائم فوقه */
@@ -66,5 +104,5 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', render);
   else render();
 
-  window.__vetoraCreditFooter = { name: NAME, line: LINE, render: render };
+  window.__vetoraCreditFooter = { name: NAME, line: LINE, variant: VARIANT, render: render };
 })();
