@@ -3,7 +3,7 @@
   // src/credit-footer/index.js
   (function() {
     var ID = "vt-credit-footer";
-    var VARIANT = "ar";
+    var VARIANT = "en";
     var VARIANTS = {
       ar: {
         dir: "rtl",
@@ -36,7 +36,7 @@
     var LINE = V.line;
     var CSS = [
       "#" + ID + "{display:block;position:static;box-sizing:border-box;width:100%;",
-      "padding:30px 16px 20px;text-align:center;direction:rtl;background:transparent;",
+      "padding:30px 16px 20px;text-align:center;background:transparent;",
       'font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;color:#E6F1FF;',
       "-webkit-font-smoothing:antialiased}",
       "#" + ID + " .vt-credit-rule{width:min(360px,64%);height:1px;margin:0 auto 16px;",

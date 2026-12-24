@@ -8,9 +8,9 @@
 (function () {
   var ID = 'vt-credit-footer';
 
-  /* النسخة اللي بتنزل: عربي بالكامل. النسختين التانيتين (إنجليزي ومختلط) محفوظين على
-     branch تاني لحد ما عصام يختار بعينه. */
-  var VARIANT = 'ar';
+  /* النسخة اللي بتنزل: إنجليزي بالكامل — اختارها عصام بعينه من تلات نسخ (٢٤ ديسمبر).
+     العربي والمختلط محفوظين على branch اسمه footer-variants لو رجع في كلامه. */
+  var VARIANT = 'en';
 
   var VARIANTS = {
     ar: {
@@ -42,7 +42,7 @@
 
   var CSS = [
     '#' + ID + '{display:block;position:static;box-sizing:border-box;width:100%;',
-    'padding:30px 16px 20px;text-align:center;direction:rtl;background:transparent;',
+    'padding:30px 16px 20px;text-align:center;background:transparent;',
     'font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;color:#E6F1FF;',
     '-webkit-font-smoothing:antialiased}',
     '#' + ID + ' .vt-credit-rule{width:min(360px,64%);height:1px;margin:0 auto 16px;',
