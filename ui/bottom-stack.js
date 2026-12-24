@@ -57,6 +57,12 @@
       } catch (e) {
       }
     }
+    var reserved = [];
+    function reserve(el) {
+      if (!el) return;
+      if (reserved.indexOf(el) < 0) reserved.push(el);
+      reflow();
+    }
     var origReflow = reflow;
     reflow = function() {
       var top = origReflow();
@@ -69,6 +75,15 @@
         } catch (e) {
         }
       }
+      reserved = reserved.filter(function(r) {
+        return r && r.isConnected;
+      });
+      for (var k = 0; k < reserved.length; k++) {
+        try {
+          reserved[k].style.marginBottom = top + GAP + "px";
+        } catch (e) {
+        }
+      }
       return top;
     };
     try {
@@ -78,7 +93,7 @@
       }).observe(document.body, { childList: true });
     } catch (e) {
     }
-    window.__vetoraBottom = { add, reflow, above, raise };
+    window.__vetoraBottom = { add, reflow, above, raise, reserve };
     window.addEventListener("resize", function() {
       reflow();
     });

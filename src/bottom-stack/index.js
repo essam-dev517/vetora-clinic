@@ -68,12 +68,25 @@
     if (floaters.indexOf(el) < 0) floaters.push(el);
     try { el.style.bottom = above() + 'px'; } catch (e) {}
   }
+  /* an in-content element (the credit footer) reserves room so the fixed stack never hides it:
+     its bottom margin follows the measured stack height instead of a guessed number */
+  var reserved = [];
+  function reserve(el) {
+    if (!el) return;
+    if (reserved.indexOf(el) < 0) reserved.push(el);
+    reflow();
+  }
+
   var origReflow = reflow;
   reflow = function () {
     var top = origReflow();
     floaters = floaters.filter(function (f) { return f && f.isConnected; });
     for (var i = 0; i < floaters.length; i++) {
       try { floaters[i].style.bottom = (top + GAP + 2) + 'px'; } catch (e) {}
+    }
+    reserved = reserved.filter(function (r) { return r && r.isConnected; });
+    for (var k = 0; k < reserved.length; k++) {
+      try { reserved[k].style.marginBottom = (top + GAP) + 'px'; } catch (e) {}
     }
     return top;
   };
@@ -86,7 +99,7 @@
     }).observe(document.body, { childList: true });
   } catch (e) {}
 
-  window.__vetoraBottom = { add: add, reflow: reflow, above: above, raise: raise };
+  window.__vetoraBottom = { add: add, reflow: reflow, above: above, raise: raise, reserve: reserve };
   window.addEventListener('resize', function () { reflow(); });
   setInterval(reflow, 2000);
 })();
