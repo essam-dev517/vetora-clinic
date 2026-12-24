@@ -17,7 +17,8 @@
         dir: "ltr",
         label: "DEVELOPED BY",
         name: "Mohamed Essam Ibrahim",
-        line: "Faculty of Computers and Data Science · Alexandria University",
+        /* المسافة بين Alexandria وUniversity غير قابلة للكسر، فاللف على الموبايل بيحصل قبلها */
+        line: "Faculty of Computers and Data Science · Alexandria University",
         latin: true,
         lineDir: ""
       },
@@ -50,7 +51,9 @@
       "margin:6px 0 0}",
       "@media (max-width:480px){#" + ID + "{padding:22px 14px 16px}",
       "#" + ID + " .vt-credit-name{font-size:18px}",
-      "#" + ID + " .vt-credit-line{font-size:11.5px;line-height:1.8}}",
+      "#" + ID + " .vt-credit-line{font-size:11.5px;line-height:1.8}",
+      V.latin ? "#" + ID + " .vt-credit-line{font-size:10.5px;letter-spacing:.1px}" : "",
+      "}",
       /* لاتيني: مسافات حروف حقيقية مسموحة هنا (عكس العربي) */
       V.latin ? "#" + ID + " .vt-credit-label{letter-spacing:.26em;font-size:10px}" : "",
       V.latin ? "#" + ID + " .vt-credit-name{letter-spacing:.4px}" : "",
