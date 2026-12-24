@@ -5,11 +5,88 @@
     var GAP = 8;
     var EDGE = 14;
     var items = [];
+    var NARROW = 600;
+    var compactOpen = false, toggle = null;
+    function narrow() {
+      try {
+        return window.innerWidth <= NARROW;
+      } catch (e) {
+        return false;
+      }
+    }
     function shown(el) {
       if (!el || !el.isConnected) return false;
+      if (el === toggle) return true;
       if (el.style && String(el.style.display) === "none") return false;
+      if (el.style && String(el.style.visibility) === "hidden") return false;
       var r = el.getBoundingClientRect();
       return r.width > 1 && r.height > 1;
+    }
+    function makeToggle() {
+      if (toggle) return toggle;
+      var b = document.createElement("button");
+      b.id = "vt-bottom-toggle";
+      b.type = "button";
+      b.setAttribute("aria-label", "أدوات الشاشة");
+      b.setAttribute("aria-expanded", "false");
+      b.style.cssText = "position:fixed;left:14px;bottom:14px;z-index:99999;width:44px;height:44px;border-radius:50%;border:1px solid #1E498A;background:#0b2447;color:#7CC7FF;font:900 18px system-ui;line-height:1;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;padding:0";
+      b.textContent = "⋯";
+      b.onclick = function() {
+        compactOpen = !compactOpen;
+        b.setAttribute("aria-expanded", compactOpen ? "true" : "false");
+        reflow();
+      };
+      document.body.appendChild(b);
+      toggle = b;
+      return b;
+    }
+    function restore(el) {
+      try {
+        el.style.removeProperty("display");
+        el.style.removeProperty("visibility");
+        el.style.removeProperty("pointer-events");
+      } catch (e) {
+      }
+    }
+    function hideIt(el) {
+      try {
+        el.style.setProperty("visibility", "hidden", "important");
+        el.style.setProperty("pointer-events", "none", "important");
+      } catch (e) {
+      }
+    }
+    function dropToggle() {
+      if (toggle) {
+        try {
+          toggle.remove();
+        } catch (e) {
+        }
+        toggle = null;
+      }
+    }
+    function applyCompact(live) {
+      var reg = items.filter(function(it) {
+        return it.el && it.el.isConnected && it.el !== toggle;
+      });
+      if (!narrow()) {
+        dropToggle();
+        compactOpen = false;
+        for (var k = 0; k < reg.length; k++) restore(reg[k].el);
+        return live;
+      }
+      if (!reg.length) {
+        dropToggle();
+        return live;
+      }
+      makeToggle();
+      var out = [{ el: toggle, order: 0, seq: -1 }];
+      for (var i = 0; i < reg.length; i++) {
+        if (compactOpen) {
+          restore(reg[i].el);
+          out.push(reg[i]);
+        } else hideIt(reg[i].el);
+      }
+      return out;
     }
     function reflow() {
       var live = [], i;
@@ -20,6 +97,7 @@
       live.sort(function(a, b) {
         return a.order - b.order || a.seq - b.seq;
       });
+      live = applyCompact(live);
       var y = EDGE;
       for (i = 0; i < live.length; i++) {
         var el = live[i].el;

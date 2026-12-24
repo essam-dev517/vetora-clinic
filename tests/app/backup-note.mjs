@@ -38,7 +38,7 @@ const rectOf=(page)=>page.evaluate(()=>{
   const st=getComputedStyle(n); if(st.display==='none') return null;
   const r=n.getBoundingClientRect();
   const fixed=[['شيب وضع العرض',document.getElementById('ro-on')],['شيب وضع المالك',document.getElementById('vm-owner')],['شيب النسخ',document.getElementById('vt-backup-status')],['أزرار التصدير',document.getElementById('vt-export-bar')]]
-    .map(([name,el])=>{ if(!el) return null; const s=getComputedStyle(el); if(s.display==='none') return null; const b=el.getBoundingClientRect(); return {name,left:Math.round(b.left),right:Math.round(b.right),top:Math.round(b.top),bottom:Math.round(b.bottom)} }).filter(Boolean);
+    .map(([name,el])=>{ if(!el) return null; const s=getComputedStyle(el); if(s.display==='none'||s.visibility==='hidden') return null; const b=el.getBoundingClientRect(); return {name,left:Math.round(b.left),right:Math.round(b.right),top:Math.round(b.top),bottom:Math.round(b.bottom)} }).filter(Boolean);
   return {pos:st.position,left:Math.round(r.left),right:Math.round(r.right),top:Math.round(r.top),bottom:Math.round(r.bottom),w:Math.round(r.width),h:Math.round(r.height),fixed,vw:window.innerWidth};
 });
 const overlaps=(a,b)=>!(a.right<=b.left||b.right<=a.left||a.bottom<=b.top||b.bottom<=a.top);

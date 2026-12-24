@@ -70,6 +70,11 @@ const runOne=async(w,h,label)=>{
   await sleep(2800);
   /* كلمة مرور إدارة عشان شاشات المالك تفتح */
   await page.evaluate(async()=>{ try{ const rec=await window.VetoraPin.make('123456'); window.VetoraPin.write(rec) }catch(e){} });
+  /* على 430 الأثاث مخفي ورا أيقونة واحدة — بنفتحها عشان نقيس اللي جواها */
+  if(w<=600){
+    await page.evaluate(()=>{ const b=document.getElementById('vt-bottom-toggle'); if(b) b.click() });
+    await sleep(600);
+  }
   /* شاشة الكاشير */
   await page.evaluate(()=>{ const b=[...document.querySelectorAll('button,a')].filter(x=>/الكاشير/.test(x.textContent||''))[0]; b&&b.click() });
   await sleep(1000);

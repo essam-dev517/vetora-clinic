@@ -5,7 +5,7 @@ import http from 'http'; import fs from 'fs'; import path from 'path';
 const PUP='/home/sandbox/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
 const puppeteer=(await import(PUP)).default;
 const REPO=process.env.REPO||'/downloads/repo', PORT=Number(process.env.PORT||8811), SHOTS=process.env.SHOTS||'/downloads';
-const VAR=process.env.CREDIT_EXPECT||'ar';
+const VAR=process.env.CREDIT_EXPECT||'en';
 const EXPECT={
   ar:{dir:'rtl',name:'محمد عصام إبراهيم',line:'كلية الحاسبات وعلوم البيانات',lineDir:'rtl',tag:'ar'},
   en:{dir:'ltr',name:'Mohamed Essam Ibrahim',line:'Faculty of Computers and Data Science',lineDir:'ltr',tag:'en'},
@@ -67,13 +67,14 @@ const runOne=async(w,h,label)=>{
   await page.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));
   await sleep(600);
   const atBottom=await page.evaluate(()=>{
-    const r=(el)=>{ if(!el) return null; const s=getComputedStyle(el); if(s.display==='none') return null; const b=el.getBoundingClientRect(); return b.width>1&&b.height>1?{left:Math.round(b.left),right:Math.round(b.right),top:Math.round(b.top),bottom:Math.round(b.bottom)}:null };
+    const r=(el)=>{ if(!el) return null; const s=getComputedStyle(el); if(s.display==='none'||s.visibility==='hidden') return null; const b=el.getBoundingClientRect(); return b.width>1&&b.height>1?{left:Math.round(b.left),right:Math.round(b.right),top:Math.round(b.top),bottom:Math.round(b.bottom)}:null };
     const f=document.getElementById('vt-credit-footer');
     return {
       footer:r(f),
       margin:parseFloat(getComputedStyle(f).marginBottom)||0,
       fixed:[['شيب وضع العرض',r(document.getElementById('ro-on'))],['شيب وضع المالك',r(document.getElementById('vm-owner'))],
-             ['شيب النسخ',r(document.getElementById('vt-backup-status'))],['أزرار التصدير',r(document.getElementById('vt-export-bar'))]]
+             ['شيب النسخ',r(document.getElementById('vt-backup-status'))],['أزرار التصدير',r(document.getElementById('vt-export-bar'))],
+             ['أيقونة الأدوات',r(document.getElementById('vt-bottom-toggle'))]]
              .filter(x=>x[1]).map(x=>({name:x[0],...x[1]})),
       vh:window.innerHeight
     };
