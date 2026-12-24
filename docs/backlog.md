@@ -107,3 +107,22 @@ opens a small sheet, or stay hidden until the page is idle/scrolled? The owner's
 phone, so this hits him first, and it is a layout decision he should make rather than one to guess.
 
 **Not in v118.** v118 is held until after the clinic's first real day; this is its own round.
+
+## A cloud row written short loses the rows it left out
+
+**Measured:** Dec 24, `MODE=filtered node tests/offline/deletion-intent.mjs` against the mock.
+
+A device that posts the shared row with one sale missing — a filtered screen plus an unrelated
+expense change — wins: the cloud accepts the new row, the missing sale is **gone from the cloud**,
+and no tombstone records it (`rowSurvivedFilteredSave: false`, `tombstoneRecorded: false`).
+
+The test writes to the cloud directly rather than through the app, which is the point: the shared
+row is replaced whole, so the only thing standing between a client bug and lost rows is the client's
+own guard (`__liveIds`, the P-03 work). Every protection built so far lives on the device side of
+that line.
+
+**Decision needed (needs `sql/` approval, which is the owner's):** either the row stops being a
+whole-payload replace and merges per row server-side, or every write carries the ids it intends to
+delete and the server refuses a payload that drops rows it holds. The first is a schema change; the
+second is a write-contract change on both sides. Neither is a one-line fix, and both touch the path
+a clinic's records travel on, so it waits for a decision rather than being half-built.

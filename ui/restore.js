@@ -564,10 +564,17 @@ async function restoreFromSnap(id,wrap){
   }catch(e){await info("الاستعادة ما تمتش","حصلت مشكلة: "+String(e&&e.message?e.message:e))}
 }
 /* a shop with no copy of its data off the phone is one lost phone away from losing everything.
-   This notice sits above the nav until a manual file copy exists and is younger than 7 days. */
+   This notice was a full-width bar pinned over the page: it sat on top of the drawer card at 430
+   and on the device chips at both widths, and it never went away on its own. It is now a real
+   toast: narrow and centred, above the bottom stack, gone in 12 seconds or on a tap, and shown
+   once per session. The backup chip still shows the standing state, so nothing is lost by the
+   notice stepping back. */
 function backupNotice(){
   try{
-    var id="vt-backup-note", el=document.getElementById(id);
+    var id="vt-backup-note", SHOWN="vetora_backup_note_shown_v1", el=document.getElementById(id);
+    var already=false;
+    try{ already = sessionStorage.getItem(SHOWN)==="1" }catch(e){ already=false }
+    if(already){ if(el&&el.parentNode) el.parentNode.removeChild(el); return }
     var lb=null;
     try{ lb=JSON.parse(localStorage.getItem("vetora_last_manual_backup_v1")||"null") }catch(e){ lb=null }
     var at=(lb&&lb.at)?Date.parse(lb.at):0;
@@ -584,9 +591,17 @@ function backupNotice(){
     if(!el){
       el=document.createElement("div");
       el.id=id; el.setAttribute("dir","rtl");
-      el.style.cssText="position:fixed;left:10px;right:10px;bottom:66px;z-index:100003;background:rgba(120,53,15,.95);border:1px solid rgba(245,158,11,.65);color:#FDE68A;border-radius:12px;padding:9px 12px;font:800 12px system-ui;text-align:center;box-shadow:0 6px 18px rgba(0,0,0,.35);cursor:pointer";
-      el.onclick=function(){ try{ el.style.display="none" }catch(e){} };
+      /* عرض محدود في النص: على 1280 كان بياخد الشاشة كلها ويلبس على الكارت اللي تحته */
+      el.style.cssText="position:fixed;left:50%;transform:translateX(-50%);width:min(560px,92vw);bottom:24px;z-index:100003;background:rgba(120,53,15,.97);border:1px solid rgba(245,158,11,.65);color:#FDE68A;border-radius:12px;padding:10px 14px;font:800 12px/1.7 system-ui;text-align:center;box-shadow:0 10px 26px rgba(0,0,0,.45);cursor:pointer";
+      var close=function(){
+        try{ sessionStorage.setItem(SHOWN,"1") }catch(e){}
+        try{ if(el&&el.parentNode) el.parentNode.removeChild(el) }catch(e){}
+      };
+      el.onclick=close;
       document.body.appendChild(el);
+      /* فوق المكدّس مش فوقه: بيتقاس مع الشيبس وأزرار التصدير */
+      try{ if(window.__vetoraBottom) window.__vetoraBottom.raise(el) }catch(e){}
+      setTimeout(close,12000);
     }
     el.textContent = days===null
       ? "لسه ما نزّلتش نسخة احتياطية على ملف — نزّلها من الإعدادات › المزامنة السحابية والأمان"
