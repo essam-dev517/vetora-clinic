@@ -32,7 +32,9 @@ await p.evaluateOnNewDocument((TODAY) => {
       { id: 'pet-1', name: 'لوسي', type: 'قطة', breed: '', age: '2', place: 'home' },
       { id: 'pet-2', name: 'ريكس', type: 'كلب', breed: '', age: '3' } ] },
   ]));
-  localStorage.setItem('vetora_home_visits_v1', JSON.stringify([]));
+  localStorage.setItem('vetora_home_visits_v1', JSON.stringify([
+    { id: 'hv-1', date: TODAY, clientId: 'cl-1', clientName: 'منى', petName: 'ريكس', address: '', doctor: '', kind: 'كشف منزلي', fee: 300, method: 'كاش', note: '', saleIds: [], status: 'paid' },
+  ]));
   const native = window.fetch;
   window.fetch = function (u) {
     if (String(u).indexOf('/rest/v1/vetora_state') >= 0) return Promise.resolve(new Response(JSON.stringify([{ payload: {} }]), { status: 200, headers: { 'Content-Type': 'application/json' } }));
@@ -123,6 +125,19 @@ const petOpts = await p.evaluate(() => {
 });
 check('choosing the client fills the animal list from his file', !!petOpts && petOpts.some((t) => /لوسي/.test(t)) && petOpts.some((t) => /ريكس/.test(t)), petOpts);
 check('a home animal is marked in the list', !!petOpts && petOpts.some((t) => /لوسي/.test(t) && /زيارة منزلية/.test(t)), petOpts);
+/* قايمة الاقتراحات: ريكس عنده زيارة ومسجل «عيادة» */
+const panel = await p.evaluate(() => {
+  const el = [...document.querySelectorAll('div')].find((d) => /حيوانات عندها زيارات ومسجلة/.test(d.innerText || ''));
+  return el ? el.innerText.replace(/\n+/g, ' | ') : null;
+});
+check('a pet with old visits but marked clinic is suggested', !!panel && /ريكس/.test(panel), panel);
+const flipped = await p.evaluate(() => {
+  const b = [...document.querySelectorAll('button')].find((x) => (x.innerText || '').trim() === 'حوّله لزيارة منزلية');
+  if (!b) return false; b.click(); return true;
+});
+await sleep(1200);
+const afterSugg = await p.evaluate(() => JSON.parse(localStorage.getItem('vetora_clients_v5') || '[]').map((c) => (c.pets || []).map((x) => x.name + ':' + (x.place || 'none'))));
+check('the suggestion turns the pet into a home visit when he presses it', flipped && JSON.stringify(afterSugg).indexOf('ريكس:home') >= 0, afterSugg);
 check('no page errors', errs.length === 0, errs.slice(0, 3));
 
 R.pageErrors = errs.slice(0, 5);
