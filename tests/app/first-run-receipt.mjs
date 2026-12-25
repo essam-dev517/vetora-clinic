@@ -41,10 +41,20 @@ check('the header carries no built-in phone number', R.header.indexOf('010053191
 await clickT('افتح بكلمة المرور'); await sleep(900);
 await p.evaluate(() => { const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; const i = Array.from(document.querySelectorAll('input')).find((x) => x.type === 'password' && x.getBoundingClientRect().width > 0); if (i) { set.call(i, '123456'); i.dispatchEvent(new Event('input', { bubbles: true })); } });
 await sleep(400); await clickT('تأكيد ودخول'); await sleep(2500);
-await clickT('فتح الكاشير (POS)'); await sleep(2500);
+/* زر الكاشير في الشريط اسمه «الكاشير (POS)» — «فتح الكاشير (POS)» بيبقى على كارت الرئيسية بس */
+if (!(await clickT('فتح الكاشير (POS)'))) { await clickT('الكاشير (POS)'); }
+await sleep(2500);
+R.steps = {};
+R.steps.afterPos = await p.evaluate(() => ({ head: (document.body.innerText || '').slice(0, 160).replace(/\n+/g, ' | '), buttons: Array.from(document.querySelectorAll('button')).filter((b) => b.getBoundingClientRect().width > 0).map((b) => (b.innerText || '').trim().slice(0, 20)).slice(0, 25), shift: JSON.parse(localStorage.getItem('vetora_shift_v5') || '{}').isOpen, sales: JSON.parse(localStorage.getItem('vetora_sales_v5') || '[]').length }));
 const picked = await p.evaluate(() => { const b = Array.from(document.querySelectorAll('button')).find((x) => /دراي فود/.test(x.innerText || '') && !x.disabled && x.getBoundingClientRect().width > 0); if (!b) return false; b.click(); return true; });
 await sleep(1000);
-const done = await clickT('إتمام الفاتورة'); await sleep(3500);
+R.steps.afterPick = await p.evaluate(() => ({ cart: (document.body.innerText || '').match(/السلة[\s\S]{0,80}/)?.[0] || '', allButtons: Array.from(document.querySelectorAll('button')).filter((b) => b.getBoundingClientRect().width > 0).map((b) => (b.innerText || '').trim()).filter((t) => t && t.length < 40) }));
+/* زر الإتمام على شاشة الكاشير اسمه الكامل «إتمام الفاتورة وطباعة الإيصال» */
+const clickInc = (t) => p.evaluate((t) => { const b = Array.from(document.querySelectorAll('button')).find((x) => (x.innerText || '').indexOf(t) >= 0 && x.getBoundingClientRect().width > 0 && !x.disabled); if (!b) return false; b.click(); return true; }, t);
+const done = (await clickT('إتمام الفاتورة')) || (await clickInc('إتمام الفاتورة'));
+await sleep(3500);
+R.steps.afterDone = await p.evaluate(() => ({ head: (document.body.innerText || '').slice(0, 200).replace(/\n+/g, ' | '), sales: JSON.parse(localStorage.getItem('vetora_sales_v5') || '[]').length, err: (document.body.innerText || '').match(/خطأ|ممنوع|لازم|افتح وردية[\s\S]{0,60}/)?.[0] || '' }));
+R.pageErrorsNow = errs.slice(0, 5);
 R.receipt = await p.evaluate(() => document.body.innerText.slice(0, 3000));
 check('a sale went through', picked && done, { picked, done });
 const isReceipt = /فاتورة|إجمالي|الإجمالي/.test(R.receipt);
