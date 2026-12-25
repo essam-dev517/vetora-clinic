@@ -49,9 +49,18 @@ R.steps.afterPos = await p.evaluate(() => ({ head: (document.body.innerText || '
 const picked = await p.evaluate(() => { const b = Array.from(document.querySelectorAll('button')).find((x) => /دراي فود/.test(x.innerText || '') && !x.disabled && x.getBoundingClientRect().width > 0); if (!b) return false; b.click(); return true; });
 await sleep(1000);
 R.steps.afterPick = await p.evaluate(() => ({ cart: (document.body.innerText || '').match(/السلة[\s\S]{0,80}/)?.[0] || '', allButtons: Array.from(document.querySelectorAll('button')).filter((b) => b.getBoundingClientRect().width > 0).map((b) => (b.innerText || '').trim()).filter((t) => t && t.length < 40) }));
-/* زر الإتمام على شاشة الكاشير اسمه الكامل «إتمام الفاتورة وطباعة الإيصال» */
-const clickInc = (t) => p.evaluate((t) => { const b = Array.from(document.querySelectorAll('button')).find((x) => (x.innerText || '').indexOf(t) >= 0 && x.getBoundingClientRect().width > 0 && !x.disabled); if (!b) return false; b.click(); return true; }, t);
-const done = (await clickT('إتمام الفاتورة')) || (await clickInc('إتمام الفاتورة'));
+/* زر الإتمام على شاشة الكاشير اسمه الكامل «إتمام الفاتورة وطباعة الإيصال»،
+   وبيرفض يشتغل قبل ما تتحدد طريقة دفع — فبنضغط «كاش» الأول ونسجّل الحالة قبل وبعد */
+const checkoutState = () => p.evaluate(() => {
+  const b = Array.from(document.querySelectorAll('button')).find((x) => (x.innerText || '').indexOf('إتمام الفاتورة') >= 0);
+  return b ? { found: true, disabled: !!b.disabled, text: (b.innerText || '').trim() } : { found: false };
+});
+R.steps.checkoutBefore = await checkoutState();
+const pickedCash = await clickT('كاش');
+await sleep(600);
+R.steps.checkoutAfterCash = await checkoutState();
+const done = (await clickT('إتمام الفاتورة')) || (await p.evaluate(() => { const b = Array.from(document.querySelectorAll('button')).find((x) => (x.innerText || '').indexOf('إتمام الفاتورة') >= 0 && !x.disabled && x.getBoundingClientRect().width > 0); if (!b) return false; b.click(); return true; }));
+R.steps.cash = pickedCash;
 await sleep(3500);
 R.steps.afterDone = await p.evaluate(() => ({ head: (document.body.innerText || '').slice(0, 200).replace(/\n+/g, ' | '), sales: JSON.parse(localStorage.getItem('vetora_sales_v5') || '[]').length, err: (document.body.innerText || '').match(/خطأ|ممنوع|لازم|افتح وردية[\s\S]{0,60}/)?.[0] || '' }));
 R.pageErrorsNow = errs.slice(0, 5);

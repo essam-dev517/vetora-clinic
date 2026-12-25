@@ -1,0 +1,127 @@
+/* مكان الحيوان: عيادة ولا زيارة منزلية.
+ *
+ * التسجيل بقى من «العيادة والعملاء» بس: كارت الحيوان فيه خانة «عيادة / زيارة منزلية»،
+ * وشاشة «زيارة منزلية جديدة» ما بقاش فيها اسم حيوان نص حر — بتختار من حيوانات العميل.
+ * القيم القديمة تفضل «عيادة» لحد ما حد يقلبها بنفسه.
+ */
+import { fixtureCheck } from './lib/fixture.mjs';
+const PUP = process.env.PUPPETEER_CORE || '/home/sandbox/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
+const puppeteer = (await import(PUP)).default;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const R = { checks: [], pass: true };
+const check = (n, ok, d) => { R.checks.push({ name: n, ok: !!ok, detail: d }); if (!ok) R.pass = false; };
+const TODAY = (() => { const d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); })();
+
+const br = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', userDataDir: '/tmp/pp-' + Date.now(), args: ['--no-sandbox'], defaultViewport: { width: 1280, height: 950 } });
+const p = await br.newPage();
+const errs = []; p.on('pageerror', (e) => errs.push(String(e).slice(0, 160)));
+p.on('dialog', (d) => { d.dismiss().catch(() => {}); });
+
+await p.evaluateOnNewDocument((TODAY) => {
+  localStorage.setItem('vetora_workspace_code', JSON.stringify('vtr-qa-par'));
+  localStorage.setItem('vetora_cloud_cfg_v5', JSON.stringify({ url: 'http://127.0.0.1:8791', key: 'qa', enabled: false }));
+  localStorage.setItem('vetora_auth_session_v1', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 7200000, email: 'q@q' }));
+  localStorage.setItem('vetora_role_v1', 'owner');
+  localStorage.setItem('vetora_clinic_profile_v5', JSON.stringify({ branchName: 'عيادة الاختبار', ownerName: 'عصام', phonesCleared: true, phone1: '', phone2: '' }));
+  localStorage.setItem('vetora_staff_v5', JSON.stringify([{ id: 'st1', name: 'محمد', code: '1234', active: true }]));
+  localStorage.setItem('vetora_staff_roster_v1', JSON.stringify([{ id: 'st1', name: 'محمد', code: '1234', active: true }]));
+  localStorage.setItem('vetora_staff_signed_v1', JSON.stringify({ id: 'st1', name: 'محمد', at: new Date().toISOString() }));
+  localStorage.setItem('vetora_shift_v5', JSON.stringify({ isOpen: true, date: TODAY, openedAtMs: Date.now() - 3600e3, openingCash: 500, history: [] }));
+  localStorage.setItem('vetora_clients_v5', JSON.stringify([
+    { id: 'cl-1', name: 'منى', phone: '01000000001', balanceDue: 0, visits: [], pets: [
+      { id: 'pet-1', name: 'لوسي', type: 'قطة', breed: '', age: '2', place: 'home' },
+      { id: 'pet-2', name: 'ريكس', type: 'كلب', breed: '', age: '3' } ] },
+  ]));
+  localStorage.setItem('vetora_home_visits_v1', JSON.stringify([]));
+  const native = window.fetch;
+  window.fetch = function (u) {
+    if (String(u).indexOf('/rest/v1/vetora_state') >= 0) return Promise.resolve(new Response(JSON.stringify([{ payload: {} }]), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    return native.apply(this, arguments);
+  };
+  const open = XMLHttpRequest.prototype.open, send = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.open = function (m, u) { if (String(u).indexOf('/rest/v1/vetora_state') >= 0) this.__fake = true; return open.apply(this, arguments); };
+  XMLHttpRequest.prototype.send = function () {
+    if (!this.__fake) return send.apply(this, arguments);
+    const self = this;
+    setTimeout(function () {
+      Object.defineProperty(self, 'status', { value: 200, configurable: true });
+      Object.defineProperty(self, 'responseText', { value: '[{"payload":{}}]', configurable: true });
+      Object.defineProperty(self, 'readyState', { value: 4, configurable: true });
+      if (typeof self.onload === 'function') self.onload();
+    }, 150);
+  };
+}, TODAY);
+
+await p.goto(new URL('../../index.html', import.meta.url).href, { waitUntil: 'domcontentloaded', timeout: 45000 });
+await fixtureCheck(p, R, 'pet-place');
+await sleep(11000);
+await p.evaluate(async () => { try { const rec = await window.VetoraPin.make('123456'); window.VetoraPin.write(rec); } catch (e) {} });
+await p.evaluate(() => { try { window.__vetoraMode.unlock(); } catch (e) {} });
+await p.reload({ waitUntil: 'domcontentloaded' }); await sleep(11000);
+await p.evaluate(() => { try { window.__vetoraMode.unlock(); } catch (e) {} });
+await sleep(1200);
+
+const nav = (src) => p.evaluate((src) => {
+  const r = new RegExp(src);
+  const all = [...document.querySelectorAll('button,a,[role=button]')].filter((x) => r.test((x.innerText || '').trim()) && x.getBoundingClientRect().width > 2);
+  const b = all[all.length - 1]; if (!b) return false; b.click(); return true;
+}, src);
+
+const clinicOk = await nav('العيادة والعملاء');
+await sleep(2600);
+check('the clinic screen opens', clinicOk, clinicOk);
+const cards = await p.evaluate(() => [...document.querySelectorAll('.vetora-animal-card')].map((c) => c.innerText.replace(/\n+/g, ' | ')));
+check('both animals are listed', cards.length === 2, cards);
+check('the card says the animal lives in home visits', cards.some((t) => /لوسي/.test(t) && /زيارة منزلية/.test(t)), cards);
+check('an animal with no place shows as clinic', cards.some((t) => /ريكس/.test(t) && /عيادة/.test(t)), cards);
+
+await p.evaluate(() => { const c = [...document.querySelectorAll('.vetora-animal-card')].find((x) => /لوسي/.test(x.innerText || '')); if (c) c.click(); });
+await sleep(1500);
+const toggles = await p.evaluate(() => [...document.querySelectorAll('button')].map((b) => (b.innerText || '').trim()).filter((t) => t === 'عيادة' || t === 'زيارة منزلية'));
+check('the animal file offers the place switch', toggles.length >= 2, toggles);
+await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => (x.innerText || '').trim() === 'عيادة'); if (b) b.click(); });
+await sleep(1200);
+const saved = await p.evaluate(() => JSON.parse(localStorage.getItem('vetora_clients_v5') || '[]').map((c) => (c.pets || []).map((x) => x.name + ':' + (x.place || 'none'))));
+check('flipping to clinic is saved on the animal', JSON.stringify(saved).indexOf('لوسي:clinic') >= 0, saved);
+
+/* ونرجعها زيارة منزلية تاني: التحويل في الاتجاهين، والقايمة لازم تعرض الجديد */
+await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => (x.innerText || '').trim() === 'زيارة منزلية'); if (b) b.click(); });
+await sleep(1200);
+const back = await p.evaluate(() => JSON.parse(localStorage.getItem('vetora_clients_v5') || '[]').map((c) => (c.pets || []).map((x) => x.name + ':' + (x.place || 'none'))));
+check('flipping back to home visits is saved too', JSON.stringify(back).indexOf('لوسي:home') >= 0, back);
+
+const visitsOk = await nav('الزيارات المنزلية');
+await sleep(2400);
+check('the home visits screen opens', visitsOk, visitsOk);
+const form = await p.evaluate(() => ({
+  labels: [...document.querySelectorAll('label')].map((l) => l.innerText.trim()),
+  petInputs: [...document.querySelectorAll('input')].filter((i) => /الحيوان/.test((i.getAttribute('placeholder') || '') + (i.getAttribute('aria-label') || ''))).length,
+  sels: [...document.querySelectorAll('select')].length,
+}));
+check('the free-text animal field is gone from the visit form', form.labels.indexOf('اسم الحيوان (اختياري)') < 0, form.labels);
+check('the visit form asks for the animal from the client file', form.labels.indexOf('الحيوان (من ملف العميل)') >= 0, form.labels);
+const picked = await p.evaluate(() => {
+  /* قائمة العميل هي اللي فيها اسم العميل، مش قائمة الحيوان */
+  const sel = [...document.querySelectorAll('select')].find((s) => [...s.options].some((o) => /منى/.test(o.textContent || '')));
+  if (!sel) return null;
+  const set = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set;
+  set.call(sel, 'cl-1');
+  sel.dispatchEvent(new Event('input', { bubbles: true }));
+  sel.dispatchEvent(new Event('change', { bubbles: true }));
+  return true;
+});
+await sleep(900);
+const petOpts = await p.evaluate(() => {
+  const sel = [...document.querySelectorAll('select')].find((s) => [...s.options].some((o) => /لوسي/.test(o.textContent || '')));
+  return sel ? [...sel.options].map((o) => o.textContent.trim()) : null;
+});
+check('choosing the client fills the animal list from his file', !!petOpts && petOpts.some((t) => /لوسي/.test(t)) && petOpts.some((t) => /ريكس/.test(t)), petOpts);
+check('a home animal is marked in the list', !!petOpts && petOpts.some((t) => /لوسي/.test(t) && /زيارة منزلية/.test(t)), petOpts);
+check('no page errors', errs.length === 0, errs.slice(0, 3));
+
+R.pageErrors = errs.slice(0, 5);
+const fs = await import('node:fs');
+fs.writeFileSync('/tmp/pet-place.json', JSON.stringify(R, null, 2));
+console.log(JSON.stringify({ pass: R.pass, checks: R.checks.map((c) => ({ name: c.name, ok: c.ok, detail: c.detail })) }));
+await br.close();
+process.exit(R.pass ? 0 : 1);

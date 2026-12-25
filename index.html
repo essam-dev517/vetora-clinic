@@ -29531,6 +29531,7 @@ function __aCost(v) {
 }
 function __animalsIndex({
   clients: CL = [],
+  onSetPlace,
   onOpenClient,
   onReceipt,
   onCollectRest,
@@ -29561,6 +29562,7 @@ function __animalsIndex({
           c: c,
           p: p,
           nm: nm,
+          place: p.place === "home" ? "home" : "clinic",
           vs: sv,
           last: sv[0] || null,
           charged: sv.reduce((s, v) => s + __aCost(v), 0),
@@ -29785,6 +29787,15 @@ function __animalsIndex({
                                   "px-2 py-0.5 rounded bg-[#0077FF]/20 text-[#66B8FF] text-[10px] font-extrabold shrink-0",
                                 children: r.p.type || "حيوان أليف",
                               }),
+                              /* b مش span: وحدة الأنواع بتخفي كل span في صف الاسم ما عدا شارة النوع */
+                              o.jsx("b", {
+                                className:
+                                  "px-2 py-0.5 rounded text-[10px] font-extrabold shrink-0 " +
+                                  (r.place === "home"
+                                    ? "bg-amber-500/20 text-amber-300"
+                                    : "bg-emerald-500/15 text-emerald-300"),
+                                children: r.place === "home" ? "زيارة منزلية" : "عيادة",
+                              }),
                             ],
                           }),
                           o.jsx("p", {
@@ -29867,6 +29878,22 @@ function __animalsIndex({
                               className:
                                 "px-2 py-0.5 rounded bg-[#0077FF]/20 text-[#66B8FF] text-[10px] font-extrabold",
                               children: cur.p.type || "حيوان أليف",
+                            }),
+                            o.jsxs("span", {
+                              className: "inline-flex items-center gap-1 rounded-lg overflow-hidden border border-[#1E498A]/70",
+                              title: "مكان الحيوان: عيادة ولا زيارة منزلية — التحويل بيسري من تاريخه ومش بيرجع فلوس قديمة",
+                              children: [
+                                o.jsx("button", {
+                                  onClick: () => onSetPlace && onSetPlace(cur.c.id, cur.p.id, "clinic"),
+                                  className: "px-2 py-0.5 text-[10px] font-extrabold " + (cur.place === "home" ? "bg-[#030D21] text-[#94B8E8]" : "bg-emerald-500/20 text-emerald-300"),
+                                  children: "عيادة",
+                                }),
+                                o.jsx("button", {
+                                  onClick: () => onSetPlace && onSetPlace(cur.c.id, cur.p.id, "home"),
+                                  className: "px-2 py-0.5 text-[10px] font-extrabold " + (cur.place === "home" ? "bg-amber-500/20 text-amber-300" : "bg-[#030D21] text-[#94B8E8]"),
+                                  children: "زيارة منزلية",
+                                }),
+                              ],
                             }),
                             cur.p.breed
                               ? o.jsx("span", {
@@ -30451,6 +30478,7 @@ function _b({
               type: y.petType,
               breed: y.petBreed.trim(),
               age: y.petAge.trim(),
+              place: "clinic",
             },
           ],
           visits: [],
@@ -30604,6 +30632,7 @@ function _b({
                     type: "حيوان أليف",
                     breed: "",
                     age: "",
+                    place: "clinic",
                   },
                 ];
             return {
@@ -31241,6 +31270,14 @@ function _b({
       }),
       o.jsx(__animalsIndex, {
         clients: t,
+        onSetPlace: (cid, pid, place) =>
+          e((prev) =>
+            (prev || []).map((c) =>
+              c.id !== cid
+                ? c
+                : { ...c, pets: (c.pets || []).map((pt) => (pt.id !== pid ? pt : { ...pt, place })) },
+            ),
+          ),
         onOpenClient: (P) => h(P),
         onReceipt: (CL, V) => __rcpt(CL, V),
         onCollectRest: (CL, V, M) => __collectRest(CL, V, M),
@@ -38817,6 +38854,7 @@ function HvLog({ visits: t, setVisits: e, clients: n, sales: q, addAuditLog: r, 
     date: i,
     clientId: "",
     clientName: "",
+    petId: "",
     petName: "",
     address: "",
     doctor: "",
@@ -38850,6 +38888,7 @@ function HvLog({ visits: t, setVisits: e, clients: n, sales: q, addAuditLog: r, 
       date: String(f.date || i),
       clientId: String(f.clientId || ""),
       clientName: name,
+      petId: String(f.petId || ""),
       petName: String(f.petName || "").trim(),
       address: String(f.address || "").trim(),
       doctor: String(f.doctor || "").trim(),
@@ -38915,12 +38954,15 @@ function HvLog({ visits: t, setVisits: e, clients: n, sales: q, addAuditLog: r, 
       ] }),
       o.jsxs("form", { onSubmit: save, className: "grid grid-cols-1 md:grid-cols-3 gap-3", children: [
         o.jsxs("div", { children: [label("التاريخ"), o.jsx("input", { type: "date", value: f.date, onChange: (x) => set("date", x.target.value), className: "w-full px-3 py-2 rounded-xl vetora-input" })] }),
-        o.jsxs("div", { children: [label("العميل"), o.jsxs("select", { value: f.clientId, onChange: (x) => { const v = x.target.value; const c = (n || []).find((y) => y.id === v); F((q) => ({ ...q, clientId: v, clientName: c ? String(c.name || "") : q.clientName })) }, className: "w-full px-3 py-2 rounded-xl vetora-input", children: [
+        o.jsxs("div", { children: [label("العميل"), o.jsxs("select", { value: f.clientId, onChange: (x) => { const v = x.target.value; const c = (n || []).find((y) => y.id === v); F((q) => ({ ...q, clientId: v, petId: "", petName: "", clientName: c ? String(c.name || "") : q.clientName })) }, className: "w-full px-3 py-2 rounded-xl vetora-input", children: [
           o.jsx("option", { value: "", children: "-- عميل جديد / اكتب الاسم --" }),
           ...(n || []).map((c) => o.jsx("option", { value: c.id, children: c.name })),
         ] })] }),
         o.jsxs("div", { children: [label("اسم العميل"), o.jsx("input", { type: "text", value: f.clientName, onChange: (x) => set("clientName", x.target.value), className: "w-full px-3 py-2 rounded-xl vetora-input" })] }),
-        o.jsxs("div", { children: [label("اسم الحيوان (اختياري)"), o.jsx("input", { type: "text", value: f.petName, onChange: (x) => set("petName", x.target.value), className: "w-full px-3 py-2 rounded-xl vetora-input" })] }),
+        o.jsxs("div", { children: [label("الحيوان (من ملف العميل)"), o.jsxs("select", { value: f.petId, onChange: (x) => { const pid = x.target.value; const cl = (n || []).find((y) => y.id === f.clientId); const pt = cl ? (cl.pets || []).find((z) => String(z.id) === String(pid)) : null; F((q) => ({ ...q, petId: pid, petName: pt ? String(pt.name || "") : "" })); }, className: "w-full px-3 py-2 rounded-xl vetora-input", children: [
+          o.jsx("option", { value: "", children: f.clientId ? "-- اختر الحيوان --" : "-- اختر العميل الأول --" }),
+          ...((((n || []).find((y) => y.id === f.clientId) || {}).pets) || []).map((pt) => o.jsx("option", { value: pt.id, children: String(pt.name || "") + (pt.place === "home" ? " — زيارة منزلية" : "") })),
+        ] })] }),
         o.jsxs("div", { children: [label("العنوان"), o.jsx("input", { type: "text", value: f.address, onChange: (x) => set("address", x.target.value), className: "w-full px-3 py-2 rounded-xl vetora-input" })] }),
         o.jsxs("div", { children: [label("الطبيب"), o.jsx("input", { type: "text", value: f.doctor, onChange: (x) => set("doctor", x.target.value), className: "w-full px-3 py-2 rounded-xl vetora-input" })] }),
         o.jsxs("div", { children: [label("نوع الزيارة"), o.jsxs("select", { value: f.kind, onChange: (x) => set("kind", x.target.value), className: "w-full px-3 py-2 rounded-xl vetora-input", children: [
