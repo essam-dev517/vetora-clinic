@@ -103,7 +103,22 @@ await fixtureCheck(p, RESULT, 'shift-attribution');
   await p.reload({ waitUntil: 'domcontentloaded' }); await sleep(13500);
   await ownerUnlock();
   const B = await shift();
-  check('the second shift is the one that was opened', Number(B.openedAtMs) === bMs, { shiftB: B.openedAtMs, expected: bMs, shiftA: A.openedAtMs });
+  /* الكتابة المباشرة في localStorage بترمى عند الـreload: التطبيق بيرجّع حالته هو.
+     لو اللي رجع هو نفس A يبقى مفيش وردية تانية، وأي فحص بعد كده بيعدّي بالغلط (الطرفين نفس الرقم). */
+  const bOpened = Number(B.openedAtMs) === bMs && Number(B.openedAtMs) !== Number(A.openedAtMs);
+  check('the second shift is the one that was opened', bOpened, { shiftB: B.openedAtMs, expected: bMs, shiftA: A.openedAtMs, why: bOpened ? '' : 'الوردية التانية ما اتفتحتش — التطبيق رجّع ورديته عند التحميل' });
+  if (!bOpened) {
+    for (const n of ['the second sale names the second shift', 'the return of B\'s own sale names B',
+      'shift B counts its own sale, the legacy invoice, and the refund it paid',
+      'the return records the shift it happened in', 'the return points at the invoice shift',
+      'shift B keeps only the legacy invoice after both returns']) {
+      RESULT.checks.push({ name: 'غير متحقَّق: ' + n, ok: false, unverified: true, detail: 'محتاج وردية تانية حقيقية — التست بيكتبها في التخزين والتطبيق بيرميه' });
+      RESULT.pass = false;
+    }
+    RESULT.unverified = 'second shift never opened (direct localStorage write discarded on reload)';
+    console.log(JSON.stringify({ pass: RESULT.pass, checks: RESULT.checks.map((c) => ({ name: c.name, ok: c.ok, unverified: !!c.unverified, detail: c.detail })) }));
+    process.exit(1);
+  }
   await ringSale();
   const s2 = await sales();
   const saleB = s2.filter((x) => x.id !== saleA.id).pop() || {};
