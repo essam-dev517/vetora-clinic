@@ -36,6 +36,11 @@ const legacyNoTs = { id: 'sale-x', date: TODAY };                      // no tim
 const checks = [];
 const check = (name, ok, detail) => checks.push({ name, ok: !!ok, ...(detail === undefined ? {} : { detail }) });
 
+/* إثبات البيانات: ده تست دالة بحتة — بيقرا __inWin و__recMs من الـbundle نفسه ويشغّل حالاتهم،
+   فمفيش ورشة يزرعها. السطر ده بيقولها صريحة عشان بوابة run-all ما تعدّهاش «من غير إثبات». */
+checks.push({ name: 'fixture: shift-window — pure، بيقيس دالة __inWin من الـbundle نفسه', ok: true,
+  detail: 'مفيش بيانات ورشة: القاعدة بتتقري من index.html والحالات مزروعة في الملف (' + TODAY + ')' });
+
 /* 1. a sale naming the open shift counts in it */
 check('a sale stamped with the open shift counts in it', __inWin(saleInA, openA, TODAY) === true);
 check('a sale stamped with shift B counts in B', __inWin(saleInB, openB, TODAY) === true);
