@@ -58,9 +58,14 @@ const openReports = async () => {
   await click('الكل'); await sleep(900);
 };
 const ringSale = async () => {
+  /* بعد أي عملية حساسة (تقفيل/فتح وردية) جلسة المالك بتنتهي، والكاشير بيرجع عرض فقط */
+  await ownerUnlock();
   await click('الكاشير'); await sleep(2800);
   await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /شامبو/.test(x.innerText || '') && !x.disabled); if (b) b.click() });
-  await sleep(900); await click('إتمام الفاتورة'); await sleep(4000);
+  await sleep(900);
+  await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => (x.innerText || '').trim() === 'كاش'); if (b) b.click() });
+  await sleep(400);
+  await click('إتمام الفاتورة'); await sleep(4000);
   await press('إغلاق'); await sleep(700);
 };
 const returnInvoice = async (inv) => {
@@ -77,8 +82,10 @@ const returnInvoice = async (inv) => {
 };
 try {
   await p.goto(new URL('../../index.html', import.meta.url).href, { waitUntil: 'domcontentloaded', timeout: 45000 });
-await fixtureCheck(p, RESULT, 'shift-attribution');
+  /* القياس بعد التحميل: الوردية والمبيعات بتيجي من صف السحابة (الموك) مش من زرع مباشر،
+     فلو قسنا قبل الهيدريت الـfixture يطلع أصفار وهو مش فاضي. */
   await sleep(13000);
+  await fixtureCheck(p, RESULT, 'shift-attribution');
   await p.evaluate(async () => { try { const rec = await window.VetoraPin.make('123456'); window.VetoraPin.write(rec) } catch (e) {} });
   await p.evaluate(() => { const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; const ins = [...document.querySelectorAll('input')].filter((i) => i.offsetParent !== null); for (const i of ins) { set.call(i, i.type === 'text' ? 'د. محمد' : '123456'); i.dispatchEvent(new Event('input', { bubbles: true })) } });
   await sleep(300); await click('حفظ وبدء'); await sleep(2000);
@@ -121,6 +128,16 @@ await fixtureCheck(p, RESULT, 'shift-attribution');
 
   RESULT.steps.openClicked = await clickText(/فتح وردية|بداية اليوم/);
   await fillPin();
+  /* نافذة الفتح بتطلب الموظف قبل ما تفتح: «مطلوب — اختار من القائمة أو اكتب الاسم» */
+  RESULT.steps.staffFilled = await p.evaluate(() => {
+    const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    const t = [...document.querySelectorAll('input[type=text],input:not([type])')].find((x) => x.getBoundingClientRect().width > 0 && !x.value);
+    if (t) { set.call(t, 'محمد'); t.dispatchEvent(new Event('input', { bubbles: true })); return 'text'; }
+    const sel = [...document.querySelectorAll('select')].find((x) => x.getBoundingClientRect().width > 0);
+    if (sel && sel.options.length > 1) { const s2 = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set; s2.call(sel, sel.options[1].value); sel.dispatchEvent(new Event('change', { bubbles: true })); return 'select' }
+    return 'none';
+  });
+  await sleep(500);
   await fillCash(500);
   RESULT.steps.openConfirm = await clickText(/تأكيد فتح الوردية/);
   await sleep(3200);
@@ -137,6 +154,7 @@ await fixtureCheck(p, RESULT, 'shift-attribution');
       RESULT.pass = false;
     }
     RESULT.unverified = 'second shift never opened through the app flow';
+    try { fs.writeFileSync(OUT_DIR + '/app-test-shift.json', JSON.stringify(RESULT, null, 1)) } catch (e) {}
     console.log(JSON.stringify({ pass: RESULT.pass, checks: RESULT.checks.map((c) => ({ name: c.name, ok: c.ok, unverified: !!c.unverified, detail: c.detail })) }));
     process.exit(1);
   }
