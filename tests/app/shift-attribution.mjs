@@ -40,7 +40,7 @@ const ownerUnlock = async () => {
   if (await p.evaluate(() => { try { return !!(window.__vetoraMode && window.__vetoraMode.isOwner()) } catch (e) { return false } })) return;
   await p.evaluate(() => { const c = [...document.querySelectorAll('button,a')].filter((b) => /كلمة المرور|وضع المالك|مالك/.test(b.textContent || '')); const b = c[c.length - 1]; if (b) b.click() });
   await sleep(1300);
-  if (await typeInto('input[type=password]', '1234')) { await press('تأكيد ودخول'); await sleep(1400) }
+  if (await typeInto('input[type=password]', '123456')) { await press('تأكيد ودخول'); await sleep(1400) }
 };
 const sales = () => p.evaluate(() => JSON.parse(localStorage.getItem('vetora_sales_v5') || '[]'));
 const shift = () => p.evaluate(() => JSON.parse(localStorage.getItem('vetora_shift_v5') || '{}'));
@@ -54,7 +54,7 @@ const drawer = () => p.evaluate(() => {
 const openReports = async () => {
   await ownerUnlock();
   await click('المبيعات والتقارير'); await sleep(1800);
-  if (await typeInto('input[placeholder="••••"]', '1234')) { await press('تأكيد ودخول'); await sleep(2600) }
+  if (await typeInto('input[placeholder="••••"]', '123456')) { await press('تأكيد ودخول'); await sleep(2600) }
   await click('الكل'); await sleep(900);
 };
 const ringSale = async () => {
@@ -73,14 +73,14 @@ const returnInvoice = async (inv) => {
     if (b) b.click();
   }, inv, VIS);
   await sleep(1600);
-  if (await typeInto('input[type=password]', '1234')) { await press('تأكيد ودخول'); await sleep(3000) }
+  if (await typeInto('input[type=password]', '123456')) { await press('تأكيد ودخول'); await sleep(3000) }
 };
 try {
   await p.goto(new URL('../../index.html', import.meta.url).href, { waitUntil: 'domcontentloaded', timeout: 45000 });
 await fixtureCheck(p, RESULT, 'shift-attribution');
   await sleep(13000);
   await p.evaluate(async () => { try { const rec = await window.VetoraPin.make('123456'); window.VetoraPin.write(rec) } catch (e) {} });
-  await p.evaluate(() => { const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; const ins = [...document.querySelectorAll('input')].filter((i) => i.offsetParent !== null); for (const i of ins) { set.call(i, i.type === 'text' ? 'د. محمد' : '1234'); i.dispatchEvent(new Event('input', { bubbles: true })) } });
+  await p.evaluate(() => { const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; const ins = [...document.querySelectorAll('input')].filter((i) => i.offsetParent !== null); for (const i of ins) { set.call(i, i.type === 'text' ? 'د. محمد' : '123456'); i.dispatchEvent(new Event('input', { bubbles: true })) } });
   await sleep(300); await click('حفظ وبدء'); await sleep(2000);
   await p.reload({ waitUntil: 'domcontentloaded' }); await sleep(13500);
   await ownerUnlock();
@@ -127,7 +127,7 @@ await fixtureCheck(p, RESULT, 'shift-attribution');
   const backB = s4.find((x) => x.id === saleB.id) || {};
   check('the return of B\'s own sale names B', Number(backB.returnShiftId) === Number(B.openedAtMs) && Number(backB.returnOfShiftId) === Number(B.openedAtMs), { returnShiftId: backB.returnShiftId, returnOfShiftId: backB.returnOfShiftId, shiftB: B.openedAtMs });
   await click('المبيعات والتقارير'); await sleep(1800);
-  if (await typeInto('input[placeholder="••••"]', '1234')) { await press('تأكيد ودخول'); await sleep(2600) }
+  if (await typeInto('input[placeholder="••••"]', '123456')) { await press('تأكيد ودخول'); await sleep(2600) }
   const d2 = await drawer();
   check('shift B keeps only the legacy invoice after both returns', !!d2 && d2.numbers && d2.numbers.indexOf('600') >= 0, { numbers: d2 && d2.numbers, text: d2 && d2.text });
 

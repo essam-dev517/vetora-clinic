@@ -39,7 +39,7 @@ check('the header shows the clinic\'s own name', R.header.indexOf('عيادة ا
 check('the header carries no built-in phone number', R.header.indexOf('01005319103') < 0 && R.header.indexOf('01286163173') < 0, 'numbers found');
 /* owner mode is a session and lapses: unlock before the POS */
 await clickT('افتح بكلمة المرور'); await sleep(900);
-await p.evaluate(() => { const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; const i = Array.from(document.querySelectorAll('input')).find((x) => x.type === 'password' && x.getBoundingClientRect().width > 0); if (i) { set.call(i, '1234'); i.dispatchEvent(new Event('input', { bubbles: true })); } });
+await p.evaluate(() => { const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; const i = Array.from(document.querySelectorAll('input')).find((x) => x.type === 'password' && x.getBoundingClientRect().width > 0); if (i) { set.call(i, '123456'); i.dispatchEvent(new Event('input', { bubbles: true })); } });
 await sleep(400); await clickT('تأكيد ودخول'); await sleep(2500);
 await clickT('فتح الكاشير (POS)'); await sleep(2500);
 const picked = await p.evaluate(() => { const b = Array.from(document.querySelectorAll('button')).find((x) => /دراي فود/.test(x.innerText || '') && !x.disabled && x.getBoundingClientRect().width > 0); if (!b) return false; b.click(); return true; });

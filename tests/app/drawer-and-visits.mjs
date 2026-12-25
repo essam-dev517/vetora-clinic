@@ -32,7 +32,7 @@ const br = await puppeteer.launch({ executablePath: process.env.CHROME || '/usr/
 const p = await br.newPage();
 const errs = [];
 p.on('pageerror', (e) => errs.push(String(e).slice(0, 160)));
-p.on('dialog', async (d) => { try { await d.accept(d.type() === 'prompt' ? '1234' : undefined) } catch (e) {} });
+p.on('dialog', async (d) => { try { await d.accept(d.type() === 'prompt' ? '123456' : undefined) } catch (e) {} });
 await p.evaluateOnNewDocument((MOCK) => {
   localStorage.setItem('vetora_workspace_code', JSON.stringify('vtr-qa-par'));
   localStorage.setItem('vetora_cloud_cfg_v5', JSON.stringify({ url: MOCK, key: 'qa', enabled: true }));
@@ -52,7 +52,7 @@ const ownerUnlock = async () => {
   if (await p.evaluate(() => { try { return !!(window.__vetoraMode && window.__vetoraMode.isOwner()) } catch (e) { return false } })) return;
   await p.evaluate(() => { const c = [...document.querySelectorAll('button,a')].filter((b) => /كلمة المرور|وضع المالك|مالك/.test(b.textContent || '')); const b = c[c.length - 1]; if (b) b.click() });
   await sleep(1300);
-  if (await typeInto('input[type=password]', '1234')) { await press('تأكيد ودخول'); await sleep(1400) }
+  if (await typeInto('input[type=password]', '123456')) { await press('تأكيد ودخول'); await sleep(1400) }
 };
 const sales = () => p.evaluate(() => JSON.parse(localStorage.getItem('vetora_sales_v5') || '[]'));
 const stock = () => p.evaluate(() => (JSON.parse(localStorage.getItem('vetora_inventory_v5') || '[]')[0] || {}).quantity);
@@ -68,7 +68,7 @@ const drawer = () => p.evaluate(() => {
 const openReports = async () => {
   await ownerUnlock();            // the owner session lapses after a few steps
   await click('المبيعات والتقارير'); await sleep(1800);
-  if (await typeInto('input[placeholder="••••"]', '1234')) { await press('تأكيد ودخول'); await sleep(2600) }
+  if (await typeInto('input[placeholder="••••"]', '123456')) { await press('تأكيد ودخول'); await sleep(2600) }
   await click('الكل'); await sleep(900);
 };
 try {
@@ -76,7 +76,7 @@ try {
 await fixtureCheck(p, RESULT, 'drawer-and-visits');
   await sleep(13000);
   await p.evaluate(async () => { try { const rec = await window.VetoraPin.make('123456'); window.VetoraPin.write(rec) } catch (e) {} });
-  await p.evaluate(() => { const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; const ins = [...document.querySelectorAll('input')].filter((i) => i.offsetParent !== null); for (const i of ins) { set.call(i, i.type === 'text' ? 'د. محمد' : '1234'); i.dispatchEvent(new Event('input', { bubbles: true })) } });
+  await p.evaluate(() => { const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; const ins = [...document.querySelectorAll('input')].filter((i) => i.offsetParent !== null); for (const i of ins) { set.call(i, i.type === 'text' ? 'د. محمد' : '123456'); i.dispatchEvent(new Event('input', { bubbles: true })) } });
   await sleep(300); await click('حفظ وبدء'); await sleep(2000);
   await p.reload({ waitUntil: 'domcontentloaded' }); await sleep(13500);
   await ownerUnlock();
@@ -110,7 +110,7 @@ await fixtureCheck(p, RESULT, 'drawer-and-visits');
     await p.evaluate((visSrc) => { const vis = eval(visSrc); const b = [...document.querySelectorAll('table tbody tr td button')].find((x) => (x.textContent || '').trim() === 'مرتجع'); if (b) b.click() }, VIS);
     await sleep(1600);
     RESULT.pinFields = await p.evaluate((visSrc) => { const vis = eval(visSrc); return [...document.querySelectorAll('input[type=password]')].filter(vis).map((x) => x.placeholder) }, VIS);
-    if (await typeInto('input[type=password]', '1234')) { await press('تأكيد ودخول'); await sleep(3000) }
+    if (await typeInto('input[type=password]', '123456')) { await press('تأكيد ودخول'); await sleep(3000) }
     const s2 = await sales();
     check('the return is recorded on the invoice', (s2.find((x) => x.invoiceNum === (todaySale && todaySale.invoiceNum)) || {}).status === 'مرتجع', { status: (s2.find((x) => x.invoiceNum === (todaySale && todaySale.invoiceNum)) || {}).status });
     check('the return put the stock back', (await stock()) === 7, { stock: await stock() });

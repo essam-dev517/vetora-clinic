@@ -119,7 +119,7 @@ if (MODE === 'new') {
 
   await fill('fr-clinic', 'عيادة الاختبار');
   await fill('fr-owner', 'أحمد');
-  await fill('fr-pass', '1234');
+  await fill('fr-pass', '123456');
   await click('fr-go');
   await sleep(2500);
   R.second = await seen();
@@ -177,7 +177,7 @@ if (MODE === 'new') {
 
   await fill('fr-clinic', 'عيادة الاختبار');
   await fill('fr-owner', 'أحمد');
-  await fill('fr-pass', '1234');
+  await fill('fr-pass', '123456');
   await click('fr-go');
   await sleep(2500);
   R.second = await seen();
