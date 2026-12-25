@@ -93,29 +93,50 @@ await fixtureCheck(p, RESULT, 'shift-attribution');
   const saleA = s1[s1.length - 1] || {};
   check('the sale from the cashier screen names its shift', Number(saleA.shiftId) > 0 && String(saleA.shiftId) === String(A.openedAtMs), { shiftId: saleA.shiftId, shiftA: A.openedAtMs });
 
-  /* ---- shift B: a second shift the same day, opened two hours back so the legacy invoice sits inside it ---- */
-  const bMs = Date.now() - 7200e3;
-  await p.evaluate((ms) => {
-    const sh = JSON.parse(localStorage.getItem('vetora_shift_v5') || '{}');
-    const next = { isOpen: true, date: sh.date, openedAt: new Date(ms).toISOString(), openedAtMs: ms, openingCash: 500, history: [sh] };
-    localStorage.setItem('vetora_shift_v5', JSON.stringify(next));
-  }, bMs);
-  await p.reload({ waitUntil: 'domcontentloaded' }); await sleep(13500);
+  /* ---- shift B: وردية تانية حقيقية من مسار التطبيق ----
+     التطبيق بيمنع ورديتين مفتوحتين في نفس الوقت («اقفلها الأول»)، فالطريق الوحيد:
+     نقفل A من «نهاية اليوم (تقفيل الدرج)» — بتطلب كلمة المرور الأول — وبعدها نفتح B من
+     «فتح وردية (بداية اليوم)». مفيش كتابة مباشرة في التخزين: اللي بيكتبه التست بيترمى عند التحميل. */
+  const fillPin = async () => {
+    await sleep(1400);
+    await p.evaluate(() => { const i = [...document.querySelectorAll('input[type=password]')].find((x) => x.getBoundingClientRect().width > 0); if (i) { const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; set.call(i, '123456'); i.dispatchEvent(new Event('input', { bubbles: true })); } });
+    await sleep(400);
+    await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => (x.innerText || '').trim() === 'تأكيد ودخول'); if (b) b.click(); });
+    await sleep(2000);
+  };
+  const fillCash = async (cash) => {
+    await p.evaluate((cash) => { const i = [...document.querySelectorAll('input[type=number]')].find((x) => x.getBoundingClientRect().width > 0); if (i) { const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; set.call(i, String(cash)); i.dispatchEvent(new Event('input', { bubbles: true })); } }, cash);
+    await sleep(400);
+  };
+  const clickText = (re) => p.evaluate((re) => { const r = new RegExp(re); const b = [...document.querySelectorAll('button,a,[role=button]')].find((x) => r.test((x.innerText || '').trim()) && x.getBoundingClientRect().width > 2); if (!b) return false; b.click(); return true; }, re.source);
+
+  RESULT.steps = {};
+  RESULT.steps.closeClicked = await clickText(/نهاية اليوم/);
+  await fillPin();
+  await fillCash(A.openingCash || 500);
+  RESULT.steps.closeConfirm = await clickText(/تأكيد تقفيل اليوم/);
+  await sleep(3200);
+  const afterClose = await shift();
+  RESULT.steps.afterClose = { isOpen: afterClose.isOpen, openedAtMs: afterClose.openedAtMs, history: (afterClose.history || []).length };
+
+  RESULT.steps.openClicked = await clickText(/فتح وردية|بداية اليوم/);
+  await fillPin();
+  await fillCash(500);
+  RESULT.steps.openConfirm = await clickText(/تأكيد فتح الوردية/);
+  await sleep(3200);
   await ownerUnlock();
   const B = await shift();
-  /* الكتابة المباشرة في localStorage بترمى عند الـreload: التطبيق بيرجّع حالته هو.
-     لو اللي رجع هو نفس A يبقى مفيش وردية تانية، وأي فحص بعد كده بيعدّي بالغلط (الطرفين نفس الرقم). */
-  const bOpened = Number(B.openedAtMs) === bMs && Number(B.openedAtMs) !== Number(A.openedAtMs);
-  check('the second shift is the one that was opened', bOpened, { shiftB: B.openedAtMs, expected: bMs, shiftA: A.openedAtMs, why: bOpened ? '' : 'الوردية التانية ما اتفتحتش — التطبيق رجّع ورديته عند التحميل' });
+  const bOpened = !!B.isOpen && Number(B.openedAtMs) !== Number(A.openedAtMs);
+  check('the second shift is the one that was opened', bOpened, { shiftB: B.openedAtMs, shiftA: A.openedAtMs, steps: RESULT.steps, why: bOpened ? '' : 'الوردية التانية ما اتفتحتش من مسار التطبيق' });
   if (!bOpened) {
     for (const n of ['the second sale names the second shift', 'the return of B\'s own sale names B',
       'shift B counts its own sale, the legacy invoice, and the refund it paid',
       'the return records the shift it happened in', 'the return points at the invoice shift',
       'shift B keeps only the legacy invoice after both returns']) {
-      RESULT.checks.push({ name: 'غير متحقَّق: ' + n, ok: false, unverified: true, detail: 'محتاج وردية تانية حقيقية — التست بيكتبها في التخزين والتطبيق بيرميه' });
+      RESULT.checks.push({ name: 'غير متحقَّق: ' + n, ok: false, unverified: true, detail: 'محتاج وردية تانية حقيقية — الإغلاق/الفتح من شاشة التطبيق ما كملش (شوف steps)' });
       RESULT.pass = false;
     }
-    RESULT.unverified = 'second shift never opened (direct localStorage write discarded on reload)';
+    RESULT.unverified = 'second shift never opened through the app flow';
     console.log(JSON.stringify({ pass: RESULT.pass, checks: RESULT.checks.map((c) => ({ name: c.name, ok: c.ok, unverified: !!c.unverified, detail: c.detail })) }));
     process.exit(1);
   }

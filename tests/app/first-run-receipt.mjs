@@ -26,7 +26,8 @@ await p.evaluateOnNewDocument((MOCKURL) => {
   localStorage.setItem('vetora_staff_roster_v1', JSON.stringify([{ id: 'st-owner', name: 'أحمد', code: '4321' }]));
   localStorage.setItem('vetora_staff_signed_v1', JSON.stringify({ id: 'st-owner', name: 'أحمد', at: t.toISOString() }));
   localStorage.setItem('vetora_shift_v5', JSON.stringify({ isOpen: true, date: ymd, openedAt: t.toISOString(), openedAtMs: Date.now() - 3600000, openingCash: 750, debtCollectionsCash: 0, refundsCash: 0, history: [] }));
-  localStorage.setItem('vetora_inventory_v5', JSON.stringify([{ id: 'inv-fr-1', name: 'دراي فود قطط', category: '', supplierName: '', packagingType: 'unit', bagWeightKg: 1, unitName: 'قطعة', quantity: 5, minStock: 1, buyPrice: 0, sellPrice: 120, pricePerKg: 0, totalCost: 0, paidAmount: 0, purchaseQty: 5, paymentSource: '', expiryDate: '', by: 'أحمد' }]));
+  /* الصنف لازم يكون له قسم زي ما أول تشغيل بيسجله: من غير قسم، كارت الكاشير بيفتح بس الإضافة ما بتنفذش */
+  localStorage.setItem('vetora_inventory_v5', JSON.stringify([{ id: 'inv-fr-1', name: 'دراي فود قطط', category: 'دراي فود', supplierName: '', packagingType: 'unit', bagWeightKg: 1, unitName: 'كيس', quantity: 5, minStock: 1, buyPrice: 0, sellPrice: 120, pricePerKg: 0, totalCost: 0, paidAmount: 0, purchaseQty: 5, paymentSource: '', expiryDate: '', by: 'أحمد' }]));
 }, MOCK);
 await p.goto(new URL('../../index.html', import.meta.url).href, { waitUntil: 'domcontentloaded', timeout: 45000 });
 await fixtureCheck(p, R, 'first-run-receipt');
@@ -46,9 +47,34 @@ if (!(await clickT('فتح الكاشير (POS)'))) { await clickT('الكاشي
 await sleep(2500);
 R.steps = {};
 R.steps.afterPos = await p.evaluate(() => ({ head: (document.body.innerText || '').slice(0, 160).replace(/\n+/g, ' | '), buttons: Array.from(document.querySelectorAll('button')).filter((b) => b.getBoundingClientRect().width > 0).map((b) => (b.innerText || '').trim().slice(0, 20)).slice(0, 25), shift: JSON.parse(localStorage.getItem('vetora_shift_v5') || '{}').isOpen, sales: JSON.parse(localStorage.getItem('vetora_sales_v5') || '[]').length }));
-const picked = await p.evaluate(() => { const b = Array.from(document.querySelectorAll('button')).find((x) => /دراي فود/.test(x.innerText || '') && !x.disabled && x.getBoundingClientRect().width > 0); if (!b) return false; b.click(); return true; });
+const readTotal = () => p.evaluate(() => { const m = (document.body.innerText || '').match(/إجمالي الفاتورة:\s*([\d٠-٩]+)/); return m ? m[1] : null; });
+/* «دراي فود» لوحدها تبويب قسم — الصنف نفسه اسمه «دراي فود قطط» */
+const picked = await p.evaluate(() => {
+  const cards = Array.from(document.querySelectorAll('button')).filter((x) => /دراي فود قطط/.test(x.innerText || '') && !x.disabled && x.getBoundingClientRect().width > 0);
+  const b = cards[cards.length - 1];
+  if (!b) return false; b.click(); return true;
+});
 await sleep(1000);
-R.steps.afterPick = await p.evaluate(() => ({ cart: (document.body.innerText || '').match(/السلة[\s\S]{0,80}/)?.[0] || '', allButtons: Array.from(document.querySelectorAll('button')).filter((b) => b.getBoundingClientRect().width > 0).map((b) => (b.innerText || '').trim()).filter((t) => t && t.length < 40) }));
+R.steps.totalAfterProduct = await readTotal();
+R.steps.modeState = await p.evaluate(() => {
+  let owner = null, ro = null;
+  try { owner = !!(window.__vetoraMode && window.__vetoraMode.isOwner && window.__vetoraMode.isOwner()) } catch (e) {}
+  try { ro = !!(window.__vetoraMode && window.__vetoraMode.isReadonly && window.__vetoraMode.isReadonly()) } catch (e) {}
+  const keys = Object.keys(localStorage).filter((k) => /lock|readonly|view/i.test(k));
+  return { owner, readonly: ro, keys, staff: (() => { try { return window.__vetoraStaff.who() } catch (e) { return null } })() };
+});
+/* لو السلة لسه صفر: المنتج بيتحدد الأول وبعدين «+ أضف» */
+if (!R.steps.totalAfterProduct || /^[٠0]$/.test(String(R.steps.totalAfterProduct).trim())) {
+  R.steps.addClicked = await p.evaluate(() => { const b = Array.from(document.querySelectorAll('button')).find((x) => (x.innerText || '').trim().indexOf('أضف') >= 0 && !x.disabled && x.getBoundingClientRect().width > 0); if (!b) return false; b.click(); return true; });
+  await sleep(1000);
+  R.steps.totalAfterAdd = await readTotal();
+}
+R.steps.afterPick = await p.evaluate(() => {
+  const body = document.body.innerText || '';
+  const total = (body.match(/إجمالي الفاتورة[\s\S]{0,40}/) || [''])[0].replace(/\n+/g, ' ');
+  const cartLines = (body.match(/(دراي فود)[^\n]{0,40}/g) || []).slice(0, 4);
+  return { totalText: total, cartLines, allButtons: Array.from(document.querySelectorAll('button')).filter((b) => b.getBoundingClientRect().width > 0).map((b) => (b.innerText || '').trim()).filter((t) => t && t.length < 40) };
+});
 /* زر الإتمام على شاشة الكاشير اسمه الكامل «إتمام الفاتورة وطباعة الإيصال»،
    وبيرفض يشتغل قبل ما تتحدد طريقة دفع — فبنضغط «كاش» الأول ونسجّل الحالة قبل وبعد */
 const checkoutState = () => p.evaluate(() => {
