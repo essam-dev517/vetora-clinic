@@ -3,6 +3,7 @@
  * still fall back to the time window. Real POS sales through the cashier screen — no seeded sales.
  * See tests/app/README.md. */
 import fs from 'fs';
+import { fixtureCheck } from './lib/fixture.mjs';
 const MOCK = process.env.MOCK_URL || 'http://127.0.0.1:8791';
 const MOCK_ROWS = process.env.MOCK_ROWS || '/tmp/mock-rows.json';
 const OUT_DIR = process.env.OUT_DIR || '/tmp';
@@ -76,8 +77,9 @@ const returnInvoice = async (inv) => {
 };
 try {
   await p.goto(new URL('../../index.html', import.meta.url).href, { waitUntil: 'domcontentloaded', timeout: 45000 });
+await fixtureCheck(p, RESULT, 'shift-attribution');
   await sleep(13000);
-  await p.evaluate(async () => { try { const rec = await window.VetoraPin.make('1234'); window.VetoraPin.write(rec) } catch (e) {} });
+  await p.evaluate(async () => { try { const rec = await window.VetoraPin.make('123456'); window.VetoraPin.write(rec) } catch (e) {} });
   await p.evaluate(() => { const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; const ins = [...document.querySelectorAll('input')].filter((i) => i.offsetParent !== null); for (const i of ins) { set.call(i, i.type === 'text' ? 'د. محمد' : '1234'); i.dispatchEvent(new Event('input', { bubbles: true })) } });
   await sleep(300); await click('حفظ وبدء'); await sleep(2000);
   await p.reload({ waitUntil: 'domcontentloaded' }); await sleep(13500);

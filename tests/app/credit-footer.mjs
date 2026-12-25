@@ -2,6 +2,7 @@
  * مش بيركب على الشيبس وأزرار التصدير، مش بيزحّ الكاشير، ومش بيطلع في الطباعة ولا في أي تصدير.
  */
 import http from 'http'; import fs from 'fs'; import path from 'path';
+import { fixtureCheck } from './lib/fixture.mjs';
 const PUP='/home/sandbox/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
 const puppeteer=(await import(PUP)).default;
 const REPO=process.env.REPO||'/downloads/repo', PORT=Number(process.env.PORT||8811), SHOTS=process.env.SHOTS||'/downloads';
@@ -44,6 +45,7 @@ const runOne=async(w,h,label)=>{
   await page.setViewport({width:w,height:h});
   await seed(page);
   await page.goto('http://127.0.0.1:'+PORT+'/index.html',{waitUntil:'domcontentloaded'});
+await fixtureCheck(page, R, 'credit-footer');
   await sleep(3000);
 
   /* ١) موجود، ونصه صح، وجوه مسار الصفحة */

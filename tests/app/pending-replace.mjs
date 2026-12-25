@@ -3,6 +3,7 @@
  * تأكيد صاحب الجهاز، التطبيق ما بيناديش vetora_restore خالص: بيسأل بكارت، والزرار «الغِها»
  * بيشيل الفلاج ويرفع بيانات الجهاز زي ما هي. */
 import fs from 'fs'; import http from 'http'; import path from 'path';
+import { fixtureCheck } from './lib/fixture.mjs';
 const PUP='/home/sandbox/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
 const puppeteer=(await import(PUP)).default;
 const REPO=process.env.REPO||'/downloads/repo', PORT=Number(process.env.PORT||8803);
@@ -31,6 +32,7 @@ async function open(confirmed){
       return native.apply(this,arguments) };
   }, new Date().toISOString().slice(0,10), confirmed);
   await p.goto('http://127.0.0.1:'+PORT+'/index.html',{waitUntil:'domcontentloaded'});
+await fixtureCheck(p, R, 'pending-replace');
   await new Promise(r=>setTimeout(r,4000));
   return p;
 }

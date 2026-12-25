@@ -16,6 +16,7 @@
  * الخطوة الجاية: تتبّع ليه syncNow مش بيعمل POST هنا، أو ننتظر نفس الإشارة اللي التشغيل المباشر بيستناها.
  */
 import fs from 'fs';
+import { fixtureCheck } from './lib/fixture.mjs';
 const PUP = process.env.PUPPETEER_CORE || '/home/sandbox/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
 const puppeteer = (await import(PUP)).default;
 const MODE = process.env.MODE || 'hidden';
@@ -81,6 +82,7 @@ await p.evaluateOnNewDocument((TODAY, MOCK, CLOUD, RUNWS) => {
 }, day(new Date()), MOCK, CLOUD, RUNWS);
 const ev = async (fn, arg) => { for (let i = 0; i < 6; i++) { try { return await p.evaluate(fn, arg); } catch (e) { await sleep(600); } } return null; };
 await p.goto('file:///downloads/repo/index.html', { waitUntil: 'domcontentloaded', timeout: 45000 });
+await fixtureCheck(p, R, 'support');
 await sleep(8000);
 
 if (MODE === 'hidden') {

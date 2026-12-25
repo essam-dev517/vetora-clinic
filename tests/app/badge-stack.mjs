@@ -13,6 +13,7 @@
 import http from 'http';
 import fs from 'fs';
 import path from 'path';
+import { fixtureCheck } from './lib/fixture.mjs';
 const PUP = process.env.PUPPETEER_CORE || '/home/sandbox/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
 const puppeteer = (await import(PUP)).default;
 const REPO = process.env.REPO || '/downloads/repo';
@@ -63,6 +64,7 @@ async function open(w, h) {
     };
   }, new Date().toISOString().slice(0, 10));
   await p.goto('http://127.0.0.1:' + PORT + '/index.html', { waitUntil: 'domcontentloaded' });
+await fixtureCheck(p, R, 'badge-stack');
   await new Promise((r) => setTimeout(r, 3000));
   return p;
 }

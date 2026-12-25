@@ -1,5 +1,6 @@
 /* CSV: خانة بتبدأ بـ = + - @ ما تتنفذش كمعادلة في Excel/Sheets، والرقم السالب الحقيقي يفضل رقم. */
 import http from 'http'; import fs from 'fs'; import path from 'path';
+import { fixtureCheck } from './lib/fixture.mjs';
 const PUP='/home/sandbox/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
 const puppeteer=(await import(PUP)).default;
 const REPO=process.env.REPO||'/downloads/repo', PORT=Number(process.env.PORT||8808);
@@ -23,6 +24,7 @@ await p.evaluateOnNewDocument(()=>{
   const native=window.fetch; window.fetch=function(u){ if(String(u).indexOf('/rest/v1/vetora_state')>=0) return Promise.resolve(new Response(JSON.stringify([{payload:{}}]),{status:200,headers:{'Content-Type':'application/json'}})); return native.apply(this,arguments) };
 });
 await p.goto('http://127.0.0.1:'+PORT+'/index.html',{waitUntil:'domcontentloaded'});
+await fixtureCheck(p, R, 'csv-injection');
 await new Promise(r=>setTimeout(r,2600));
 const out = await p.evaluate(()=>{
   // تقرير: صفوف فيها اسم عميل خبيث ورقم سالب حقيقي

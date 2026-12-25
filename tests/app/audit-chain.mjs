@@ -5,6 +5,7 @@
  * with its device and its line, instead of passing as history.
  */
 import fs from 'fs';
+import { fixtureCheck } from './lib/fixture.mjs';
 const PUP = process.env.PUPPETEER_CORE || '/home/sandbox/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
 const puppeteer = (await import(PUP)).default;
 const OUT_DIR = process.env.OUT_DIR || '/tmp';
@@ -32,6 +33,7 @@ await p.evaluateOnNewDocument(() => {
   window.fetch = function (u) { if (String(u).indexOf('/rest/v1/vetora_state') >= 0) return Promise.resolve(new Response('[{"payload":{}}]', { status: 200, headers: { 'Content-Type': 'application/json' } })); return native.apply(this, arguments); };
 });
 await p.goto(new URL('../../index.html', import.meta.url).href, { waitUntil: 'domcontentloaded', timeout: 45000 });
+await fixtureCheck(p, R, 'audit-chain');
 await sleep(9000);
 
 const ev = (fn, arg) => p.evaluate(fn, arg);
@@ -110,7 +112,9 @@ R.two = await ev(() => {
 check('two device chains merged both verify', R.two.ok === true && R.two.devices[0] !== R.two.devices[1], R.two);
 
 /* the screen says it out loud, and so does a reload */
-await ev(async () => { try { const rec = await window.VetoraPin.make('1234'); window.VetoraPin.write(rec); window.__vetoraMode.unlock(); } catch (e) {} });
+/* كلمة المرور بقت ٦ أرقام من v116: make('1234') بترفض، وكانت بترمي فتفشل معاها unlock في نفس الـtry */
+await ev(async () => { try { const rec = await window.VetoraPin.make('123456'); window.VetoraPin.write(rec) } catch (e) {} });
+await ev(() => { try { window.__vetoraMode.unlock() } catch (e) {} });
 await sleep(800);
 R.whole = await ev(() => { window.__vetoraOffline.syncNow && window.__vetoraOffline.syncNow('audit-test'); return window.__vetoraAudit.verify().ok; });
 check('the chain is whole before the screen check', R.whole === true, R.whole);

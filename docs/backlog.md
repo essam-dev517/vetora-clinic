@@ -127,3 +127,30 @@ harness "loses its frame" and that `MODE=filtered` "currently fails" was stale o
 **A warning worth keeping:** run these without `seed.mjs` and every mode still prints a verdict —
 on an empty workspace. That is how a green-looking `MODE=filtered` run reported `cloudBefore:
 {sales: []}` and a lost row that was never there. The seed step is part of the test.
+
+## The testing rule (owner's instruction, Dec 25 2:32 AM)
+
+Said after a verdict went out that had not proved its test ran on real data:
+
+> خليك دايماً في حالة تشيك واختبارات كاملة على البرنامج بحيث نعرف لو فيه مشاكل، راجع مرة واتنين قبل ما تديني النتيجة
+
+What that means in practice, and what the harness now enforces:
+
+1. **Every suite before a release, not just the changed ones.** `node tests/app/run-all.mjs` runs
+   all of them and exits non-zero if any fails.
+2. **A suite must prove it ran on real fixture data.** Each one prints a `fixture: <name> اتزرع فعلًا`
+   line with the counts it found (sales, inventory, clients, staff, roster, signed, shift, profile,
+   audit). All-zero → the suite fails as `FIXTURE EMPTY` instead of printing a verdict about nothing.
+   Suites that measure pure helpers declare `{ pure: true, why: '…' }` and are marked `fixture: pure`.
+3. **Review twice**: once right after writing the change, once with a critical eye on the result
+   (does the check measure what its name says, on data that is really there).
+4. **State uncertainty plainly.** A check that did not run is not a pass.
+
+Two traps this rule already caught, both worth remembering:
+
+- `audit-chain` seeded the owner PIN with `VetoraPin.make('1234')` inside the same `try` as
+  `__vetoraMode.unlock()`. The v116 six-digit minimum made `make` reject, the `catch` swallowed it,
+  and the unlock never ran: the audit screen never opened and two checks read `null`. A stale test,
+  not a product bug.
+- `deletion-intent.mjs` without `tests/offline/seed.mjs` reports a cloud row "lost" that was never
+  written. Seed first, then judge.

@@ -11,6 +11,7 @@
 import fs from 'fs';
 import http from 'http';
 import path from 'path';
+import { fixtureCheck } from './lib/fixture.mjs';
 const PUP = process.env.PUPPETEER_CORE || '/home/sandbox/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
 const puppeteer = (await import(PUP)).default;
 const REPO = process.env.REPO || '/downloads/repo';
@@ -57,6 +58,7 @@ await p.evaluateOnNewDocument((TODAY) => {
   };
 }, new Date().toISOString().slice(0, 10));
 await p.goto('http://127.0.0.1:' + PORT + '/index.html', { waitUntil: 'domcontentloaded' });
+await fixtureCheck(p, R, 'shared-payload');
 await new Promise((r) => setTimeout(r, 2500));
 
 /* رقم الدعم بيتحط من الشاشة (نفس مسار v110)، مش بالكتابة في التخزين: الشاشة بتحدّث

@@ -5,9 +5,9 @@ from urllib.parse import urlparse, parse_qs, unquote
 
 ROWS = {}
 BK = {}
-FILE = '/tmp/mock-rows.json'
-BKFILE = '/tmp/mock-bk.json'
-LOG = '/tmp/mock-log.jsonl'
+FILE = os.environ.get('MOCK_ROWS', '/tmp/mock-rows.json')
+BKFILE = os.environ.get('MOCK_BK', FILE.replace('mock-rows', 'mock-bk'))
+LOG = os.environ.get('MOCK_LOG', FILE.replace('mock-rows', 'mock-log').replace('.json', '.jsonl'))
 
 
 def load():

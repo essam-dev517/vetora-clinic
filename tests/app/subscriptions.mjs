@@ -12,6 +12,7 @@
 const PUP = process.env.PUPPETEER_CORE || '/home/sandbox/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
 const puppeteer = (await import(PUP)).default;
 import fs from 'fs';
+import { fixtureCheck } from './lib/fixture.mjs';
 const MODE = process.env.MODE || 'screen';
 const MOCK = process.env.MOCK_URL || 'http://127.0.0.1:8791';
 const ROWS = process.env.MOCK_ROWS || '/tmp/mock-rows.json';
@@ -61,6 +62,7 @@ const seedPin = async () => ev(async () => {
 });
 
 await p.goto(URL, { waitUntil: 'domcontentloaded', timeout: 45000 });
+await fixtureCheck(p, R, 'subscriptions');
 await sleep(8000);
 
 

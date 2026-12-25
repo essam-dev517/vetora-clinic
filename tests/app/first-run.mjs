@@ -8,6 +8,7 @@
  *                  waited for settings nobody had typed.
  */
 import fs from 'fs';
+import { fixtureCheck } from './lib/fixture.mjs';
 const PUP = process.env.PUPPETEER_CORE || '/home/sandbox/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
 const puppeteer = (await import(PUP)).default;
 
@@ -92,6 +93,7 @@ if (MODE === 'slow') {
   });
 }
 await p.goto(new URL('../../index.html', import.meta.url).href, { waitUntil: 'domcontentloaded', timeout: 45000 });
+await fixtureCheck(p, R, 'first-run', { fresh: true, why: 'بيمتحن أول تشغيل على مساحة فاضية' });
 await sleep(9000);
 
 const seen = async () => p.evaluate(() => ({

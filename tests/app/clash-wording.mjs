@@ -2,6 +2,7 @@
  * الوردية بقالها openedOn من v113. لو الطرفين شايلينه، النص يقول نفس الجهاز أو جهازين؛
  * لو مش موجود (وردية قديمة) النص يبقى محايد وما يدّعيش إن فيه جهاز تاني. */
 import http from 'http'; import fs from 'fs'; import path from 'path';
+import { fixtureCheck } from './lib/fixture.mjs';
 const PUP='/home/sandbox/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
 const puppeteer=(await import(PUP)).default;
 const REPO=process.env.REPO||'/downloads/repo', PORT=Number(process.env.PORT||8804);
@@ -20,6 +21,7 @@ await p.evaluateOnNewDocument(()=>{
   window.fetch=function(u){ if(String(u).indexOf('/rest/v1/vetora_state')>=0) return Promise.resolve(new Response(JSON.stringify([{payload:{}}]),{status:200,headers:{'Content-Type':'application/json'}})); return native.apply(this,arguments) };
 });
 await p.goto('http://127.0.0.1:'+PORT+'/index.html',{waitUntil:'domcontentloaded'});
+await fixtureCheck(p, R, 'clash-wording', { pure: true, why: 'بتقيس نص التحذير من deviceId، دوال بحتة على مدخلات ثابتة' });
 await new Promise(r=>setTimeout(r,2500));
 const run=(a,b)=>p.evaluate((onA,onB)=>{
   const off=window.__vetoraOffline;

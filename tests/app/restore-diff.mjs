@@ -3,6 +3,7 @@
  * أي تحذير — عشان ما يبقاش بيخوّف على الفاضي.
  */
 import http from 'http'; import fs from 'fs'; import path from 'path';
+import { fixtureCheck } from './lib/fixture.mjs';
 const PUP='/home/sandbox/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
 const puppeteer=(await import(PUP)).default;
 const REPO=process.env.REPO||'/downloads/repo', PORT=Number(process.env.PORT||8806);
@@ -15,6 +16,7 @@ const p=await br.newPage();
 await p.evaluateOnNewDocument(()=>{ localStorage.setItem('vetora_workspace_code',JSON.stringify('vtr-qa-rd')); localStorage.setItem('vetora_cloud_cfg_v5',JSON.stringify({url:'http://127.0.0.1:8791',key:'qa',enabled:false})); localStorage.setItem('vetora_auth_session_v1',JSON.stringify({access_token:'t',refresh_token:'r',expires_at:Date.now()+7200000,email:'q@q'})); localStorage.setItem('vetora_role_v1','owner');
   const native=window.fetch; window.fetch=function(u){ if(String(u).indexOf('/rest/v1/vetora_state')>=0) return Promise.resolve(new Response(JSON.stringify([{payload:{}}]),{status:200,headers:{'Content-Type':'application/json'}})); return native.apply(this,arguments) }; });
 await p.goto('http://127.0.0.1:'+PORT+'/index.html',{waitUntil:'domcontentloaded'});
+await fixtureCheck(p, R, 'restore-diff', { pure: true, why: 'بتقيس restoreDiff على كائنات ثابتة جوّه الصفحة، مفيش ورشة' });
 await new Promise(r=>setTimeout(r,2500));
 
 const res = await p.evaluate(()=>{

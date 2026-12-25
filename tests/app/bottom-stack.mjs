@@ -2,6 +2,7 @@
  * المالك، التوستات) ما يركبش على التاني — والقياس بين الحدود مش بالعين، وعلى 1280 و430.
  */
 import http from 'http'; import fs from 'fs'; import path from 'path';
+import { fixtureCheck } from './lib/fixture.mjs';
 const PUP='/home/sandbox/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
 const puppeteer=(await import(PUP)).default;
 const REPO=process.env.REPO||'/downloads/repo', PORT=Number(process.env.PORT||8810), SHOTS=process.env.SHOTS||'/downloads';
@@ -67,6 +68,7 @@ const runOne=async(w,h,label)=>{
   await page.setViewport({width:w,height:h});
   await seed(page,new Date().toISOString().slice(0,10));
   await page.goto('http://127.0.0.1:'+PORT+'/index.html',{waitUntil:'domcontentloaded'});
+await fixtureCheck(page, R, 'bottom-stack');
   await sleep(2800);
   /* كلمة مرور إدارة عشان شاشات المالك تفتح */
   await page.evaluate(async()=>{ try{ const rec=await window.VetoraPin.make('123456'); window.VetoraPin.write(rec) }catch(e){} });

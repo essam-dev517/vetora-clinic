@@ -7,6 +7,7 @@
  * Synthetic workspace only: the clinic row is answered in the page, nothing leaves the browser.
  */
 import fs from 'fs';
+import { fixtureCheck } from './lib/fixture.mjs';
 const PUP = process.env.PUPPETEER_CORE || '/home/sandbox/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
 const puppeteer = (await import(PUP)).default;
 const MODE = process.env.MODE || 'firstrun';
@@ -62,6 +63,7 @@ await p.evaluateOnNewDocument((MODE) => {
   };
 }, MODE);
 await p.goto(new URL('../../index.html', import.meta.url).href, { waitUntil: 'domcontentloaded', timeout: 45000 });
+await fixtureCheck(p, R, 'owner-unlock', { fresh: true, why: 'بيمتحن أول تشغيل على مساحة فاضية' });
 await sleep(9000);
 
 const seen = () => p.evaluate(() => ({

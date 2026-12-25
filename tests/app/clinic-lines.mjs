@@ -7,6 +7,7 @@
  * no numbers at all keeps the built-in ones, which is how the existing clinic opens today.
  */
 import fs from 'fs';
+import { fixtureCheck } from './lib/fixture.mjs';
 const PUP = process.env.PUPPETEER_CORE || '/home/sandbox/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
 const puppeteer = (await import(PUP)).default;
 const MOCK = process.env.MOCK_URL || 'http://127.0.0.1:8791';
@@ -26,6 +27,7 @@ await p.evaluateOnNewDocument((MOCKURL) => {
   localStorage.setItem('vetora_pin_skip_v1', '1');
 }, MOCK);
 await p.goto(new URL('../../index.html', import.meta.url).href, { waitUntil: 'domcontentloaded', timeout: 45000 });
+await fixtureCheck(p, R, 'clinic-lines', { pure: true, why: 'بتقيس دالة نقيّة (__vetoraClinicLines) + نص الملفات، مش شاشة على بيانات' });
 await sleep(8000);
 
 R.lines = await p.evaluate(() => {

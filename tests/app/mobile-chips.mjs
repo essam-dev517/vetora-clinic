@@ -2,6 +2,7 @@
  * بتبقى أيقونة واحدة، والضغط عليها بيفتحها/بيقفلها — والقياس على 430 و1280.
  */
 import http from 'http'; import fs from 'fs'; import path from 'path';
+import { fixtureCheck } from './lib/fixture.mjs';
 const PUP='/home/sandbox/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
 const puppeteer=(await import(PUP)).default;
 const REPO=process.env.REPO||'/downloads/repo', PORT=Number(process.env.PORT||8813), SHOTS=process.env.SHOTS||'/downloads';
@@ -45,6 +46,7 @@ const overlaps=(a,b)=>!(a.right<=b.left||b.right<=a.left||a.bottom<=b.top||b.bot
 /* ===== 430: أيقونة واحدة ===== */
 const p1=await br.newPage(); await p1.setViewport({width:430,height:900}); await seed(p1);
 await p1.goto('http://127.0.0.1:'+PORT+'/index.html',{waitUntil:'domcontentloaded'});
+await fixtureCheck(p1, R, 'mobile-chips');
 await sleep(4000);
 const closed=await state(p1);
 check('430: أيقونة واحدة ظاهرة', !!closed.toggle, JSON.stringify(closed.toggle));

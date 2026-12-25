@@ -2,6 +2,7 @@
  * وبيقول إن فيه نسخة أمان، والاستعادة مش بتتنفذ لو المستخدم لغى.
  */
 import http from 'http'; import fs from 'fs'; import path from 'path';
+import { fixtureCheck } from './lib/fixture.mjs';
 const PUP='/home/sandbox/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
 const puppeteer=(await import(PUP)).default;
 const REPO=process.env.REPO||'/downloads/repo', PORT=Number(process.env.PORT||8807), SHOTS=process.env.SHOTS||'/downloads';
@@ -23,6 +24,7 @@ await p.evaluateOnNewDocument((TODAY)=>{ localStorage.setItem('vetora_workspace_
   const native=window.fetch; window.fetch=function(u){ if(String(u).indexOf('/rest/v1/vetora_state')>=0) return Promise.resolve(new Response(JSON.stringify([{payload:{}}]),{status:200,headers:{'Content-Type':'application/json'}})); return native.apply(this,arguments) };
 }, new Date().toISOString().slice(0,10));
 await p.goto('http://127.0.0.1:'+PORT+'/index.html',{waitUntil:'domcontentloaded'});
+await fixtureCheck(p, R, 'restore-warn');
 await sleep(2600);
 
 /* كلمة مرور إدارة + ملف أقدم ناقص صف فاتورة وصف عميل */

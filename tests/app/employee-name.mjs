@@ -1,3 +1,4 @@
+import { fixtureCheck } from './lib/fixture.mjs';
 /* The name in «الشغال دلوقتي» on the cashier header.
  *
  *   MODE=normal: enter the code once, then refresh the page six times — the name must still be
@@ -86,6 +87,7 @@ const signIn = async (code) => ev((c) => {
 }, code);
 
 await p.goto(URL, { waitUntil: 'domcontentloaded', timeout: 45000 });
+await fixtureCheck(p, R, 'employee-name');
 await sleep(7000);
 check('الـ gate بيسأل مين اللي شغال', !!(await ev(() => !!document.getElementById('vm-code'))), '');
 if (MODE === 'quota') {

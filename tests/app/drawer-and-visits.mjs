@@ -17,6 +17,7 @@ const RESULT = { mode: MODE, checks: [], pass: true };
 const check = (name, ok, detail) => { RESULT.checks.push({ name, ok: !!ok, detail }); if (!ok) RESULT.pass = false };
 
 import { seedRows, shift1 } from './seed.mjs';
+import { fixtureCheck } from './lib/fixture.mjs';
 const now = new Date();
 const YMD = now.getFullYear() + '-' + ('0' + (now.getMonth() + 1)).slice(-2) + '-' + ('0' + now.getDate()).slice(-2);
 /* the mock loads its rows once at startup, so the runner seeds the file first
@@ -72,8 +73,9 @@ const openReports = async () => {
 };
 try {
   await p.goto(new URL('../../index.html', import.meta.url).href, { waitUntil: 'domcontentloaded', timeout: 45000 });
+await fixtureCheck(p, RESULT, 'drawer-and-visits');
   await sleep(13000);
-  await p.evaluate(async () => { try { const rec = await window.VetoraPin.make('1234'); window.VetoraPin.write(rec) } catch (e) {} });
+  await p.evaluate(async () => { try { const rec = await window.VetoraPin.make('123456'); window.VetoraPin.write(rec) } catch (e) {} });
   await p.evaluate(() => { const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; const ins = [...document.querySelectorAll('input')].filter((i) => i.offsetParent !== null); for (const i of ins) { set.call(i, i.type === 'text' ? 'د. محمد' : '1234'); i.dispatchEvent(new Event('input', { bubbles: true })) } });
   await sleep(300); await click('حفظ وبدء'); await sleep(2000);
   await p.reload({ waitUntil: 'domcontentloaded' }); await sleep(13500);

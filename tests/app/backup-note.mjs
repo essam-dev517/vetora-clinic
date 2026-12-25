@@ -3,6 +3,7 @@
  * ومرة واحدة في الجلسة — والقياس بين الحدود على 1280 و430.
  */
 import http from 'http'; import fs from 'fs'; import path from 'path';
+import { fixtureCheck } from './lib/fixture.mjs';
 const PUP='/home/sandbox/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
 const puppeteer=(await import(PUP)).default;
 const REPO=process.env.REPO||'/downloads/repo', PORT=Number(process.env.PORT||8812), SHOTS=process.env.SHOTS||'/downloads';
@@ -48,6 +49,7 @@ const runOne=async(w,h,label)=>{
   await page.setViewport({width:w,height:h});
   await seed(page,false);
   await page.goto('http://127.0.0.1:'+PORT+'/index.html',{waitUntil:'domcontentloaded'});
+await fixtureCheck(page, R, 'backup-note');
   await sleep(8500);   /* التنبيه بيتحط بعد ٧ ثواني */
 
   const first=await rectOf(page);

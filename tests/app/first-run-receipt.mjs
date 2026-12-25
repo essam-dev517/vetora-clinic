@@ -1,6 +1,7 @@
 /* A clinic set up by the first run: its invoice and its header must carry its own name and none of
  * the numbers the build ships with. Synthetic workspace only. */
 import fs from 'fs';
+import { fixtureCheck } from './lib/fixture.mjs';
 const PUP = process.env.PUPPETEER_CORE || '/home/sandbox/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
 const puppeteer = (await import(PUP)).default;
 const MOCK = process.env.MOCK_URL || 'http://127.0.0.1:8791';
@@ -28,9 +29,10 @@ await p.evaluateOnNewDocument((MOCKURL) => {
   localStorage.setItem('vetora_inventory_v5', JSON.stringify([{ id: 'inv-fr-1', name: 'دراي فود قطط', category: '', supplierName: '', packagingType: 'unit', bagWeightKg: 1, unitName: 'قطعة', quantity: 5, minStock: 1, buyPrice: 0, sellPrice: 120, pricePerKg: 0, totalCost: 0, paidAmount: 0, purchaseQty: 5, paymentSource: '', expiryDate: '', by: 'أحمد' }]));
 }, MOCK);
 await p.goto(new URL('../../index.html', import.meta.url).href, { waitUntil: 'domcontentloaded', timeout: 45000 });
+await fixtureCheck(p, R, 'first-run-receipt');
 await sleep(9000);
 const clickT = (t) => p.evaluate((t) => { const b = Array.from(document.querySelectorAll('button')).find((x) => (x.innerText || '').trim() === t && x.getBoundingClientRect().width > 0); if (!b) return false; b.click(); return true; }, t);
-await p.evaluate(async () => { try { const rec = await window.VetoraPin.make('1234'); window.VetoraPin.write(rec); } catch (e) {} });
+await p.evaluate(async () => { try { const rec = await window.VetoraPin.make('123456'); window.VetoraPin.write(rec); } catch (e) {} });
 await p.reload({ waitUntil: 'domcontentloaded' }); await sleep(10000);
 R.header = await p.evaluate(() => document.body.innerText.slice(0, 600));
 check('the header shows the clinic\'s own name', R.header.indexOf('عيادة الاختبار') >= 0, R.header.slice(0, 100));
