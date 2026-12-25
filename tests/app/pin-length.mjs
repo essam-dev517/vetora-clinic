@@ -1,3 +1,4 @@
+import { todayLocal } from './lib/today.mjs';
 /* كلمة مرور الإدارة ٦ أرقام: القديمة (٤) تفضل تفتح كل حاجة، الجديدة أقل من ٦ تترفض،
  * والترقية من ٤ لـ٦ بتشتغل والتنبيه بيختفي بعدها. */
 import http from 'http'; import fs from 'fs'; import path from 'path';
@@ -22,7 +23,7 @@ await p.evaluateOnNewDocument((TODAY)=>{
   localStorage.setItem('vetora_shift_v5',JSON.stringify({isOpen:false,date:TODAY,history:[]}));
   localStorage.setItem('vetora_clinic_profile_v5',JSON.stringify({branchName:'عيادة النور',ownerName:'عصام'}));
   const native=window.fetch; window.fetch=function(u){ if(String(u).indexOf('/rest/v1/vetora_state')>=0) return Promise.resolve(new Response(JSON.stringify([{payload:{}}]),{status:200,headers:{'Content-Type':'application/json'}})); return native.apply(this,arguments) };
-}, new Date().toISOString().slice(0,10));
+}, todayLocal());
 await p.goto('http://127.0.0.1:'+PORT+'/index.html',{waitUntil:'domcontentloaded'});
 await fixtureCheck(p, R, 'pin-length');
 await sleep(2600);

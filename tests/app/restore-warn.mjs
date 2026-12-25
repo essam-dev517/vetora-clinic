@@ -1,3 +1,4 @@
+import { todayLocal } from './lib/today.mjs';
 /* شاشة الاستعادة كاملة: ملف أقدم وعنده صفوف مش في الملف → التحذير بيظهر بأرقام كل قسم،
  * وبيقول إن فيه نسخة أمان، والاستعادة مش بتتنفذ لو المستخدم لغى.
  */
@@ -22,7 +23,7 @@ await p.evaluateOnNewDocument((TODAY)=>{ localStorage.setItem('vetora_workspace_
   localStorage.setItem('vetora_staff_v5',JSON.stringify([{id:'st1',name:'محمد',code:'1234',active:true}]));
   localStorage.setItem('vetora_staff_signed_v1',JSON.stringify({id:'st1',name:'محمد',at:new Date().toISOString()}));
   const native=window.fetch; window.fetch=function(u){ if(String(u).indexOf('/rest/v1/vetora_state')>=0) return Promise.resolve(new Response(JSON.stringify([{payload:{}}]),{status:200,headers:{'Content-Type':'application/json'}})); return native.apply(this,arguments) };
-}, new Date().toISOString().slice(0,10));
+}, todayLocal());
 await p.goto('http://127.0.0.1:'+PORT+'/index.html',{waitUntil:'domcontentloaded'});
 await fixtureCheck(p, R, 'restore-warn');
 await sleep(2600);

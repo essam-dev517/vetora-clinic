@@ -1,3 +1,4 @@
+import { todayLocal } from './lib/today.mjs';
 /* على الموبايل: الشيبس وأزرار التصدير كانت بتاخد تلت الشاشة وتغطي المحتوى. تحت 600px
  * بتبقى أيقونة واحدة، والضغط عليها بيفتحها/بيقفلها — والقياس على 430 و1280.
  */
@@ -12,7 +13,7 @@ const srv=http.createServer((q,r)=>{let u=decodeURIComponent((q.url||'/').split(
 await new Promise(r=>srv.listen(PORT,'127.0.0.1',r));
 const br=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:'new',args:['--no-sandbox'],defaultViewport:{width:1280,height:1000}});
 const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
-const TODAY=new Date().toISOString().slice(0,10);
+const TODAY=todayLocal();
 const seed=async(page)=>{
   await page.evaluateOnNewDocument((TODAY)=>{
     localStorage.setItem('vetora_workspace_code',JSON.stringify('vtr-qa-mc'));

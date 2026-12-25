@@ -1,3 +1,4 @@
+import { todayLocal } from './lib/today.mjs';
 /* استعادة معلّقة مش مؤكدة ما تتنفذش لوحدها.
  * الشغل ده بيحط pendingReplace في مسارين (الاستعادة من ملف، والمسح). لو الفلاج اتكتب من غير
  * تأكيد صاحب الجهاز، التطبيق ما بيناديش vetora_restore خالص: بيسأل بكارت، والزرار «الغِها»
@@ -30,7 +31,7 @@ async function open(confirmed){
     window.fetch=function(u,o){ var s=String(u); if(s.indexOf('vetora_restore')>=0) window.__rpc.push('rpc');
       if(s.indexOf('/rest/v1/vetora_state')>=0) return Promise.resolve(new Response(JSON.stringify([{payload:{},updated_at:new Date().toISOString(),version:1}]),{status:200,headers:{'Content-Type':'application/json'}}));
       return native.apply(this,arguments) };
-  }, new Date().toISOString().slice(0,10), confirmed);
+  }, todayLocal(), confirmed);
   await p.goto('http://127.0.0.1:'+PORT+'/index.html',{waitUntil:'domcontentloaded'});
 await fixtureCheck(p, R, 'pending-replace');
   await new Promise(r=>setTimeout(r,4000));

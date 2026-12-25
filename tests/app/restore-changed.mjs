@@ -1,3 +1,4 @@
+import { todayLocal } from './lib/today.mjs';
 /* الصف اللي موجود في الملف وفي الجهاز بس اتعدّل بعد النسخة: التحذير لازم يمسكه كرجوع لإصدار
  * أقدم (مش ضياع كامل)، ويعدّه لوحده، وميخوّفش على الفاضي لما الاختلاف يبقى في حقول تنظيم
  * (foldedAt/createdAt/updatedAt/editedAt/editedFields) أو في ترتيب المفاتيح.
@@ -27,7 +28,7 @@ await p.evaluateOnNewDocument((TODAY)=>{ localStorage.setItem('vetora_workspace_
   localStorage.setItem('vetora_staff_v5',JSON.stringify([{id:'st1',name:'محمد',code:'1234',active:true}]));
   localStorage.setItem('vetora_staff_signed_v1',JSON.stringify({id:'st1',name:'محمد',at:new Date().toISOString()}));
   const native=window.fetch; window.fetch=function(u){ if(String(u).indexOf('/rest/v1/vetora_state')>=0) return Promise.resolve(new Response(JSON.stringify([{payload:{}}]),{status:200,headers:{'Content-Type':'application/json'}})); return native.apply(this,arguments) };
-}, new Date().toISOString().slice(0,10));
+}, todayLocal());
 await p.goto('http://127.0.0.1:'+PORT+'/index.html',{waitUntil:'domcontentloaded'});
 await fixtureCheck(p, R, 'restore-changed');
 await sleep(2600);

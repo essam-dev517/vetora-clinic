@@ -18,7 +18,10 @@ const srv=http.createServer((q,r)=>{let u=decodeURIComponent((q.url||'/').split(
 await new Promise(r=>srv.listen(PORT,'127.0.0.1',r));
 const br=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:'new',args:['--no-sandbox'],defaultViewport:{width:1280,height:1000}});
 const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
-const TODAY=new Date().toISOString().slice(0,10);
+/* التاريخ المحلي مش UTC: بين ١٢ بالليل و٢ الصبح UTC بيفرق يوم، فالوردية تبقى «بتاعة امبارح»
+   والكاشير يرفض يفتح — وده اللي خلّى الفحص يفشل بعد نص الليل ومش قبلها. */
+const __d=new Date();
+const TODAY=__d.getFullYear()+'-'+('0'+(__d.getMonth()+1)).slice(-2)+'-'+('0'+__d.getDate()).slice(-2);
 const seed=async(page)=>{
   await page.evaluateOnNewDocument((TODAY)=>{
     localStorage.setItem('vetora_workspace_code',JSON.stringify('vtr-qa-cf'));

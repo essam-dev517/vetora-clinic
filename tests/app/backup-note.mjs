@@ -1,3 +1,4 @@
+import { todayLocal } from './lib/today.mjs';
 /* شريط «مفيش نسخة احتياطية على ملف»: كان بار ثابت بعرض الشاشة قاعد فوق الكارت وفوق الشيبس
  * ومش بيختفي. دلوقتي توست حقيقي: عرض محدود، فوق المكدّس، بيختفي في ١٢ ثانية أو بضغطة،
  * ومرة واحدة في الجلسة — والقياس بين الحدود على 1280 و430.
@@ -13,7 +14,7 @@ const srv=http.createServer((q,r)=>{let u=decodeURIComponent((q.url||'/').split(
 await new Promise(r=>srv.listen(PORT,'127.0.0.1',r));
 const br=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:'new',args:['--no-sandbox'],defaultViewport:{width:1280,height:1000}});
 const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
-const TODAY=new Date().toISOString().slice(0,10);
+const TODAY=todayLocal();
 const seed=async(page,withBackup)=>{
   await page.evaluateOnNewDocument((TODAY,withBackup)=>{
     localStorage.setItem('vetora_workspace_code',JSON.stringify('vtr-qa-bn'));

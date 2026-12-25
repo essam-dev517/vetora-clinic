@@ -1,3 +1,4 @@
+import { todayLocal } from './lib/today.mjs';
 /* الركن الشمال تحت: أي عنصر ثابت تحت (شيب الجهاز، شيب النسخ، أزرار الطباعة/CSV، شيب وضع
  * المالك، التوستات) ما يركبش على التاني — والقياس بين الحدود مش بالعين، وعلى 1280 و430.
  */
@@ -66,7 +67,7 @@ const gapOf=(a,b)=>{ /* موجب = مسافة، سالب = تراكب */
 const runOne=async(w,h,label)=>{
   const page=await br.newPage();
   await page.setViewport({width:w,height:h});
-  await seed(page,new Date().toISOString().slice(0,10));
+  await seed(page,todayLocal());
   await page.goto('http://127.0.0.1:'+PORT+'/index.html',{waitUntil:'domcontentloaded'});
 await fixtureCheck(page, R, 'bottom-stack');
   await sleep(2800);

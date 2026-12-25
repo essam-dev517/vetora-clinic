@@ -1,3 +1,4 @@
+import { todayLocal } from './lib/today.mjs';
 /* البند المخصص في الكاشير: السعر لازم أكبر من صفر، وكل بند مخصص بيتسجل في سجل الرقابة (info)،
  * وبند صنفه مش موجود في المخزن بيتوقف قبل الإصدار (وفحص النقص بيتلف على السلة مش على المخزن).
  * الجزء التاني بيقيس دالة __shortages من نفس الملف اللي بينزل (index.html) مش من نسخة في التست.
@@ -27,7 +28,7 @@ await p.evaluateOnNewDocument((TODAY)=>{ localStorage.setItem('vetora_workspace_
   /* ownerName موجود → شاشة إعداد العيادة (first-run) مش هتفتح فوق الكاشير */
   localStorage.setItem('vetora_clinic_profile_v5',JSON.stringify({name:'عيادة الاختبار',ownerName:'محمد',brandName:'عيادة الاختبار'}));
   const native=window.fetch; window.fetch=function(u){ if(String(u).indexOf('/rest/v1/vetora_state')>=0) return Promise.resolve(new Response(JSON.stringify([{payload:{}}]),{status:200,headers:{'Content-Type':'application/json'}})); return native.apply(this,arguments) };
-}, new Date().toISOString().slice(0,10));
+}, todayLocal());
 await p.goto('http://127.0.0.1:'+PORT+'/index.html',{waitUntil:'domcontentloaded'});
 await fixtureCheck(p, R, 'custom-line');
 await sleep(2800);
