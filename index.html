@@ -29538,6 +29538,7 @@ function __animalsIndex({
 }) {
   const [q, setQ] = E.useState(""),
     [doc, setDoc] = E.useState(""),
+    [place, setPlace] = E.useState("all"),
     [sel, setSel] = E.useState(null);
   const rows = E.useMemo(() => {
     const out = [];
@@ -29597,6 +29598,7 @@ function __animalsIndex({
   const fq = String(q || "").trim(),
     fd = String(doc || "").trim();
   const shown = rows.filter((r) => {
+    if (place !== "all" && r.place !== place) return false;
     if (fd && r.docs.indexOf(fd) < 0) return false;
     if (!fq) return true;
     return (
@@ -29652,6 +29654,19 @@ function __animalsIndex({
               o.jsxs("div", {
                 className: "flex flex-col sm:flex-row gap-2 w-full lg:w-auto",
                 children: [
+                  /* فلتر المكان: عيادة / زيارة منزلية */
+                  o.jsx("div", {
+                    className: "flex items-center gap-1 rounded-xl overflow-hidden border border-[#1E498A]/70 w-full sm:w-auto",
+                    children: [
+                      [["all", "الكل"], ["clinic", "عيادة"], ["home", "زيارة منزلية"]].map(([v, lab]) =>
+                        o.jsx("button", {
+                          onClick: () => setPlace(v),
+                          className: "px-2.5 py-2 text-[11px] font-extrabold " + (place === v ? "bg-[#0077FF]/25 text-white" : "bg-[#030D21] text-[#94B8E8]"),
+                          children: lab,
+                        }, v),
+                      ),
+                    ],
+                  }),
                   o.jsxs("div", {
                     className: "relative w-full sm:w-80",
                     children: [

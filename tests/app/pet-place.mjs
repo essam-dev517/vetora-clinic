@@ -77,15 +77,21 @@ check('an animal with no place shows as clinic', cards.some((t) => /ريكس/.te
 
 await p.evaluate(() => { const c = [...document.querySelectorAll('.vetora-animal-card')].find((x) => /لوسي/.test(x.innerText || '')); if (c) c.click(); });
 await sleep(1500);
-const toggles = await p.evaluate(() => [...document.querySelectorAll('button')].map((b) => (b.innerText || '').trim()).filter((t) => t === 'عيادة' || t === 'زيارة منزلية'));
+const toggles = await p.evaluate(() => { const host = document.querySelector('[title^="مكان الحيوان"]'); return host ? [...host.querySelectorAll('button')].map((b) => (b.innerText || '').trim()) : []; });
 check('the animal file offers the place switch', toggles.length >= 2, toggles);
-await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => (x.innerText || '').trim() === 'عيادة'); if (b) b.click(); });
+/* مفتاح المكان جوه ملف الحيوان — مش فلتر «عيادة» اللي فوق */
+const flip = (lab) => p.evaluate((lab) => {
+  const host = document.querySelector('[title^="مكان الحيوان"]');
+  const b = host ? [...host.querySelectorAll('button')].find((x) => (x.innerText || '').trim() === lab) : null;
+  if (!b) return false; b.click(); return true;
+}, lab);
+await flip('عيادة');
 await sleep(1200);
 const saved = await p.evaluate(() => JSON.parse(localStorage.getItem('vetora_clients_v5') || '[]').map((c) => (c.pets || []).map((x) => x.name + ':' + (x.place || 'none'))));
 check('flipping to clinic is saved on the animal', JSON.stringify(saved).indexOf('لوسي:clinic') >= 0, saved);
 
 /* ونرجعها زيارة منزلية تاني: التحويل في الاتجاهين، والقايمة لازم تعرض الجديد */
-await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => (x.innerText || '').trim() === 'زيارة منزلية'); if (b) b.click(); });
+await flip('زيارة منزلية');
 await sleep(1200);
 const back = await p.evaluate(() => JSON.parse(localStorage.getItem('vetora_clients_v5') || '[]').map((c) => (c.pets || []).map((x) => x.name + ':' + (x.place || 'none'))));
 check('flipping back to home visits is saved too', JSON.stringify(back).indexOf('لوسي:home') >= 0, back);
