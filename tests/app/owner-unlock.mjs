@@ -134,8 +134,19 @@ check('the locked owner bar is gone once owner mode is on', R.unlocked.ownerBar 
 
 /* ---- and the screen it unlocks really opens ---- */
 await p.evaluate(() => { const b = Array.from(document.querySelectorAll('button')).find((x) => (x.innerText || '').indexOf('المبيعات والتقارير') >= 0 && x.getBoundingClientRect().width > 0); if (b) b.click(); });
+await sleep(2000);
+/* قرار المالك (٢٦ ديسمبر): صفحة المبيعات بتسأل كلمة المرور تاني حتى بعد فتح وضع المالك.
+   فالتست بيدخلها زي المستخدم بالظبط، وبعدها بيشوف التقرير. */
+R.salesAsked = await p.evaluate(() => !!document.querySelector('input[placeholder="••••"]'));
+if (R.salesAsked) {
+  const box = await p.evaluate(() => { const i = Array.from(document.querySelectorAll('input[placeholder="••••"]')).find((x) => x.getBoundingClientRect().width > 0); if (!i) return null; const r = i.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } });
+  if (box) { await p.mouse.click(box.x, box.y); await p.keyboard.type('482193', { delay: 40 }) }
+  await sleep(400);
+  await p.evaluate(() => { const b = Array.from(document.querySelectorAll('button')).find((x) => (x.innerText || '').trim() === 'تأكيد ودخول'); if (b) b.click(); });
+}
 await sleep(3000);
 R.salesScreen = await p.evaluate(() => document.body.innerText);
+check('صفحة المبيعات بتسأل كلمة المرور تاني (قرار المالك)', R.salesAsked === true, R.salesAsked);
 check('the sales and reports screen opens with owner mode on', R.salesScreen.indexOf('الشاشة دي للمالك بس') < 0 && R.salesScreen.indexOf('تقرير الدرج') >= 0, R.salesScreen.slice(-260));
 check('and the drawer report is on screen, not a locked placeholder', R.salesScreen.indexOf('سجل الأيام') >= 0, R.salesScreen.slice(-260));
 R.afterUnlockButtons = await p.evaluate(() => Array.from(document.querySelectorAll('button')).filter((b) => b.getBoundingClientRect().width > 0).map((b) => (b.innerText || '').trim().replace(/\n+/g, ' ').slice(0, 34)).slice(0, 24));

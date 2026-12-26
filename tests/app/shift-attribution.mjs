@@ -232,12 +232,47 @@ try {
      والفاتورة القديمة (امبارح) بره نافذة B لأن التطبيق بيمنع ورديتين مفتوحتين. */
   check('shift B ends at 400: opening cash, its own sale cancelled by its own refund, minus the refund it paid for A', !!d2 && d2.numbers && d2.numbers.indexOf('400') >= 0, { numbers: d2 && d2.numbers, text: d2 && d2.text });
 
-  /* ---- وردية تالتة (C): مش قابلة للقياس من التست حاليًا ----
-     التطبيق بيعمل reload بنفسه بعد «تقفيل اليوم»، فالـframe بيتفصل قبل ما نقدر نفتح C ونقيس درجها.
-     القاعدة نفسها (إن الدرج بيبدأ بالرصيد الافتتاحي) متغطية في shift-window كتست دالة بحتة.
-     لحد ما يتكتب مسار مستقر لفتح وردية تالتة، الفحص بيتسجل «غير متحقَّق» بسبب مكتوب — مش ناجح. */
-  RESULT.checks.push({ name: 'غير متحقَّق: a fresh shift starts at the opening cash only', ok: false, unverified: true,
-    detail: 'التطبيق بيعمل reload بعد تقفيل اليوم وبيتفصل الframe قبل فتح وردية C — القاعدة مغطاة في shift-window' });
+  /* ---- وردية تالتة (C): بنقفل B ونستنى التحميل اللي بعد التقفيل، وبعدها بنفتح C من مسار
+     التطبيق نفسه ونقيس درجها. الدرج المتوقع = كاش الافتتاح بس (مفيش بيعة في C). ---- */
+  /* التست واقف على شاشة التقارير؛ «نهاية اليوم» على الرئيسية */
+  await click('الرئيسية والوردية'); await sleep(1800);
+  const closeB = await clickText(/نهاية اليوم/);
+  await fillPin();
+  await fillCash(400);
+  /* التطبيق بيعمل reload بعد التقفيل: بنستنى التحميل الجديد (أو بنكمل لو مفيش تحميل) */
+  let closeBConfirm = false;
+  try { closeBConfirm = await clickText(/تأكيد تقفيل اليوم/) } catch (e) { closeBConfirm = 'detached' }
+  /* التطبيق بيعمل reload بعد التقفيل. بنستنى، وبنعيد تحميل الصفحة بنفسنا عشان نمسك
+     frame جديد بشكل متحكم فيه بدل ما نكمل على frame بيتفصل في نص القياس. */
+  await sleep(6000);
+  let reloaded = false;
+  try { await p.reload({ waitUntil: 'domcontentloaded', timeout: 45000 }); reloaded = true } catch (e) { reloaded = String(e).slice(0, 40) }
+  await sleep(13000);
+  await ownerUnlock();
+  const afterCloseB = await shift();
+  RESULT.steps.closeB = { clicked: closeB, confirm: closeBConfirm, reloaded, isOpen: afterCloseB.isOpen, history: (afterCloseB.history || []).length };
+
+  const openC = await clickText(/فتح وردية|بداية اليوم/);
+  await fillPin();
+  const staffC = await fillStaff();
+  await sleep(500);
+  await fillCash(700);
+  const openCConfirm = await clickText(/تأكيد فتح الوردية/);
+  await sleep(1200);
+  RESULT.steps.openCDialog = await safe(() => (document.body.innerText || '').replace(/\n+/g, ' | ').slice(0, 400));
+  await sleep(2400);
+  await ownerUnlock();
+  const C = await shift();
+  const cOpened = !!C.isOpen && Number(C.openedAtMs) > 0 && Number(C.openedAtMs) !== Number(B.openedAtMs);
+  RESULT.steps.shiftC = { openC, staffC, confirm: openCConfirm, opened: C.isOpen, openedAtMs: C.openedAtMs, openingCash: C.openingCash };
+
+  await openReports();
+  const d3 = await drawer();
+  RESULT.steps.drawerC = d3;
+  const firstNum = d3 && d3.numbers && d3.numbers.length ? String(d3.numbers[0]).replace(/,/g, '') : null;
+  check('a fresh shift starts at the opening cash only', cOpened && firstNum === '700',
+    { shiftCOpened: cOpened, drawer: d3, steps: RESULT.steps.shiftC, expected: '700' });
+
   check('no page errors', errs.length === 0, errs.slice(0, 3));
 } catch (e) {
   check('run completed', false, String(e).slice(0, 200));
