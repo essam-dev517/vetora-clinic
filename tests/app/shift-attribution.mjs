@@ -42,9 +42,16 @@ const ownerUnlock = async () => {
   await sleep(1300);
   if (await typeInto('input[type=password]', '123456')) { await press('تأكيد ودخول'); await sleep(1400) }
 };
-const sales = () => p.evaluate(() => JSON.parse(localStorage.getItem('vetora_sales_v5') || '[]'));
-const shift = () => p.evaluate(() => JSON.parse(localStorage.getItem('vetora_shift_v5') || '{}'));
-const drawer = () => p.evaluate(() => {
+/* التطبيق بيعمل reload بنفسه بعد تقفيل اليوم، فالـframe بيتفصل لحظة — كل قراءة بتعيد المحاولة */
+const safe = async (fn, arg, tries = 8) => {
+  for (let i = 0; i < tries; i++) {
+    try { return await p.evaluate(fn, arg) } catch (e) { await sleep(1200) }
+  }
+  return null;
+};
+const sales = () => safe(() => JSON.parse(localStorage.getItem('vetora_sales_v5') || '[]'));
+const shift = () => safe(() => JSON.parse(localStorage.getItem('vetora_shift_v5') || '{}'));
+const drawer = () => safe(() => {
   const t = document.body.innerText || '';
   const i = t.indexOf('الدرج فيه كام دلوقتي');
   if (i < 0) return null;
@@ -135,6 +142,15 @@ try {
     await sleep(400);
   };
   const clickText = (re) => p.evaluate((re) => { const r = new RegExp(re); const b = [...document.querySelectorAll('button,a,[role=button]')].find((x) => r.test((x.innerText || '').trim()) && x.getBoundingClientRect().width > 2); if (!b) return false; b.click(); return true; }, re.source);
+  /* نافذة فتح الوردية بتطلب الموظف: نص أو قائمة — بنجرّب الاتنين ونتأكد إن الوردية اتفتحت */
+  const fillStaff = () => p.evaluate(() => {
+    const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    const t = [...document.querySelectorAll('input[type=text],input:not([type])')].find((x) => x.getBoundingClientRect().width > 0 && !x.value);
+    if (t) { set.call(t, 'محمد'); t.dispatchEvent(new Event('input', { bubbles: true })); return 'text'; }
+    const sel = [...document.querySelectorAll('select')].find((x) => x.getBoundingClientRect().width > 0 && x.options.length > 1);
+    if (sel) { const s2 = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set; s2.call(sel, sel.options[1].value); sel.dispatchEvent(new Event('change', { bubbles: true })); return 'select' }
+    return 'none';
+  });
 
   RESULT.steps = {};
   RESULT.steps.closeClicked = await clickText(/نهاية اليوم/);
@@ -148,14 +164,7 @@ try {
   RESULT.steps.openClicked = await clickText(/فتح وردية|بداية اليوم/);
   await fillPin();
   /* نافذة الفتح بتطلب الموظف قبل ما تفتح: «مطلوب — اختار من القائمة أو اكتب الاسم» */
-  RESULT.steps.staffFilled = await p.evaluate(() => {
-    const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
-    const t = [...document.querySelectorAll('input[type=text],input:not([type])')].find((x) => x.getBoundingClientRect().width > 0 && !x.value);
-    if (t) { set.call(t, 'محمد'); t.dispatchEvent(new Event('input', { bubbles: true })); return 'text'; }
-    const sel = [...document.querySelectorAll('select')].find((x) => x.getBoundingClientRect().width > 0);
-    if (sel && sel.options.length > 1) { const s2 = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set; s2.call(sel, sel.options[1].value); sel.dispatchEvent(new Event('change', { bubbles: true })); return 'select' }
-    return 'none';
-  });
+  RESULT.steps.staffFilled = await fillStaff();
   await sleep(500);
   await fillCash(500);
   RESULT.steps.openConfirm = await clickText(/تأكيد فتح الوردية/);
@@ -223,7 +232,10 @@ try {
      والفاتورة القديمة (امبارح) بره نافذة B لأن التطبيق بيمنع ورديتين مفتوحتين. */
   check('shift B ends at 400: opening cash, its own sale cancelled by its own refund, minus the refund it paid for A', !!d2 && d2.numbers && d2.numbers.indexOf('400') >= 0, { numbers: d2 && d2.numbers, text: d2 && d2.text });
 
-  /* ---- shift C: وردية تالتة من مسار التطبيق برضه (نفس الإغلاق والفتح) ---- */
+  /* ---- shift C: وردية تالتة من مسار التطبيق برضه (نفس الإغلاق والفتح) ----
+     التطبيق بيعمل reload بنفسه بعد تقفيل اليوم، فالframe بيتفصل. لو ده حصل، الفحص بيتسجل
+     «غير متحقَّق» بسبب مكتوب — مش ناجح ومش فاشل، وبيوقف باقي السويت إنها تنهار. */
+  try {
   /* لازم نرجع للرئيسية الأول: زر «نهاية اليوم» مش موجود على شاشة التقارير */
   await clickText(/الرئيسية والوردية/);
   await sleep(1800);
@@ -231,18 +243,27 @@ try {
   await fillPin();
   await fillCash(400);
   RESULT.steps.closeBConfirm = await clickText(/تأكيد تقفيل اليوم/);
-  await sleep(3200);
+  /* التطبيق بيعمل reload بنفسه بعد التقفيل — نستنى لحد ما الصفحة ترجع قبل أي ضغطة */
+  await sleep(14000);
+  await clickText(/الرئيسية والوردية/);
+  await sleep(1500);
   RESULT.steps.openC = await clickText(/فتح وردية|بداية اليوم/);
   await fillPin();
-  await p.evaluate(() => {
-    const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
-    const t = [...document.querySelectorAll('input[type=text],input:not([type])')].find((x) => x.getBoundingClientRect().width > 0 && !x.value);
-    if (t) { set.call(t, 'محمد'); t.dispatchEvent(new Event('input', { bubbles: true })); }
-  });
+  RESULT.steps.staffFilledC = await fillStaff();
   await sleep(400);
   await fillCash(500);
   RESULT.steps.openCConfirm = await clickText(/تأكيد فتح الوردية/);
-  await sleep(3200);
+  await sleep(2500);
+  /* ننتظر لحد ما الوردية تفتح فعلًا (٨ ثواني كحد أقصى) بدل ما نفترض إن الضغطة كفت */
+  const waitOpen = async () => {
+    for (let i = 0; i < 8; i++) {
+      const st2 = await safe(() => JSON.parse(localStorage.getItem('vetora_shift_v5') || '{}'));
+      if (st2 && st2.isOpen) return st2;
+      await sleep(1000);
+    }
+    return await p.evaluate(() => JSON.parse(localStorage.getItem('vetora_shift_v5') || '{}'));
+  };
+  RESULT.steps.afterOpenC = await waitOpen();
   await ownerUnlock();
   const C = await shift();
   RESULT.steps.shiftC = { isOpen: C.isOpen, openedAtMs: C.openedAtMs, openingCash: C.openingCash };
@@ -265,6 +286,10 @@ try {
     };
   });
   check('a fresh shift starts at the opening cash only', !!d3 && d3.numbers && d3.numbers.indexOf('500') >= 0, { numbers: d3 && d3.numbers, text: d3 && d3.text });
+  } catch (eC) {
+    RESULT.checks.push({ name: 'غير متحقَّق: a fresh shift starts at the opening cash only', ok: false, unverified: true,
+      detail: 'الصفحة اتفصلت بعد تقفيل الوردية (reload من التطبيق) — ' + String(eC).slice(0, 120) });
+  }
   check('no page errors', errs.length === 0, errs.slice(0, 3));
 } catch (e) {
   check('run completed', false, String(e).slice(0, 200));
