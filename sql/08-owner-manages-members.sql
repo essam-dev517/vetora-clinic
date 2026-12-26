@@ -16,7 +16,7 @@
 -- No existing row is read, written, moved or deleted by this file: it only creates a helper
 -- function and three policies.
 --
--- Run it once in the SQL editor. The rollback is 05-owner-manages-members-rollback.sql.
+-- Run it once in the SQL editor. The rollback is 08-owner-manages-members-rollback.sql.
 
 -- A policy on clinic_members that reads clinic_members recurses. The helper answers the same
 -- question outside RLS (security definer), so the policies below stay non-recursive.

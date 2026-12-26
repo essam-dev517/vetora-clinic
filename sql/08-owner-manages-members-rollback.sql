@@ -1,8 +1,8 @@
--- Vetora: rollback of 05-owner-manages-members.sql
+-- Vetora: rollback of 08-owner-manages-members.sql
 --
 -- Puts clinic_members back exactly as it is today: one policy, clinic_members_select_self
 -- (SELECT, user_id = auth.uid()), and no INSERT / UPDATE / DELETE policy.
--- No row is touched: this file only drops what 05 added.
+-- No row is touched: this file only drops what 08 added.
 
 drop policy if exists clinic_members_select_owner on public.clinic_members;
 drop policy if exists clinic_members_insert_owner on public.clinic_members;
