@@ -86,8 +86,9 @@
       } catch (e) {
       }
     }
-    function tile(label, n, v, tone) {
+    function tile(id, label, n, v, tone) {
       var d = document.createElement("div");
+      d.id = id;
       d.className = "rounded-xl border p-2.5 text-center " + tone;
       d.innerHTML = '<span style="display:block;font:800 10px/1.6 system-ui;opacity:.85"></span><strong style="display:block;font:900 16px/1.3 system-ui"></strong><span style="display:block;font:700 10px/1.6 system-ui;opacity:.85"></span>';
       d.children[0].textContent = label;
@@ -126,8 +127,8 @@
       box.appendChild(head);
       var grid = document.createElement("div");
       grid.style.cssText = "display:grid;grid-template-columns:1fr 1fr;gap:8px";
-      var expired = tile("منتهي الصلاحية", c.exp.n, c.exp.v, "bg-rose-500/15 border-rose-500/40 text-rose-200");
-      var soon = tile("قرب ينتهي", c.soon.n, c.soon.v, "bg-amber-500/15 border-amber-500/40 text-amber-200");
+      var expired = tile("vt-expiry-tile-expired", "منتهي الصلاحية", c.exp.n, c.exp.v, "bg-rose-500/15 border-rose-500/40 text-rose-200");
+      var soon = tile("vt-expiry-tile-soon", "قرب ينتهي", c.soon.n, c.soon.v, "bg-amber-500/15 border-amber-500/40 text-amber-200");
       expired.onclick = function() {
         jump("expired");
       };
@@ -146,14 +147,81 @@
       } catch (e) {
       }
       try {
-        var btns = [].slice.call(document.querySelectorAll("button,a,[role=button]"));
-        var b = btns.filter(function(x) {
-          return /المخزن والجرد/.test(x.innerText || "");
-        })[0];
+        let pick2 = function(re) {
+          var c = els.filter(function(x) {
+            var t = (x.innerText || "").trim();
+            if (!re.test(t) || t.length > 40) return false;
+            var r = x.getBoundingClientRect();
+            return r.width > 2 && r.height > 2;
+          });
+          c.sort(function(a, b2) {
+            var ra = a.getBoundingClientRect(), rb = b2.getBoundingClientRect();
+            return ra.width * ra.height - rb.width * rb.height;
+          });
+          for (var i = 0; i < c.length; i++) {
+            var btn = c[i].closest ? c[i].closest("button,a,[role=button]") : null;
+            if (btn) return btn;
+            if (c[i].tagName === "BUTTON" || c[i].tagName === "A") return c[i];
+          }
+          return c[0] || null;
+        };
+        var pick = pick2;
+        var els = [].slice.call(document.querySelectorAll("button,a,[role=button],div,li"));
+        var b = pick2(/^أقسام المخزن والجرد/) || pick2(/المخزن والجرد/);
         if (b) b.click();
       } catch (e) {
       }
+      setTimeout(applyFilter, 900);
     }
+    function applyFilter() {
+      try {
+        var kind = window.__vetoraExpiryFilter;
+        var bar = document.getElementById("vt-expiry-filter-bar");
+        if (!kind) {
+          if (bar && bar.parentNode) bar.parentNode.removeChild(bar);
+          return;
+        }
+        var rows = [].slice.call(document.querySelectorAll("table tbody tr"));
+        if (!rows.length) return;
+        var shown = 0;
+        rows.forEach(function(r) {
+          var t = r.innerText || "";
+          var hit = kind === "expired" ? /منتهي الصلاحية/.test(t) : /قرب ينتهي/.test(t);
+          if (hit) shown++;
+          r.style.display = hit ? "" : "none";
+        });
+        if (!bar) {
+          bar = document.createElement("div");
+          bar.id = "vt-expiry-filter-bar";
+          bar.setAttribute("dir", "rtl");
+          bar.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:100004;display:flex;align-items:center;gap:8px;background:rgba(6,24,56,.97);border:1px solid rgba(30,73,138,.7);border-radius:12px;padding:8px 12px;font:800 11px system-ui;color:#cbd5e1;box-shadow:0 10px 26px rgba(0,0,0,.45)";
+          var txt = document.createElement("span");
+          txt.id = "vt-expiry-filter-txt";
+          var clr = document.createElement("button");
+          clr.textContent = "عرض الكل";
+          clr.style.cssText = "background:#0077FF;color:#fff;border:0;border-radius:8px;padding:4px 10px;font:800 11px system-ui;cursor:pointer";
+          clr.onclick = function() {
+            try {
+              window.__vetoraExpiryFilter = null;
+            } catch (e) {
+            }
+            ;
+            applyFilter();
+          };
+          bar.appendChild(txt);
+          bar.appendChild(clr);
+          document.body.appendChild(bar);
+          try {
+            if (window.__vetoraBottom) window.__vetoraBottom.raise(bar);
+          } catch (e) {
+          }
+        }
+        var lab = document.getElementById("vt-expiry-filter-txt");
+        if (lab) lab.textContent = (kind === "expired" ? "بتشوف المنتهي" : "بتشوف اللي قرب ينتهي") + " — " + shown + " صنف";
+      } catch (e) {
+      }
+    }
+    window.__vetoraExpiryApplyFilter = applyFilter;
     var lastSig = "";
     function renderIfChanged() {
       var c = calc(), sig = c.th + "|" + c.exp.n + "|" + Math.round(c.exp.v) + "|" + c.soon.n + "|" + Math.round(c.soon.v);
@@ -167,6 +235,7 @@
       window.addEventListener("storage", renderIfChanged);
       window.addEventListener("vetora-expiry-changed", renderIfChanged);
       setInterval(renderIfChanged, 4e3);
+      setInterval(applyFilter, 1500);
       setTimeout(function() {
         noteOnce(calc());
       }, 4e3);
