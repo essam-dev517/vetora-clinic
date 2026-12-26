@@ -106,37 +106,82 @@
     host.appendChild(box);
   }
 
-  /* الفتح على المخزن: بنسجّل الفلتر المطلوب وبعدها بندوس على قسم المخزن */
-  function jump(kind) {
+  /* الفتح على المخزن: شاشة المخزن أقسام، والأصناف جوّه القسم في جدول.
+     فبنسجّل الفلتر + الأقسام اللي فيها أصناف مطابقة، وبعدها بندوس على قسم قسم. */
+  var CATKEY = 'vetora_expiry_cat_v1';
+  function catsFor(kind) {
+    var inv = rd(INV, []), th = Number(rd(DAYS, 30)) || 30, seen = {}, out = [];
+    (Array.isArray(inv) ? inv : []).forEach(function (it) {
+      if (!it) return;
+      var dd = daysTo(it.expiryDate);
+      if (dd === null || !(Number(it.quantity || 0) > 0)) return;
+      var hit = kind === 'expired' ? dd < 0 : (dd >= 0 && dd <= th);
+      if (!hit) return;
+      var c = String(it.category || it.department || '').trim();
+      if (!c || seen[c]) return;
+      seen[c] = 1; out.push(c);
+    });
+    return out;
+  }
+  function clickText(re) {
+    var els = [].slice.call(document.querySelectorAll('button,a,[role=button],div'));
+    var c = els.filter(function (x) {
+      var t = (x.innerText || '').trim();
+      if (!re.test(t) || t.length > 90) return false;
+      var r = x.getBoundingClientRect();
+      return r.width > 2 && r.height > 2;
+    });
+    c.sort(function (a, b) {
+      var ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+      return ra.width * ra.height - rb.width * rb.height;
+    });
+    for (var i = 0; i < c.length; i++) {
+      var btn = c[i].closest ? c[i].closest('button,a,[role=button]') : null;
+      var tgt = btn || c[i];
+      tgt.click();
+      return true;
+    }
+    return false;
+  }
+  /* كارت القسم: فيه اسم القسم و«الشركات الموردة»؛ بندوس أصغر عنصر جواه */
+  function clickCard(name) {
+    var cards = [].slice.call(document.querySelectorAll('div,button'));
+    var hit = cards.filter(function (x) {
+      var tx = x.innerText || '';
+      if (tx.indexOf('الشركات الموردة') < 0 || tx.indexOf(name) < 0 || tx.length > 200) return false;
+      var r = x.getBoundingClientRect();
+      return r.width > 2 && r.height > 2;
+    });
+    if (!hit.length) return false;
+    hit.sort(function (a, b) {
+      var ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+      return ra.width * ra.height - rb.width * rb.height;
+    });
+    var el = hit[0];
+    var btn = el.closest ? el.closest('button,[role=button]') : null;
+    (btn || el).click();
+    return true;
+  }
+  function jump(kind, idx) {
+    var cats = catsFor(kind);
     try { window.__vetoraExpiryFilter = kind } catch (e) {}
-    try {
-      /* بنجرّب الأول كارت الرئيسية «أقسام المخزن والجرد» (بيفتح المخزن أكيد)، وبعده أي عنصر
-         في الشريط فيه «المخزن والجرد» */
-      var els = [].slice.call(document.querySelectorAll('button,a,[role=button],div,li'));
-      /* الترتيب في المستند بيبدأ من الأب، فالأب هو اللي كان بيتداس عليه ومفيش حاجة بتفتح.
-         بنرتّب بالأصغر مساحةً (الابن) وبنطلع لأقرب زر/لينك ونضغط عليه. */
-      function pick(re) {
-        var c = els.filter(function (x) {
-          var t = (x.innerText || '').trim();
-          if (!re.test(t) || t.length > 40) return false;
-          var r = x.getBoundingClientRect();
-          return r.width > 2 && r.height > 2;
-        });
-        c.sort(function (a, b) {
-          var ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
-          return ra.width * ra.height - rb.width * rb.height;
-        });
-        for (var i = 0; i < c.length; i++) {
-          var btn = c[i].closest ? c[i].closest('button,a,[role=button]') : null;
-          if (btn) return btn;
-          if (c[i].tagName === 'BUTTON' || c[i].tagName === 'A') return c[i];
-        }
-        return c[0] || null;
-      }
-      var b = pick(/^أقسام المخزن والجرد/) || pick(/المخزن والجرد/);
-      if (b) b.click();
-    } catch (e) {}
-    setTimeout(applyFilter, 900);
+    wr(CATKEY, { kind: kind, cats: cats, i: idx || 0 });
+    /* بنجرّب الأول قسم المخزن في الشريط، وبعده كارت الرئيسية */
+    clickText(/^المخزن والجرد/) || clickText(/^أقسام المخزن والجرد/);
+    var tries = 0;
+    var step = function () {
+      tries++;
+      try {
+        if (window.__vetoraExpiryApplyFilter) window.__vetoraExpiryApplyFilter();
+        var rows = document.querySelectorAll('table tbody tr').length;
+        var st = rd(CATKEY, null);
+        if (!st) return;
+        var want = st.cats[st.i];
+        if (!rows && want) clickCard(want);
+      } catch (e) {}
+      if (tries < 14) setTimeout(step, 700);
+    };
+    setTimeout(step, 900);
   }
 
   /* الفلتر نفسه: بنخفي صفوف المخزن اللي مش داخلة في الحالة المطلوبة، وبنحط شريط صغير
@@ -164,16 +209,33 @@
           'font:800 11px system-ui;color:#cbd5e1;box-shadow:0 10px 26px rgba(0,0,0,.45)';
         var txt = document.createElement('span');
         txt.id = 'vt-expiry-filter-txt';
+        var nxt = document.createElement('button');
+        nxt.id = 'vt-expiry-filter-next';
+        nxt.textContent = 'القسم اللي بعده';
+        nxt.style.cssText = 'display:none;background:#0A224A;color:#94B8E8;border:1px solid rgba(30,73,138,.7);border-radius:8px;padding:4px 10px;font:800 11px system-ui;cursor:pointer';
         var clr = document.createElement('button');
-        clr.textContent = 'عرض الكل';
+        clr.textContent = 'إلغاء الفلتر';
         clr.style.cssText = 'background:#0077FF;color:#fff;border:0;border-radius:8px;padding:4px 10px;font:800 11px system-ui;cursor:pointer';
         clr.onclick = function () { try { window.__vetoraExpiryFilter = null } catch (e) {}; applyFilter() };
-        bar.appendChild(txt); bar.appendChild(clr);
+        bar.appendChild(txt); bar.appendChild(nxt); bar.appendChild(clr);
         document.body.appendChild(bar);
         try { if (window.__vetoraBottom) window.__vetoraBottom.raise(bar) } catch (e) {}
       }
       var lab = document.getElementById('vt-expiry-filter-txt');
-      if (lab) lab.textContent = (kind === 'expired' ? 'بتشوف المنتهي' : 'بتشوف اللي قرب ينتهي') + ' — ' + shown + ' صنف';
+      var st = rd(CATKEY, null) || { cats: [], i: 0 };
+      var cat = st.cats && st.cats[st.i] ? st.cats[st.i] : '';
+      if (lab) lab.textContent = (kind === 'expired' ? 'بتشوف المنتهي' : 'بتشوف اللي قرب ينتهي') + ' — ' + shown + ' صنف' +
+        (cat ? ' في قسم ' + cat : '') + (st.cats && st.cats.length > 1 ? ' (قسم ' + (st.i + 1) + ' من ' + st.cats.length + ')' : '');
+      var nxt = document.getElementById('vt-expiry-filter-next');
+      if (nxt) {
+        var more = !!(st.cats && st.cats.length > 1);
+        nxt.style.display = more ? '' : 'none';
+        nxt.onclick = function () {
+          var cur = rd(CATKEY, null); if (!cur) return;
+          var nx = ((cur.i || 0) + 1) % cur.cats.length;
+          jump(cur.kind, nx);
+        };
+      }
     } catch (e) {}
   }
   window.__vetoraExpiryApplyFilter = applyFilter;

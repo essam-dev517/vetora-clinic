@@ -16,6 +16,8 @@ await p.evaluateOnNewDocument((TODAY, m3, d5, d20, d80) => {
   localStorage.setItem('vetora_workspace_code', JSON.stringify('vtr-qa-par'));
   localStorage.setItem('vetora_role_v1', 'owner');
   localStorage.setItem('vetora_pin_skip_v1', '1');
+  localStorage.setItem('vetora_cloud_cfg_v5', JSON.stringify({ url: 'http://127.0.0.1:8791', key: 'qa', enabled: false }));
+  localStorage.setItem('vetora_auth_session_v1', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 7200000, email: 'q@q' }));
   localStorage.setItem('vetora_staff_v5', JSON.stringify([{ id: 'st1', name: 'محمد', code: '1234', active: true }]));
   localStorage.setItem('vetora_staff_roster_v1', JSON.stringify([{ id: 'st1', name: 'محمد', code: '1234', active: true }]));
   localStorage.setItem('vetora_staff_signed_v1', JSON.stringify({ id: 'st1', name: 'محمد', at: new Date().toISOString() }));
@@ -79,7 +81,8 @@ const clicked = await p.evaluate(() => {
   if (!b) return false; b.click(); return true;
 });
 R.clickedTile = clicked;
-await sleep(3000);
+/* المخزن شاشة أقسام والأصناف جوّه القسم: اللوحة بتفتح القسم اللي فيه المنتهي وتفلتر جدوله */
+await sleep(9000);
 const filtered = await p.evaluate(() => {
   const bar = document.getElementById('vt-expiry-filter-bar');
   const rows = [...document.querySelectorAll('table tbody tr')];
@@ -88,7 +91,7 @@ const filtered = await p.evaluate(() => {
   return { bar: bar ? (bar.innerText || '').replace(/\n+/g, ' ') : null, rows: rows.length, visible: vis.slice(0, 5), hidden: rows.length - vis.length,
     tables: document.querySelectorAll('table').length, owner: window.__vetoraMode.isOwner(), screen: window.__vetoraCaps.canScreen('inventory'), body: body.slice(0, 300) };
 });
-check('the stock screen opens with a filter bar', !!filtered.bar && /بتشوف المنتهي/.test(filtered.bar), filtered.bar);
+check('the stock screen opens with a filter bar', !!filtered.bar && /بتشوف المنتهي/.test(filtered.bar) && /قسم دراي فود/.test(filtered.bar), filtered.bar);
 check('only the expired item stays visible', filtered.hidden > 0 && filtered.visible.every((t) => !/لعبة بعيدة|شامبو قريب/.test(t)), filtered);
 check('no page errors', errs.length === 0, errs.slice(0, 3));
 
