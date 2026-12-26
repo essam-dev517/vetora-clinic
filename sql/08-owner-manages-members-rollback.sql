@@ -8,7 +8,7 @@ drop policy if exists clinic_members_select_owner on public.clinic_members;
 drop policy if exists clinic_members_insert_owner on public.clinic_members;
 drop policy if exists clinic_members_delete_owner on public.clinic_members;
 
-drop function if exists public.vetora_is_clinic_owner(uuid);
+drop function if exists public.vetora_is_clinic_owner(text);
 
 -- the one policy that exists today, re-created verbatim in case it was dropped by hand
 drop policy if exists clinic_members_select_self on public.clinic_members;

@@ -13,6 +13,12 @@
 --   3. DELETE  an owner removes a member of a clinic they own, and never an owner row.
 --   There is deliberately no UPDATE policy: a role change is remove-then-add, by the owner.
 --
+-- Types are taken from the live database, not from memory:
+--   clinics.id and clinic_members.clinic_id are text (sql/04-backup-table.sql declares
+--   clinic_id text references public.clinics(id); running the uuid version failed live with
+--   "operator does not exist: text = uuid" and changed nothing).
+--   user_id is compared as text on both sides so the function does not depend on its type at all.
+--
 -- No existing row is read, written, moved or deleted by this file: it only creates a helper
 -- function and three policies.
 --
@@ -20,7 +26,7 @@
 
 -- A policy on clinic_members that reads clinic_members recurses. The helper answers the same
 -- question outside RLS (security definer), so the policies below stay non-recursive.
-create or replace function public.vetora_is_clinic_owner(p_clinic uuid)
+create or replace function public.vetora_is_clinic_owner(p_clinic text)
 returns boolean
 language sql
 stable
@@ -30,13 +36,13 @@ as $$
   select exists (
     select 1 from public.clinic_members m
     where m.clinic_id = p_clinic
-      and m.user_id = auth.uid()
+      and m.user_id::text = auth.uid()::text
       and m.role = 'owner'
   );
 $$;
 
-revoke all on function public.vetora_is_clinic_owner(uuid) from public;
-grant execute on function public.vetora_is_clinic_owner(uuid) to authenticated;
+revoke all on function public.vetora_is_clinic_owner(text) from public;
+grant execute on function public.vetora_is_clinic_owner(text) to authenticated;
 
 -- 1. read: the owner lists the members of the clinics they own
 drop policy if exists clinic_members_select_owner on public.clinic_members;
