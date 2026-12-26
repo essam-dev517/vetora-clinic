@@ -162,8 +162,15 @@
       if (need > base) base = need;
     }
     floaters = floaters.filter(function (f) { return f && f.isConnected; });
+    /* أكتر من توست في نفس اللحظة (مزامنة + صلاحية + نسخة احتياطية) بيتكدّسوا فوق بعض
+       بدل ما يركبوا على بعض */
+    var used = 0;
     for (var i = 0; i < floaters.length; i++) {
-      try { floaters[i].style.bottom = base + 'px'; } catch (e) {}
+      var f = floaters[i];
+      try { f.style.bottom = (base + used) + 'px' } catch (e) {}
+      var fh = 0;
+      try { fh = f.getBoundingClientRect().height } catch (e) {}
+      used += (fh || 0) + 8;
     }
     reserved = reserved.filter(function (r) { return r && r.isConnected; });
     for (var k = 0; k < reserved.length; k++) {
