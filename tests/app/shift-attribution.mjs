@@ -191,6 +191,14 @@ try {
 
   /* ---- a return of A's sale inside B ---- */
   await returnInvoice(saleA.invoiceNum);
+  RESULT.steps.returnA = await p.evaluate((inv) => {
+    const sales = JSON.parse(localStorage.getItem('vetora_sales_v5') || '[]');
+    const x = sales.find((y) => y.invoiceNum === inv) || {};
+    const audit = JSON.parse(localStorage.getItem('vetora_audit_log_v5') || '[]');
+    const sh = JSON.parse(localStorage.getItem('vetora_shift_v5') || '{}');
+    return { readAt: Date.now(), retShift: x.returnShiftId, retOf: x.returnOfShiftId, shiftOpenNow: sh.openedAtMs,
+      auditTail: (Array.isArray(audit) ? audit : []).slice(0, 3).map((a) => ({ ts: a.ts || a.at || a.time || null, what: String(a.action || a.type || a.title || '').slice(0, 40), det: String(a.detail || a.details || '').slice(0, 60) })) };
+  }, saleA.invoiceNum);
   const s3 = await sales();
   const back = s3.find((x) => x.id === saleA.id) || {};
   check('the return records the shift it happened in', Number(back.returnShiftId) === Number(B.openedAtMs), { returnShiftId: back.returnShiftId, shiftB: B.openedAtMs });
@@ -198,6 +206,12 @@ try {
 
   /* ---- a return of B's own sale, still inside B ---- */
   await returnInvoice(saleB.invoiceNum);
+  RESULT.steps.returnB = await p.evaluate((inv) => {
+    const sales = JSON.parse(localStorage.getItem('vetora_sales_v5') || '[]');
+    const x = sales.find((y) => y.invoiceNum === inv) || {};
+    const sh = JSON.parse(localStorage.getItem('vetora_shift_v5') || '{}');
+    return { readAt: Date.now(), retShift: x.returnShiftId, retOf: x.returnOfShiftId, shiftOpenNow: sh.openedAtMs };
+  }, saleB.invoiceNum);
   const s4 = await sales();
   const backB = s4.find((x) => x.id === saleB.id) || {};
   check('the return of B\'s own sale names B', Number(backB.returnShiftId) === Number(B.openedAtMs) && Number(backB.returnOfShiftId) === Number(B.openedAtMs), { returnShiftId: backB.returnShiftId, returnOfShiftId: backB.returnOfShiftId, shiftB: B.openedAtMs });
@@ -210,6 +224,9 @@ try {
   check('shift B ends at 400: opening cash, its own sale cancelled by its own refund, minus the refund it paid for A', !!d2 && d2.numbers && d2.numbers.indexOf('400') >= 0, { numbers: d2 && d2.numbers, text: d2 && d2.text });
 
   /* ---- shift C: وردية تالتة من مسار التطبيق برضه (نفس الإغلاق والفتح) ---- */
+  /* لازم نرجع للرئيسية الأول: زر «نهاية اليوم» مش موجود على شاشة التقارير */
+  await clickText(/الرئيسية والوردية/);
+  await sleep(1800);
   RESULT.steps.closeB = await clickText(/نهاية اليوم/);
   await fillPin();
   await fillCash(400);
