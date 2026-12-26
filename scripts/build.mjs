@@ -27,7 +27,8 @@ const ENTRIES = [
   { in: 'src/staff-gate/index.js', out: 'ui/staff-gate.js' },
   { in: 'src/clinic-device/index.js', out: 'ui/clinic-device.js' },
   { in: 'src/first-run/index.js', out: 'ui/first-run.js' },
-  { in: 'src/expiry-panel/index.js', out: 'ui/expiry-panel.js' }
+  { in: 'src/expiry-panel/index.js', out: 'ui/expiry-panel.js' },
+  { in: 'src/wa-link/index.js', out: 'ui/wa-link.js' }
 ];
 
 const watch = process.argv.includes('--watch');

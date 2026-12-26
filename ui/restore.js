@@ -1442,23 +1442,61 @@ window.__vetoraReceiptPdf = function(sale, prof){
     return true;
   }catch(e){ return false }
 };
-window.__vetoraReceiptShare = function(sale, prof){
-  var txt=__rcptText(sale, prof);
-  var done=false;
+/* رقم العميل اللي الإيصال بيروح له: من البيع نفسه، أو من ملف العميل بالمعرّف، أو بالاسم */
+function __waClientPhone(sale){
   try{
-    if(navigator.share){
-      navigator.share({text:txt}).then(function(){done=true},function(){});
-      return true;
+    var S=sale||{};
+    var direct=S.clientPhone||S.phone||S.client_phone||'';
+    if(direct) return String(direct);
+    var cl=[];
+    try{ cl=JSON.parse(localStorage.getItem('vetora_clients_v5')||'[]') }catch(e){ cl=[] }
+    if(!Array.isArray(cl)) cl=[];
+    var id=String(S.clientId||''), nm=String(S.clientName||'').trim();
+    for(var i=0;i<cl.length;i++){
+      var c=cl[i]||{};
+      if(id && String(c.id||'')===id) return String(c.phone||c.phone1||'');
+    }
+    if(nm) for(var j=0;j<cl.length;j++){
+      var c2=cl[j]||{};
+      if(String(c2.name||'').trim()===nm) return String(c2.phone||c2.phone1||'');
     }
   }catch(e){}
+  return '';
+}
+function __waSay(msg){
+  try{ if(window.__vetoraWa&&window.__vetoraWa.say) return window.__vetoraWa.say(msg) }catch(e){}
+  try{
+    var el=document.createElement('div');
+    el.id='vt-wa-note'; el.setAttribute('dir','rtl');
+    el.style.cssText='position:fixed;left:50%;transform:translateX(-50%);width:min(560px,92vw);bottom:24px;z-index:100005;'+
+      'background:rgba(120,53,15,.97);border:1px solid rgba(245,158,11,.65);color:#FDE68A;border-radius:12px;'+
+      'padding:10px 14px;font:800 12px/1.7 system-ui;text-align:center;box-shadow:0 10px 26px rgba(0,0,0,.45)';
+    el.textContent=msg;
+    var old=document.getElementById('vt-wa-note'); if(old&&old.parentNode) old.parentNode.removeChild(old);
+    document.body.appendChild(el);
+    try{ if(window.__vetoraBottom) window.__vetoraBottom.raise(el) }catch(e){}
+    setTimeout(function(){ try{ if(el.parentNode) el.parentNode.removeChild(el) }catch(e){} },6000);
+    return true;
+  }catch(e){ return false }
+}
+/* مشاركة الإيصال على واتساب بتروح لرقم العميل. لو الرقم مش موجود أو مش صالح:
+   مفيش فتح لواتساب خالص، ورسالة بتقول السبب. القاعدة نفسها في ui/wa-link.js. */
+window.__vetoraReceiptShare = function(sale, prof){
+  var txt=__rcptText(sale, prof);
+  var ph=__waClientPhone(sale);
+  var url=null;
+  try{ url=window.__vetoraWa?window.__vetoraWa.link(ph, txt):null }catch(e){ url=null }
+  if(!url){
+    __waSay(ph?'رقم واتساب العميل مش صالح — صحّحه من ملف العميل':'مفيش رقم واتساب للعميل — ضيفه من ملف العميل');
+    return false;
+  }
   try{
     var a=document.createElement('a');
-    a.href='https://wa.me/?text='+encodeURIComponent(txt);
+    a.href=url;
     a.target='_blank'; a.rel='noopener';
     document.body.appendChild(a); a.click(); a.remove();
-    done=true;
-  }catch(e){}
-  return done;
+    return true;
+  }catch(e){ return false }
 };
 /* a snapshot restore must not depend on the settings screen having been opened:
    give it a working restore path at load, and let the settings screen replace it later */
