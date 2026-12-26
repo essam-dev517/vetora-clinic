@@ -26,7 +26,8 @@ const ENTRIES = [
   { in: 'src/readonly-mode/index.js', out: 'ui/readonly-mode.js' },
   { in: 'src/staff-gate/index.js', out: 'ui/staff-gate.js' },
   { in: 'src/clinic-device/index.js', out: 'ui/clinic-device.js' },
-  { in: 'src/first-run/index.js', out: 'ui/first-run.js' }
+  { in: 'src/first-run/index.js', out: 'ui/first-run.js' },
+  { in: 'src/expiry-panel/index.js', out: 'ui/expiry-panel.js' }
 ];
 
 const watch = process.argv.includes('--watch');
