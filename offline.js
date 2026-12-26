@@ -2249,6 +2249,54 @@
   }
   try { window.__vetoraTopOffset = topOffset } catch (e5) {}
   var lastTopOffset = -1;
+  /* التحذير كان شريط عريض قاعد فوق أول كارت ومش بيختفي. بقى توست محدود العرض، فوق المكدّس،
+     بيختفي لوحده في ١٢ ثانية، ومرة واحدة في الجلسة — والحالة الثابتة فاضلة في الشيب. */
+  var __syncNoteShown = false;
+  function syncNote(state, conf) {
+    try {
+      var id = 'vt-sync-note', SHOWN = 'vetora_sync_note_shown_v1', el = document.getElementById(id);
+      if (state === 'live' || state === 'syncing' || state === 'idle') { if (el && el.parentNode) el.parentNode.removeChild(el); return }
+      var already = __syncNoteShown;
+      try { if (sessionStorage.getItem(SHOWN) === '1') already = true } catch (e) {}
+      if (already) { if (el && el.parentNode) el.parentNode.removeChild(el); return }
+      if (!el) {
+        el = document.createElement('div');
+        el.id = id; el.setAttribute('dir', 'rtl');
+        el.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);width:min(560px,92vw);bottom:24px;' +
+          'z-index:100003;border-radius:12px;padding:10px 14px;font:800 12px/1.7 system-ui;text-align:center;' +
+          'box-shadow:0 10px 26px rgba(0,0,0,.45);cursor:pointer';
+        var close = function () {
+          __syncNoteShown = true;
+          try { sessionStorage.setItem(SHOWN, '1') } catch (e) {}
+          try { if (el && el.parentNode) el.parentNode.removeChild(el) } catch (e) {}
+        };
+        el.onclick = close;
+        document.body.appendChild(el);
+        try { if (window.__vetoraBottom) window.__vetoraBottom.raise(el) } catch (e) {}
+        setTimeout(close, 12000);
+      }
+      el.style.background = conf.bg;
+      el.style.border = '1px solid ' + conf.bd;
+      el.style.color = conf.fg;
+      el.textContent = conf.t + (state === 'pending' || state === 'offline'
+        ? ' — الشيب فوق بيقول الحالة، والتفاصيل بالضغط عليه'
+        : ' — اضغط على الشيب اللي فوق للتفاصيل');
+    } catch (e) {}
+  }
+  /* الشيب مش يلبس على أول كارت: لو نزل تحته نرفعه لحد ما يبقى فوقه */
+  function avoidFirstCard() {
+    try {
+      if (!badgeEl) return;
+      var card = document.querySelector('.vetora-card');
+      if (!card) return;
+      var r = badgeEl.getBoundingClientRect(), cr = card.getBoundingClientRect();
+      if (r.height < 1) return;
+      if (r.bottom > cr.top && r.top < cr.bottom) {
+        var want = Math.max(4, Math.round(cr.top - r.height - 4));
+        if (want < parseFloat(badgeEl.style.top || '0')) badgeEl.style.top = want + 'px';
+      }
+    } catch (e) {}
+  }
   function badgePlace() {
     try {
       if (!badgeEl) return;
@@ -2260,6 +2308,8 @@
         lastTopOffset = off;
         try { window.dispatchEvent(new CustomEvent('vetora-top-changed', { detail: { top: off } })) } catch (e6) {}
       }
+      /* أي حركة للشريط بتحصل هنا، فده المكان اللي نضمن فيه إنه مش راكب على أول كارت */
+      avoidFirstCard();
     } catch (e) {}
   }
   try { window.addEventListener('vetora-mode-changed', function () { setTimeout(badgePlace, 80) }) } catch (e) {}
@@ -2355,8 +2405,8 @@
       if (!badgeEl) {
         badgeEl = document.createElement('div');
         badgeEl.id = 'vetora-net-badge';
-        badgeEl.style.cssText = 'position:fixed;z-index:45;top:8px;left:8px;display:flex;align-items:center;gap:6px;' +
-          'padding:5px 10px;border-radius:999px;font:700 11px/1.5 Cairo,system-ui,sans-serif;direction:rtl;' +
+        badgeEl.style.cssText = 'position:fixed;z-index:45;top:8px;left:8px;display:flex;align-items:center;gap:5px;' +
+          'padding:3px 8px;border-radius:999px;font:700 10.5px/1.3 Cairo,system-ui,sans-serif;direction:rtl;' +
           'box-shadow:0 4px 14px rgba(0,0,0,.45);cursor:default;user-select:none;border:1px solid transparent;' +
           'transition:background .2s,color .2s;opacity:.92';
         document.body.appendChild(badgeEl);
@@ -2365,24 +2415,27 @@
       }
       var st = (state === 'pending' && navigator.onLine === false) ? 'offline' : state;
       var conf = {
-        live: { t: 'كله متزامن', bg: 'rgba(16,185,129,.16)', bd: 'rgba(16,185,129,.5)', fg: '#6ee7b7', dot: '#10b981' },
-        syncing: { t: 'بيزامن — استنى لحظة', bg: 'rgba(59,130,246,.16)', bd: 'rgba(59,130,246,.5)', fg: '#93c5fd', dot: '#3b82f6' },
-        offline: { t: 'أوفلاين — فيه حاجة لسه ما اترفعتش', bg: 'rgba(245,158,11,.16)', bd: 'rgba(245,158,11,.5)', fg: '#fcd34d', dot: '#f59e0b' },
-        pending: { t: 'فيه حاجة لسه ما اترفعتش', bg: 'rgba(245,158,11,.16)', bd: 'rgba(245,158,11,.5)', fg: '#fcd34d', dot: '#f59e0b' },
-        error: { t: 'فيه حاجة لسه ما اترفعتش — المزامنة فيها مشكلة', bg: 'rgba(244,63,94,.16)', bd: 'rgba(244,63,94,.5)', fg: '#fda4af', dot: '#f43f5e' },
-        idle: { t: 'لسه بيبدأ', bg: 'rgba(148,163,184,.14)', bd: 'rgba(148,163,184,.45)', fg: '#cbd5e1', dot: '#94a3b8' }
+        live: { s: 'كله متزامن', t: 'كله متزامن', bg: 'rgba(16,185,129,.16)', bd: 'rgba(16,185,129,.5)', fg: '#6ee7b7', dot: '#10b981' },
+        syncing: { s: 'بيزامن', t: 'بيزامن — استنى لحظة', bg: 'rgba(59,130,246,.16)', bd: 'rgba(59,130,246,.5)', fg: '#93c5fd', dot: '#3b82f6' },
+        offline: { s: 'أوفلاين', t: 'أوفلاين — فيه حاجة لسه ما اترفعتش', bg: 'rgba(245,158,11,.16)', bd: 'rgba(245,158,11,.5)', fg: '#fcd34d', dot: '#f59e0b' },
+        pending: { s: 'مش متزامن', t: 'فيه حاجة لسه ما اترفعتش', bg: 'rgba(245,158,11,.16)', bd: 'rgba(245,158,11,.5)', fg: '#fcd34d', dot: '#f59e0b' },
+        error: { s: 'المزامنة فيها مشكلة', t: 'فيه حاجة لسه ما اترفعتش — المزامنة فيها مشكلة', bg: 'rgba(244,63,94,.16)', bd: 'rgba(244,63,94,.5)', fg: '#fda4af', dot: '#f43f5e' },
+        idle: { s: 'لسه بيبدأ', t: 'لسه بيبدأ', bg: 'rgba(148,163,184,.14)', bd: 'rgba(148,163,184,.45)', fg: '#cbd5e1', dot: '#94a3b8' }
       }[st] || null;
       if (!conf) return;
       badgePlace();
       badgeEl.style.background = conf.bg;
       badgeEl.style.borderColor = conf.bd;
       badgeEl.style.color = conf.fg;
+      /* الشيب بيقعد ثابت على الشاشة، فالنص بتاعه قصير: الجملة الكاملة مكانها التوست واللوحة */
       badgeEl.innerHTML = '<span style="width:7px;height:7px;border-radius:50%;background:' + conf.dot + ';display:inline-block"></span>' +
-        '<span>' + conf.t + '</span>' +
+        '<span>' + (conf.s || conf.t) + '</span>' +
         '<span style="opacity:.65;font-weight:600"> · ' + fmtTime(lastSync) + '</span>';
       badgeEl.title = 'آخر مزامنة: ' + fmtTime(lastSync) + '\nآخر خطأ: ' + (lastError || 'مفيش') +
         '\nالنسخة: ' + APP_VER + '\n(اضغط للتفاصيل)';
       if (panelEl) panelOpen();
+      syncNote(st, conf);
+      avoidFirstCard();
 
       if (remoteOnlyPending > 0 && state !== 'offline') {
         if (!bannerEl) {
