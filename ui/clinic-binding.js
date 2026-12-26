@@ -46,6 +46,18 @@
       } catch (e) {}
     }
     function net() { return window.__vtRealFetch || window.fetch.bind(window); }
+    /* الدور بييجي من العضوية نفسها (clinic_members.role) وبيتخزن ككاش للأوفلاين.
+       لو الرد مش واضح، بنسيب الدور زي ما هو بدل ما نخمّنه. */
+    function keepRole(rows, clinicId) {
+      try {
+        if (window.__vetoraRoles && window.__vetoraRoles.fromMembership) {
+          var r = window.__vetoraRoles.fromMembership(rows, clinicId);
+          if (r) window.__vetoraRoles.set(r);
+          return r || null;
+        }
+      } catch (e) {}
+      return null;
+    }
     function bind(id) {
       try { localStorage.setItem(CODE_KEY, JSON.stringify(String(id))); } catch (e) {}
       try { location.reload(); } catch (e) {}
@@ -144,7 +156,7 @@
             };
             return;
           }
-          if (rows.length === 1) { bind(rows[0].clinic_id); return; }
+          if (rows.length === 1) { keepRole(rows, rows[0].clinic_id); bind(rows[0].clinic_id); return; }
           choose(rows);
         });
       }).catch(function () {
@@ -165,7 +177,11 @@
         body(html);
         var btns = document.querySelectorAll('#vt-bind button[data-cid]');
         for (var k = 0; k < btns.length; k++) {
-          btns[k].onclick = function () { bind(this.getAttribute("data-cid")); };
+          btns[k].onclick = function () {
+            var cid = this.getAttribute("data-cid");
+            keepRole(rows, cid);
+            bind(cid);
+          };
         }
       };
       paint(null);

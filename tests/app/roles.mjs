@@ -1,0 +1,95 @@
+/* الأدوار: مالك / دكتور / موظف.
+   - القيمة القديمة 'employee' لازم تفضل «موظف» ومتتفسرش غلط (توافق خلفي).
+   - الدور جاي من العضوية (clinic_members.role) — بنختبر دالة fromMembership على رد حقيقي الشكل.
+   - الشيب بيقول «جهاز دكتور» للدكتور و«جهاز موظف» للموظف، والمالك مفيهوش شيب. */
+import { fixtureCheck } from './lib/fixture.mjs';
+const PUP = process.env.PUPPETEER_CORE || '/home/sandbox/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
+const puppeteer = (await import(PUP)).default;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const R = { checks: [], pass: true };
+const check = (n, ok, d) => { R.checks.push({ name: n, ok: !!ok, detail: d }); if (!ok) R.pass = false; };
+const br = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox'], defaultViewport: { width: 1280, height: 1000 } });
+const p = await br.newPage();
+const errs = []; p.on('pageerror', (e) => errs.push(String(e).slice(0, 160)));
+await p.evaluateOnNewDocument(() => {
+  localStorage.setItem('vetora_workspace_code', JSON.stringify('vtr-qa-roles'));
+  localStorage.setItem('vetora_cloud_cfg_v5', JSON.stringify({ url: 'http://127.0.0.1:8791', key: 'qa', enabled: false }));
+  localStorage.setItem('vetora_auth_session_v1', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 7200000, email: 'q@q' }));
+  localStorage.setItem('vetora_admin_pin_v6', '482193');
+  localStorage.setItem('vetora_pin_skip_v1', '1');
+  localStorage.setItem('vetora_clinic_profile_v5', JSON.stringify({ branchName: 'عيادة الاختبار', ownerName: 'عصام', phonesCleared: true }));
+  localStorage.setItem('vetora_staff_v5', JSON.stringify([{ id: 'st1', name: 'عصام', code: '1234', active: true }]));
+  localStorage.setItem('vetora_staff_roster_v1', JSON.stringify([{ id: 'st1', name: 'عصام', code: '1234', active: true }]));
+  localStorage.setItem('vetora_staff_signed_v1', JSON.stringify({ id: 'st1', name: 'عصام', at: new Date().toISOString() }));
+  /* قيمة قديمة زي ما هي على أجهزة شغالة دلوقتي */
+  if (sessionStorage.getItem('roles-phase') !== 'doctor') localStorage.setItem('vetora_role_v1', 'employee');
+});
+await p.goto(new URL('../../index.html', import.meta.url).href, { waitUntil: 'domcontentloaded', timeout: 45000 });
+await fixtureCheck(p, R, 'roles');
+await sleep(9000);
+
+/* ---- ١) الدوال نفسها ---- */
+const api = await p.evaluate(() => {
+  const w = window.__vetoraRoles;
+  if (!w) return null;
+  return {
+    legacy: w.norm('employee'), doctor: w.norm('doctor'), owner: w.norm('owner'),
+    empty: w.norm(''), weird: w.norm('مدير'), upper: w.norm('DOCTOR'),
+    rowsDoctor: w.fromMembership([{ clinic_id: 'c1', role: 'doctor' }], 'c1'),
+    rowsOwner: w.fromMembership([{ clinic_id: 'c1', role: 'owner' }], 'c1'),
+    rowsOtherClinic: w.fromMembership([{ clinic_id: 'c2', role: 'owner' }], 'c1'),
+    rowsNone: w.fromMembership([], 'c1'),
+  };
+});
+check('وحدة الأدوار محمّلة على الصفحة', !!api, api);
+check('القيمة القديمة employee تفضل employee', api && api.legacy === 'employee', api && api.legacy);
+check('doctor و owner بيتقروا صح', api && api.doctor === 'doctor' && api.owner === 'owner', api && { d: api.doctor, o: api.owner });
+check('أي قيمة غريبة أو فاضية = employee (مش مالك)', api && api.empty === 'employee' && api.weird === 'employee', api && { e: api.empty, w: api.weird });
+check('doctor بحروف كبيرة بتتوحّد', api && api.upper === 'doctor', api && api.upper);
+check('الدور من صفوف العضوية: دكتور', api && api.rowsDoctor === 'doctor', api && api.rowsDoctor);
+check('الدور من صفوف العضوية: مالك', api && api.rowsOwner === 'owner', api && api.rowsOwner);
+check('عيادة تانية مش بتدّي دور', api && api.rowsOtherClinic === null, api && api.rowsOtherClinic);
+check('مفيش صفوف = مفيش دور (مش تخمين)', api && api.rowsNone === null, api && api.rowsNone);
+
+/* ---- ٢) جهاز بقيمة قديمة: شيب «جهاز موظف» والشاشات المقفولة مقفولة ---- */
+const legacy = await p.evaluate(() => {
+  const chip = document.getElementById('role-chip');
+  const nav = [...document.querySelectorAll('button')].map((b) => (b.innerText || '').trim());
+  return {
+    role: window.__vetoraRole.get(), employee: window.__vetoraRole.isEmployee(), doctor: window.__vetoraRole.isDoctor(),
+    chip: chip ? chip.textContent : null,
+    hasSales: nav.some((t) => /^المبيعات والتقارير/.test(t)),
+    hasInventory: nav.some((t) => /^المخزن والجرد/.test(t)),
+    canSales: window.__vetoraCaps.canScreen('sales'),
+    canInventory: window.__vetoraCaps.canScreen('inventory'),
+  };
+});
+check('الجهاز القديم لسه employee', legacy.role === 'employee' && legacy.employee === true && legacy.doctor === false, legacy);
+check('الشيب بيقول «جهاز موظف»', legacy.chip === 'جهاز موظف', legacy.chip);
+/* المبيعات بتفضل ظاهرة في الشريط بقفلها (زي ما كانت)، والمخزن بيتشال خالص — المهم إن الصلاحية نفسها مقفولة */
+check('الشاشات المقفولة لسه مقفولة للموظف', legacy.canSales === false && legacy.canInventory === false && legacy.hasInventory === false, legacy);
+
+/* ---- ٣) جهاز دكتور ---- */
+await p.evaluate(() => {
+  try { sessionStorage.setItem('roles-phase', 'doctor'); } catch (e) {}
+  window.__vetoraRoles.set('doctor');
+});
+await p.reload({ waitUntil: 'domcontentloaded' }); await sleep(9000);
+const doc = await p.evaluate(() => {
+  const chip = document.getElementById('role-chip');
+  const nav = [...document.querySelectorAll('button')].map((b) => (b.innerText || '').trim());
+  return {
+    role: window.__vetoraRole.get(), employee: window.__vetoraRole.isEmployee(), doctor: window.__vetoraRole.isDoctor(),
+    chip: chip ? chip.textContent : null,
+    hasSales: nav.some((t) => /^المبيعات والتقارير/.test(t)),
+    canSales: window.__vetoraCaps.canScreen('sales'),
+  };
+});
+check('جهاز دكتور: الدور doctor والـisEmployee لسه true (المرحلة دي)', doc.role === 'doctor' && doc.doctor === true && doc.employee === true, doc);
+check('الشيب بيقول «جهاز دكتور»', doc.chip === 'جهاز دكتور', doc.chip);
+check('الدكتور لسه مش قادر يفتح المبيعات (المرحلة دي)', doc.canSales === false, doc.canSales);
+check('no page errors', errs.length === 0, errs.slice(0, 3));
+
+await br.close();
+console.log(JSON.stringify({ pass: R.pass, checks: R.checks.map((c) => ({ name: c.name, ok: c.ok, detail: c.detail })) }));
+process.exit(R.pass ? 0 : 1);
