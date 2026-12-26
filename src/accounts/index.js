@@ -58,5 +58,45 @@
     host.appendChild(box);
     return true;
   }
-  window.__vetoraAccounts = { people: people, render: render };
+  /* ---- التركيب في الشاشة: وضع المالك بس، وعلى شاشة الأطباء والجرومرز بس ---- */
+  var MOUNT = 'vt-accounts-mount';
+  function ownerOnly() {
+    try {
+      if (window.__vetoraRole && window.__vetoraRole.isEmployee && window.__vetoraRole.isEmployee()) return false;
+      return !!(window.__vetoraMode && window.__vetoraMode.isOwner && window.__vetoraMode.isOwner());
+    } catch (e) { return false }
+  }
+  function staffHeading() {
+    var hs = [].slice.call(document.querySelectorAll('h2'));
+    for (var i = 0; i < hs.length; i++) {
+      if (/الأطباء والجرومرز/.test(hs[i].textContent || '')) return hs[i];
+    }
+    return null;
+  }
+  function tick() {
+    try {
+      var host = document.getElementById(MOUNT);
+      var h = staffHeading();
+      if (!h || !ownerOnly()) {
+        if (host && host.parentNode) host.parentNode.removeChild(host);
+        return;
+      }
+      if (host && document.documentElement.contains(host)) return;
+      var card = (h.closest && h.closest('.vetora-card')) || h.parentElement;
+      if (!card || !card.parentElement) return;
+      host = document.createElement('div');
+      host.id = MOUNT;
+      card.parentElement.insertBefore(host, card);
+      render(host);
+    } catch (e) {}
+  }
+  function boot() {
+    tick();
+    window.addEventListener('vetora-mode-changed', tick);
+    window.addEventListener('storage', tick);
+    setInterval(tick, 1500);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+  window.__vetoraAccounts = { people: people, render: render, tick: tick };
 })();
