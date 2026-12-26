@@ -2283,20 +2283,6 @@
         : ' — اضغط على الشيب اللي فوق للتفاصيل');
     } catch (e) {}
   }
-  /* الشيب مش يلبس على أول كارت: لو نزل تحته نرفعه لحد ما يبقى فوقه */
-  function avoidFirstCard() {
-    try {
-      if (!badgeEl) return;
-      var card = document.querySelector('.vetora-card');
-      if (!card) return;
-      var r = badgeEl.getBoundingClientRect(), cr = card.getBoundingClientRect();
-      if (r.height < 1) return;
-      if (r.bottom > cr.top && r.top < cr.bottom) {
-        var want = Math.max(4, Math.round(cr.top - r.height - 4));
-        if (want < parseFloat(badgeEl.style.top || '0')) badgeEl.style.top = want + 'px';
-      }
-    } catch (e) {}
-  }
   function badgePlace() {
     try {
       if (!badgeEl) return;
@@ -2308,8 +2294,6 @@
         lastTopOffset = off;
         try { window.dispatchEvent(new CustomEvent('vetora-top-changed', { detail: { top: off } })) } catch (e6) {}
       }
-      /* أي حركة للشريط بتحصل هنا، فده المكان اللي نضمن فيه إنه مش راكب على أول كارت */
-      avoidFirstCard();
     } catch (e) {}
   }
   try { window.addEventListener('vetora-mode-changed', function () { setTimeout(badgePlace, 80) }) } catch (e) {}
@@ -2435,7 +2419,6 @@
         '\nالنسخة: ' + APP_VER + '\n(اضغط للتفاصيل)';
       if (panelEl) panelOpen();
       syncNote(st, conf);
-      avoidFirstCard();
 
       if (remoteOnlyPending > 0 && state !== 'offline') {
         if (!bannerEl) {
