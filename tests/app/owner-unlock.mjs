@@ -88,7 +88,7 @@ if (MODE === 'firstrun') {
   /* the first run, exactly as a new clinic walks it */
   R.fr = await seen();
   check('the first run is on screen for this device', R.fr.firstRun === true, R.fr);
-  await fill('fr-clinic', 'عيادة الاختبار'); await fill('fr-owner', 'عصام'); await fill('fr-pass', 'Test!4821');
+  await fill('fr-clinic', 'عيادة الاختبار'); await fill('fr-owner', 'عصام'); await fill('fr-pass', '482193');
   await click('fr-go'); await sleep(2500);
   await fill('fr-cash', '900'); await click('fr-go2'); await sleep(2000);
   await fill('fr-item', 'دراي فود قطط'); await fill('fr-price', '150'); await fill('fr-qty', '7');
@@ -100,7 +100,7 @@ if (MODE === 'firstrun') {
   /* an existing clinic: the password was set long ago, so only its record exists */
   R.fr = await seen();
   check('an existing clinic never sees the first run', R.fr.firstRun === false, R.fr);
-  await p.evaluate(async () => { const rec = await window.VetoraPin.make('Test!4821'); window.VetoraPin.write(rec); });
+  await p.evaluate(async () => { const rec = await window.VetoraPin.make('482193'); window.VetoraPin.write(rec); });
   await sleep(600);
   R.afterSetup = await seen();
   check('and its app runs with the shift open', R.afterSetup.firstRun === false, R.afterSetup);
@@ -122,7 +122,7 @@ if (R.pin.pinInput) {
   await sleep(1200);
   R.wrong = await p.evaluate(() => ({ err: (document.getElementById('vm-pin-err') || {}).textContent || '', owner: (function () { try { return window.__vetoraMode.isOwner(); } catch (e) { return null; } })(), still: !!document.getElementById('vm-pin-in') }));
   check('a wrong password is refused and the field stays', R.wrong.err.indexOf('غلط') >= 0 && R.wrong.owner === false && R.wrong.still === true, R.wrong);
-  await fill('vm-pin-in', 'Test!4821');
+  await fill('vm-pin-in', '482193');
   await click('vm-pin-go');
   await sleep(1500);
 }

@@ -83,7 +83,7 @@
         return '<div id="' + id + '" style="color:#fb7185;font-size:12px;min-height:18px;margin-top:8px;text-align:center"></div>';
       }, step12 = function() {
         box2(
-          head2("١") + '<h3 style="margin:12px 0 4px;font-size:17px;font-weight:900;text-align:center">إعداد العيادة</h3><p style="margin:0;font-size:12px;color:#94B8E8;line-height:1.8;text-align:center">ثلاث خانات وبس، وبعدها تبدأ الشغل.</p><label style="' + LBL + '">اسم العيادة</label><input id="fr-clinic" autocomplete="off" placeholder="مثال: عيادة النور" style="' + IN + '"><label style="' + LBL + '">اسم المالك</label><input id="fr-owner" autocomplete="off" placeholder="اسمك" style="' + IN + '"><label style="' + LBL + '">كلمة مرور الإدارة</label><input id="fr-pass" type="password" autocomplete="new-password" placeholder="٤ حروف أو أرقام على الأقل" style="' + IN + '">' + err2("fr-err") + '<button id="fr-go" style="' + BTN + ';margin-top:6px">كمّل</button><div style="font-size:11px;color:#5b7ba6;margin-top:12px;line-height:1.8;text-align:center">كلمة المرور دي بتفتح شاشات المخزن والمبيعات والفلوس على الجهاز ده.</div>',
+          head2("١") + '<h3 style="margin:12px 0 4px;font-size:17px;font-weight:900;text-align:center">إعداد العيادة</h3><p style="margin:0;font-size:12px;color:#94B8E8;line-height:1.8;text-align:center">ثلاث خانات وبس، وبعدها تبدأ الشغل.</p><label style="' + LBL + '">اسم العيادة</label><input id="fr-clinic" autocomplete="off" placeholder="مثال: عيادة النور" style="' + IN + '"><label style="' + LBL + '">اسم المالك</label><input id="fr-owner" autocomplete="off" placeholder="اسمك" style="' + IN + '"><label style="' + LBL + '">كلمة مرور الإدارة</label><input id="fr-pass" type="password" autocomplete="new-password" placeholder="٦ أرقام على الأقل" style="' + IN + '">' + err2("fr-err") + '<button id="fr-go" style="' + BTN + ';margin-top:6px">كمّل</button><div style="font-size:11px;color:#5b7ba6;margin-top:12px;line-height:1.8;text-align:center">كلمة المرور دي بتفتح شاشات المخزن والمبيعات والفلوس على الجهاز ده.</div>',
           function() {
             var c = document.getElementById("fr-clinic"), o = document.getElementById("fr-owner"), p = document.getElementById("fr-pass");
             var e = document.getElementById("fr-err"), go = document.getElementById("fr-go");
@@ -94,7 +94,7 @@
               var cn = String(c.value || "").trim(), on = String(o.value || "").trim(), pw = String(p.value || "");
               if (!cn) return fail("اكتب اسم العيادة");
               if (!on) return fail("اكتب اسم المالك");
-              if (pw.trim().length < 4) return fail("كلمة المرور ٤ حروف أو أرقام على الأقل");
+              if (!/^\d{6,}$/.test(pw.trim())) return fail("كلمة المرور ٦ أرقام على الأقل");
               go.disabled = true;
               go.textContent = "بيتظبط…";
               var P = window.VetoraPin;
@@ -134,9 +134,12 @@
                 }
                 push2("first-run-setup");
                 step22();
-              }, function() {
+              }, function(err3) {
                 go.disabled = false;
                 go.textContent = "كمّل";
+                var m = String(err3 && err3.message || "");
+                if (m.indexOf("pin too short") >= 0) return fail("كلمة المرور ٦ أرقام على الأقل");
+                if (m.indexOf("empty pin") >= 0) return fail("اكتب كلمة المرور");
                 fail("مش قادر أظبط كلمة المرور — جرّب تاني");
               });
             }

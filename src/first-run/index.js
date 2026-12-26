@@ -99,7 +99,7 @@
         '<label style="' + LBL + '">اسم المالك</label>' +
         '<input id="fr-owner" autocomplete="off" placeholder="اسمك" style="' + IN + '">' +
         '<label style="' + LBL + '">كلمة مرور الإدارة</label>' +
-        '<input id="fr-pass" type="password" autocomplete="new-password" placeholder="٤ حروف أو أرقام على الأقل" style="' + IN + '">' +
+        '<input id="fr-pass" type="password" autocomplete="new-password" placeholder="٦ أرقام على الأقل" style="' + IN + '">' +
         err('fr-err') +
         '<button id="fr-go" style="' + BTN + ';margin-top:6px">كمّل</button>' +
         '<div style="font-size:11px;color:#5b7ba6;margin-top:12px;line-height:1.8;text-align:center">كلمة المرور دي بتفتح شاشات المخزن والمبيعات والفلوس على الجهاز ده.</div>',
@@ -111,7 +111,9 @@
             var cn = String(c.value || '').trim(), on = String(o.value || '').trim(), pw = String(p.value || '');
             if (!cn) return fail('اكتب اسم العيادة');
             if (!on) return fail('اكتب اسم المالك');
-            if (pw.trim().length < 4) return fail('كلمة المرور ٤ حروف أو أرقام على الأقل');
+            /* قاعدة الحفظ نفسها (VetoraPin.make): ٦ أرقام على الأقل. الخانة لازم تقولها قبل
+               ما الحفظ يرفض، وإلا المالك يشوف «مش قادر أظبط» وهو مش عارف السبب. */
+            if (!/^\d{6,}$/.test(pw.trim())) return fail('كلمة المرور ٦ أرقام على الأقل');
             go.disabled = true; go.textContent = 'بيتظبط…';
             var P = window.VetoraPin;
             if (!P || !P.make) { go.disabled = false; go.textContent = 'كمّل'; return fail('مش قادر أظبط كلمة المرور — أعد تحميل الصفحة'); }
@@ -142,7 +144,13 @@
               try { if (window.__vetoraOffline && window.__vetoraOffline.clinicClaim) window.__vetoraOffline.clinicClaim(); } catch (e3) {}
               push('first-run-setup');
               step2();
-            }, function () { go.disabled = false; go.textContent = 'كمّل'; fail('مش قادر أظبط كلمة المرور — جرّب تاني'); });
+            }, function (err) {
+              go.disabled = false; go.textContent = 'كمّل';
+              var m = String((err && err.message) || '');
+              if (m.indexOf('pin too short') >= 0) return fail('كلمة المرور ٦ أرقام على الأقل');
+              if (m.indexOf('empty pin') >= 0) return fail('اكتب كلمة المرور');
+              fail('مش قادر أظبط كلمة المرور — جرّب تاني');
+            });
           }
           go.onclick = run;
           p.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') run(); });
