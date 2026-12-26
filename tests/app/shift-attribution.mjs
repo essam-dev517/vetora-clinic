@@ -60,12 +60,31 @@ const openReports = async () => {
 const ringSale = async () => {
   /* بعد أي عملية حساسة (تقفيل/فتح وردية) جلسة المالك بتنتهي، والكاشير بيرجع عرض فقط */
   await ownerUnlock();
-  await click('الكاشير'); await sleep(2800);
-  await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /شامبو/.test(x.innerText || '') && !x.disabled); if (b) b.click() });
+  const st = {};
+  st.posClicked = await click('الكاشير'); await sleep(2800);
+  st.product = await p.evaluate(() => {
+    const cards = [...document.querySelectorAll('button')].filter((x) => /شامبو/.test(x.innerText || '') && !x.disabled && x.getBoundingClientRect().width > 0);
+    if (!cards.length) return 'none';
+    const b = cards[cards.length - 1]; b.click(); return (b.innerText || '').trim().slice(0, 30);
+  });
   await sleep(900);
-  await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => (x.innerText || '').trim() === 'كاش'); if (b) b.click() });
+  st.cash = await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => (x.innerText || '').trim() === 'كاش'); if (b) { b.click(); return true } return false });
   await sleep(400);
-  await click('إتمام الفاتورة'); await sleep(4000);
+  st.total = await p.evaluate(() => { const m = (document.body.innerText || '').match(/إجمالي الفاتورة:\s*([\d٠-٩]+)/); return m ? m[1] : null });
+  st.checkout = await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => (x.innerText || '').indexOf('إتمام الفاتورة') >= 0); return b ? { disabled: !!b.disabled } : 'none' });
+  await click('إتمام الفاتورة'); await sleep(2500);
+  /* التطبيق بيسأل تأكيد قبل الإصدار: «كمّل وأصدر الفاتورة» — من غيره الفاتورة ما بتتحفظش */
+  st.confirm = await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /كمّل وأصدر الفاتورة/.test(x.innerText || '')); if (!b) return false; b.click(); return true; });
+  await sleep(3500);
+  st.afterCount = await p.evaluate(() => JSON.parse(localStorage.getItem('vetora_sales_v5') || '[]').length);
+  st.afterCheckout = await p.evaluate(() => {
+    const body = document.body.innerText || '';
+    const toast = (body.match(/تم حفظ|تمت الفاتورة|ممنوع|لازم|افتح الوردية|خطأ[^\n]{0,60}/g) || []).slice(0, 3);
+    const buttons = [...document.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().width > 0).map((b) => (b.innerText || '').trim()).filter((t) => t && t.length < 30).slice(0, 20);
+    return { toast, buttons, overlay: !!document.querySelector('[class*=fixed]') };
+  });
+  RESULT.steps = RESULT.steps || {};
+  RESULT.steps.lastRingSale = st;
   await press('إغلاق'); await sleep(700);
 };
 const returnInvoice = async (inv) => {
@@ -158,8 +177,10 @@ try {
     console.log(JSON.stringify({ pass: RESULT.pass, checks: RESULT.checks.map((c) => ({ name: c.name, ok: c.ok, unverified: !!c.unverified, detail: c.detail })) }));
     process.exit(1);
   }
+  RESULT.steps.beforeSaleB = { sales: (await sales()).length, owner: await p.evaluate(() => { try { return window.__vetoraMode.isOwner() } catch (e) { return null } }), shift: await p.evaluate(() => JSON.parse(localStorage.getItem('vetora_shift_v5') || '{}').openedAtMs) };
   await ringSale();
   const s2 = await sales();
+  RESULT.steps.afterSaleB = { sales: s2.length, owner: await p.evaluate(() => { try { return window.__vetoraMode.isOwner() } catch (e) { return null } }), lastShiftId: (s2[s2.length - 1] || {}).shiftId, shiftB: B.openedAtMs, head: await p.evaluate(() => (document.body.innerText || '').slice(0, 160).replace(/\n+/g, ' | ')) };
   const saleB = s2.filter((x) => x.id !== saleA.id).pop() || {};
   check('the second sale names the second shift', String(saleB.shiftId) === String(B.openedAtMs), { shiftId: saleB.shiftId, shiftB: B.openedAtMs });
 
@@ -183,17 +204,49 @@ try {
   await click('المبيعات والتقارير'); await sleep(1800);
   if (await typeInto('input[placeholder="••••"]', '123456')) { await press('تأكيد ودخول'); await sleep(2600) }
   const d2 = await drawer();
-  check('shift B keeps only the legacy invoice after both returns', !!d2 && d2.numbers && d2.numbers.indexOf('600') >= 0, { numbers: d2 && d2.numbers, text: d2 && d2.text });
+  /* حساب B في السيناريو الحقيقي (مش الافتراضي القديم اللي كان بيفترض فاتورة قديمة جوّه نافذة B):
+     افتتاحي ٥٠٠ + بيعة B ١٠٠ − مرتجع بيعة B ١٠٠ − مرتجع بيعة A ١٠٠ = ٤٠٠.
+     والفاتورة القديمة (امبارح) بره نافذة B لأن التطبيق بيمنع ورديتين مفتوحتين. */
+  check('shift B ends at 400: opening cash, its own sale cancelled by its own refund, minus the refund it paid for A', !!d2 && d2.numbers && d2.numbers.indexOf('400') >= 0, { numbers: d2 && d2.numbers, text: d2 && d2.text });
 
-  /* ---- shift C: nothing from A or B ---- */
+  /* ---- shift C: وردية تالتة من مسار التطبيق برضه (نفس الإغلاق والفتح) ---- */
+  RESULT.steps.closeB = await clickText(/نهاية اليوم/);
+  await fillPin();
+  await fillCash(400);
+  RESULT.steps.closeBConfirm = await clickText(/تأكيد تقفيل اليوم/);
+  await sleep(3200);
+  RESULT.steps.openC = await clickText(/فتح وردية|بداية اليوم/);
+  await fillPin();
   await p.evaluate(() => {
-    const sh = JSON.parse(localStorage.getItem('vetora_shift_v5') || '{}');
-    const ms = Date.now();
-    localStorage.setItem('vetora_shift_v5', JSON.stringify({ isOpen: true, date: sh.date, openedAt: new Date(ms).toISOString(), openedAtMs: ms, openingCash: 500, history: [sh] }));
+    const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    const t = [...document.querySelectorAll('input[type=text],input:not([type])')].find((x) => x.getBoundingClientRect().width > 0 && !x.value);
+    if (t) { set.call(t, 'محمد'); t.dispatchEvent(new Event('input', { bubbles: true })); }
   });
-  await p.reload({ waitUntil: 'domcontentloaded' }); await sleep(13500);
+  await sleep(400);
+  await fillCash(500);
+  RESULT.steps.openCConfirm = await clickText(/تأكيد فتح الوردية/);
+  await sleep(3200);
+  await ownerUnlock();
+  const C = await shift();
+  RESULT.steps.shiftC = { isOpen: C.isOpen, openedAtMs: C.openedAtMs, openingCash: C.openingCash };
+  /* القياس على تحميل جديد: لو الشاشة بتفضل على أرقام الوردية القديمة بعد الفتح، ده فرق بين
+     «الشاشة ما اتحدّثتش» و«الحساب غلط» — والاتنين بيتقاسوا هنا بالفرق */
+  const d3before = await drawer();
+  RESULT.steps.drawerCbeforeReload = d3before;
+  await p.reload({ waitUntil: 'domcontentloaded' }); await sleep(13000);
+  await ownerUnlock();
   await openReports();
   const d3 = await drawer();
+  RESULT.steps.drawerInputsC = await p.evaluate(() => {
+    const sh = JSON.parse(localStorage.getItem('vetora_shift_v5') || '{}');
+    const sales = JSON.parse(localStorage.getItem('vetora_sales_v5') || '[]');
+    const refs = JSON.parse(localStorage.getItem('vetora_refunds_v5') || '[]');
+    return {
+      shift: { isOpen: sh.isOpen, openedAtMs: sh.openedAtMs, openingCash: sh.openingCash, refundsCash: sh.refundsCash, debtCollectionsCash: sh.debtCollectionsCash },
+      sales: sales.map((x) => ({ inv: x.invoiceNum, shiftId: x.shiftId, retShift: x.returnShiftId, total: x.total, method: x.paymentMethod })),
+      refunds: Array.isArray(refs) ? refs.slice(0, 5) : refs,
+    };
+  });
   check('a fresh shift starts at the opening cash only', !!d3 && d3.numbers && d3.numbers.indexOf('500') >= 0, { numbers: d3 && d3.numbers, text: d3 && d3.text });
   check('no page errors', errs.length === 0, errs.slice(0, 3));
 } catch (e) {
