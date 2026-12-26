@@ -24538,7 +24538,11 @@ function vb({
                   o.jsx("span", {
                     className: "text-xs text-[#94B8E8]",
                     children: e.isOpen
-                      ? `فُتح الساعة ${e.openedAt}`
+                      ? (e.openedAt
+                          ? `فُتح الساعة ${e.openedAt}`
+                          : (Number(e.openedAtMs) > 0
+                              ? `فُتح الساعة ${new Date(Number(e.openedAtMs)).toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" })}`
+                              : "الوردية مفتوحة"))
                       : "الوردية مغلقة حالياً",
                   }),
                 ],

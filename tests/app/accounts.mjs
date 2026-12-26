@@ -77,7 +77,36 @@ const isolated = await p.evaluate(() => {
 check('رسم اللوحة مش بيكلم السيرفر', isolated.mounted === true && isolated.net === 0, isolated);
 const overlay = await p.evaluate(() => /ادخل بإيميلك وكلمة المرور/.test(document.body.innerText || ''));
 check('مفيش شاشة دخول فوق اللوحة وقت اللقطة', overlay === false, overlay);
+/* مفيش عنصر جوه اللوحة طالع بره حدودها (ده اللي كان بيحصل قبل التصليح) */
+const fit = await p.evaluate(() => {
+  const box = document.getElementById('vt-accounts'); if (!box) return null;
+  const p = box.getBoundingClientRect();
+  const out = [...box.querySelectorAll('*')].filter((x) => { const b = x.getBoundingClientRect(); return b.width > 0 && (b.right > p.right + 1 || b.left < p.left - 1) });
+  return { over: out.length, sample: out.slice(0, 3).map((x) => (x.innerText || '').slice(0, 20)) };
+});
+check('مفيش عنصر طالع بره كارت اللوحة (١٢٨٠)', fit && fit.over === 0, fit);
+const und1280 = await p.evaluate(() => { const m = (document.body.innerText || '').match(/.{0,30}undefined.{0,20}/); return m ? m[0] : null });
+check('مفيش «undefined» في نص الشاشة (١٢٨٠)', und1280 === null, und1280);
 await p.screenshot({ path: SHOTS + '/accounts-owner.png', fullPage: false });
+
+/* ---- الموبايل: عمود واحد، ومفيش خروج بره الشاشة ---- */
+await p.setViewport({ width: 430, height: 950 });
+await p.evaluate(() => { const h = document.getElementById('vt-accounts-mount'); if (h && h.parentNode) h.parentNode.removeChild(h); try { window.__vetoraAccounts.tick() } catch (e) {} });
+await sleep(1200);
+const mob = await p.evaluate(() => {
+  const box = document.getElementById('vt-accounts'); if (!box) return null;
+  const rows = [...box.querySelectorAll('[data-acc-row]')];
+  const widths = rows.map((r) => Math.round(r.getBoundingClientRect().width));
+  const p = box.getBoundingClientRect();
+  const out = [...box.querySelectorAll('*')].filter((x) => { const b = x.getBoundingClientRect(); return b.width > 0 && (b.right > p.right + 1 || b.left < p.left - 1) });
+  return { rows: rows.length, widths, over: out.length, boxW: Math.round(p.width), viewport: window.innerWidth };
+});
+check('على ٤٣٠ اللوحة في عمود واحد جوه الشاشة', mob && mob.rows === 3 && mob.over === 0 && mob.boxW <= mob.viewport, mob);
+const und430 = await p.evaluate(() => { const m = (document.body.innerText || '').match(/.{0,30}undefined.{0,20}/); return m ? m[0] : null });
+check('مفيش «undefined» في نص الشاشة (٤٣٠)', und430 === null, und430);
+await p.screenshot({ path: SHOTS + '/accounts-owner-430.png', fullPage: false });
+await p.setViewport({ width: 1280, height: 1000 });
+await sleep(800);
 R.shotOwner = SHOTS + '/accounts-owner.png';
 
 /* ---- ٢) مش ظاهرة على شاشة تانية ---- */
@@ -85,6 +114,8 @@ await clickT('^الرئيسية والوردية');
 await sleep(1800);
 const elsewhere = await p.evaluate(() => !!document.getElementById('vt-accounts-mount'));
 check('مش ظاهرة على الرئيسية', elsewhere === false, elsewhere);
+const undDash = await p.evaluate(() => { const m = (document.body.innerText || '').match(/.{0,30}undefined.{0,20}/); return m ? m[0] : null });
+check('الرئيسية مفيهاش «undefined» (وقت فتح الوردية)', undDash === null, undDash);
 
 /* ---- ٣) وضع الموظف: مش ظاهرة خالص ---- */
 await p.evaluate(() => {

@@ -29,14 +29,29 @@
     function render(host) {
       if (!host) return false;
       var list = people();
+      var narrow = (function() {
+        try {
+          return window.innerWidth <= 520;
+        } catch (e2) {
+          return false;
+        }
+      })();
       host.innerHTML = "";
       var box = document.createElement("div");
-      box.className = "vetora-card p-4 rounded-2xl";
+      box.className = "vetora-card";
       box.setAttribute("dir", "rtl");
       box.id = "vt-accounts";
+      box.style.cssText = "padding:14px;border-radius:16px;max-width:100%;overflow:hidden;box-sizing:border-box";
       var h = document.createElement("div");
-      h.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px";
-      h.innerHTML = '<strong style="font:900 13px system-ui;color:#E6F1FF">الموظفين والحسابات</strong><span style="font:800 10.5px system-ui;color:#94B8E8">' + list.length + " موظف</span>";
+      h.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;min-width:0";
+      var title = document.createElement("strong");
+      title.textContent = "الموظفين والحسابات";
+      title.style.cssText = "font:900 13px system-ui;color:#E6F1FF";
+      var count = document.createElement("span");
+      count.textContent = list.length + " موظف";
+      count.style.cssText = "font:800 10.5px system-ui;color:#94B8E8;white-space:nowrap";
+      h.appendChild(title);
+      h.appendChild(count);
       box.appendChild(h);
       if (!list.length) {
         var e = document.createElement("div");
@@ -44,12 +59,24 @@
         e.textContent = "مفيش موظفين متسجلين على الجهاز ده لسه.";
         box.appendChild(e);
       } else {
+        var grid = document.createElement("div");
+        grid.style.cssText = narrow ? "display:grid;grid-template-columns:1fr;gap:8px;min-width:0" : "display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;min-width:0";
         list.forEach(function(p) {
           var row = document.createElement("div");
-          row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;border-top:1px solid rgba(30,73,138,.35)";
-          row.innerHTML = '<span style="font:800 12px system-ui;color:#E6F1FF">' + esc(p.name) + '</span><span style="font:700 10.5px system-ui;color:#94B8E8">' + (p.active ? "شغال" : "موقوف") + " · حساب: مش مربوط</span>";
-          box.appendChild(row);
+          row.setAttribute("dir", "rtl");
+          row.setAttribute("data-acc-row", "");
+          row.style.cssText = "min-width:0;box-sizing:border-box;border:1px solid rgba(30,73,138,.45);border-radius:11px;padding:8px 10px;background:rgba(10,34,74,.55)";
+          var nm = document.createElement("div");
+          nm.textContent = p.name;
+          nm.style.cssText = "font:900 12px system-ui;color:#E6F1FF;white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
+          var st = document.createElement("div");
+          st.textContent = (p.active ? "شغال" : "موقوف") + " · حساب: مش مربوط";
+          st.style.cssText = "font:700 10.5px system-ui;color:#94B8E8;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
+          row.appendChild(nm);
+          row.appendChild(st);
+          grid.appendChild(row);
         });
+        box.appendChild(grid);
       }
       var note = document.createElement("div");
       note.id = "vt-accounts-note";
@@ -99,7 +126,7 @@
         if (!card || !card.parentElement) return;
         host = document.createElement("div");
         host.id = MOUNT;
-        card.parentElement.insertBefore(host, card);
+        card.parentElement.insertBefore(host, card.nextSibling || null);
         render(host);
       } catch (e) {
       }
