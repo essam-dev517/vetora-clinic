@@ -65,6 +65,19 @@ if (seen1280) {
   check('1280: the standing chip does not sit on the first card', seen1280.badgeCardOverlap === 0, { badge: seen1280.badge, card: seen1280.card, overlap: seen1280.badgeCardOverlap });
   check('the chip says the state in two words, not the whole sentence', !!seen1280.badge && seen1280.badge.txt.length < 30 && seen1280.badge.txt.indexOf('لسه ما اترفعتش') < 0, seen1280.badge && seen1280.badge.txt);
 }
+/* الفوتر (اسم صاحب العيادة) لازم يفضل مقروء: التوست ياخد مكانه فوقه مش فوقه */
+await p.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+await sleep(1200);
+const atBottom = await p.evaluate(() => {
+  const note = document.getElementById('vt-sync-note');
+  const foot = document.getElementById('vt-credit-footer');
+  const ov = (a, b) => { if (!a || !b) return 0; const w = Math.min(a.right, b.right) - Math.max(a.left, b.left); const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top); return (w > 0 && h > 0) ? Math.round(w * h) : 0 };
+  const nr = note ? note.getBoundingClientRect() : null, fr = foot ? foot.getBoundingClientRect() : null;
+  return { note: nr ? { top: Math.round(nr.top), bottom: Math.round(nr.bottom) } : null, footer: fr ? { top: Math.round(fr.top), bottom: Math.round(fr.bottom) } : null, overlap: ov(nr, fr) };
+});
+check('1280 bottom: the note does not sit on the footer signature', atBottom.overlap === 0, atBottom);
+await p.screenshot({ path: '/downloads/sync-note-bottom-1280.png' });
+
 const gone = await (async () => { for (let i = 0; i < 40; i++) { const r = await rects(); if (!r.note) return true; await sleep(500) } return false })();
 check('the note clears itself without a tap', gone, gone);
 

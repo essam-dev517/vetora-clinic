@@ -2391,6 +2391,7 @@
         badgeEl.id = 'vetora-net-badge';
         badgeEl.style.cssText = 'position:fixed;z-index:45;top:8px;left:8px;display:flex;align-items:center;gap:5px;' +
           'padding:3px 8px;border-radius:999px;font:700 10.5px/1.3 Cairo,system-ui,sans-serif;direction:rtl;' +
+          'max-width:min(46vw,220px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' +
           'box-shadow:0 4px 14px rgba(0,0,0,.45);cursor:default;user-select:none;border:1px solid transparent;' +
           'transition:background .2s,color .2s;opacity:.92';
         document.body.appendChild(badgeEl);

@@ -122,7 +122,12 @@
   function raise(el) {
     if (!el) return;
     if (floaters.indexOf(el) < 0) floaters.push(el);
-    try { el.style.bottom = above() + 'px'; } catch (e) {}
+    try {
+      var base0 = above();
+      var ft0 = reservedTop();
+      if (ft0 !== Infinity) { var need0 = Math.round(window.innerHeight - ft0 + GAP); if (need0 > base0) base0 = need0 }
+      el.style.bottom = base0 + 'px';
+    } catch (e) {}
   }
   /* an in-content element (the credit footer) reserves room so the fixed stack never hides it:
      its bottom margin follows the measured stack height instead of a guessed number */
@@ -133,12 +138,32 @@
     reflow();
   }
 
+  /* الفوتر (اسم صاحب العيادة) عنصر جوه المحتوى، والتوست عائم: لازم التوست يبقى فوقه كمان،
+     مش فوق الشيبس بس. القاعدة هنا مرة واحدة، فكل توست عائم بيستفيد منها. */
+  function reservedTop() {
+    var t = Infinity;
+    for (var k = 0; k < reserved.length; k++) {
+      var r = reserved[k];
+      if (!r || !r.isConnected) continue;
+      var b = r.getBoundingClientRect();
+      if (b.height < 1) continue;
+      /* بنحسب بس لو الفوتر ظاهر في الشاشة دلوقتي */
+      if (b.bottom > 0 && b.top < window.innerHeight && b.top < t) t = b.top;
+    }
+    return t;
+  }
   var origReflow = reflow;
   reflow = function () {
     var top = origReflow();
+    var base = top + GAP + 2;
+    var ft = reservedTop();
+    if (ft !== Infinity) {
+      var need = Math.round(window.innerHeight - ft + GAP);
+      if (need > base) base = need;
+    }
     floaters = floaters.filter(function (f) { return f && f.isConnected; });
     for (var i = 0; i < floaters.length; i++) {
-      try { floaters[i].style.bottom = (top + GAP + 2) + 'px'; } catch (e) {}
+      try { floaters[i].style.bottom = base + 'px'; } catch (e) {}
     }
     reserved = reserved.filter(function (r) { return r && r.isConnected; });
     for (var k = 0; k < reserved.length; k++) {

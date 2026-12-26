@@ -131,7 +131,13 @@
       if (!el) return;
       if (floaters.indexOf(el) < 0) floaters.push(el);
       try {
-        el.style.bottom = above() + "px";
+        var base0 = above();
+        var ft0 = reservedTop();
+        if (ft0 !== Infinity) {
+          var need0 = Math.round(window.innerHeight - ft0 + GAP);
+          if (need0 > base0) base0 = need0;
+        }
+        el.style.bottom = base0 + "px";
       } catch (e) {
       }
     }
@@ -141,15 +147,32 @@
       if (reserved.indexOf(el) < 0) reserved.push(el);
       reflow();
     }
+    function reservedTop() {
+      var t = Infinity;
+      for (var k = 0; k < reserved.length; k++) {
+        var r = reserved[k];
+        if (!r || !r.isConnected) continue;
+        var b = r.getBoundingClientRect();
+        if (b.height < 1) continue;
+        if (b.bottom > 0 && b.top < window.innerHeight && b.top < t) t = b.top;
+      }
+      return t;
+    }
     var origReflow = reflow;
     reflow = function() {
       var top = origReflow();
+      var base = top + GAP + 2;
+      var ft = reservedTop();
+      if (ft !== Infinity) {
+        var need = Math.round(window.innerHeight - ft + GAP);
+        if (need > base) base = need;
+      }
       floaters = floaters.filter(function(f) {
         return f && f.isConnected;
       });
       for (var i = 0; i < floaters.length; i++) {
         try {
-          floaters[i].style.bottom = top + GAP + 2 + "px";
+          floaters[i].style.bottom = base + "px";
         } catch (e) {
         }
       }
