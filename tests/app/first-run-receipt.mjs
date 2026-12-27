@@ -91,6 +91,20 @@ await sleep(3500);
 R.steps.afterDone = await p.evaluate(() => ({ head: (document.body.innerText || '').slice(0, 200).replace(/\n+/g, ' | '), sales: JSON.parse(localStorage.getItem('vetora_sales_v5') || '[]').length, err: (document.body.innerText || '').match(/خطأ|ممنوع|لازم|افتح وردية[\s\S]{0,60}/)?.[0] || '' }));
 R.pageErrorsNow = errs.slice(0, 5);
 R.receipt = await p.evaluate(() => document.body.innerText.slice(0, 3000));
+/* تشخيص لحظة القراءة: ملف العيادة زي ما هو متخزن، والهيدر، وهل الإيصال مرسوم فعلاً */
+R.diag = await p.evaluate(() => {
+  const prof = (() => { try { return JSON.parse(localStorage.getItem('vetora_clinic_profile_v5') || 'null') } catch (e) { return 'bad-json' } })();
+  const head = (document.body.innerText || '').slice(0, 240).replace(/\n+/g, ' | ');
+  const rcpt = document.querySelector('#vt-receipt, [id*=receipt], [class*=receipt]');
+  return {
+    profile: prof && { branchName: prof.branchName, ownerName: prof.ownerName, phone1: prof.phone1, phone2: prof.phone2, phonesCleared: prof.phonesCleared },
+    head,
+    receiptEl: rcpt ? (rcpt.innerText || '').slice(0, 160) : null,
+    hasClinicName: (document.body.innerText || '').indexOf('عيادة الاختبار') >= 0,
+    builtinPhone: /01005319103|01286163173/.test(document.body.innerText || ''),
+    profileKeyAt: (() => { try { return JSON.parse(localStorage.getItem('vetora_clinic_profile_v5') || 'null') ? 'present' : 'missing' } catch (e) { return 'bad' } })(),
+  };
+});
 check('a sale went through', picked && done, { picked, done });
 const isReceipt = /فاتورة|إجمالي|الإجمالي/.test(R.receipt);
 check('the receipt carries the clinic\'s own name', isReceipt && R.receipt.indexOf('عيادة الاختبار') >= 0, R.receipt.slice(0, 160));
