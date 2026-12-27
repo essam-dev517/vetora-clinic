@@ -56,6 +56,9 @@ const waitNote = async (ms) => { for (let i = 0; i < ms / 400; i++) { const r = 
 
 await p.goto(new URL('../../index.html', import.meta.url).href, { waitUntil: 'domcontentloaded', timeout: 45000 });
 await fixtureCheck(p, R, 'sync-note');
+await p.evaluate(() => { try { window.__vetoraMode.unlock(); } catch (e) {} });
+await new Promise((r) => setTimeout(r, 600));
+await p.evaluate(() => window.scrollTo(0, 0));
 const seen1280 = await waitNote(20000);
 check('the sync warning shows up as a note', !!seen1280, seen1280 && seen1280.note);
 if (seen1280) {

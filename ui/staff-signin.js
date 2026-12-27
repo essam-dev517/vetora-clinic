@@ -39,6 +39,13 @@ window.__vetoraStaff = (function () {
   }
   /* من سجّل حضوره النهارده ولسه ما سجّلش خروج. ده سجل البرنامج نفسه، فالاسم بيفضل معروف حتى
      لو المتصفح رفض يحفظ التوقيع (مساحة مليانة) أو التوقيع اتشال من غير خروج. */
+  /* علامة الخروج الصريح: لو الشخص ضغط «تسجيل خروج» النهارده، سجل الحضور مايرجّعوش تاني
+     على نفس الجهاز (ده اللي كان بيخلّي اللي بعده يشتغل باسم اللي قبله). */
+  var OUT = "vetora_staff_out_v1";
+  function lastOut() {
+    var v = rd(OUT, null);
+    return v && v.id ? v : null;
+  }
   function fromAttendance() {
     var a = rd(ATT, []);
     if (!Array.isArray(a)) return null;
@@ -49,6 +56,8 @@ window.__vetoraStaff = (function () {
       if (String(r.day || "") !== t) continue;
       if (!r.staffName || !r.staffId) continue;
       if (String(r.staffId) === "owner") continue;
+      var o = lastOut();
+      if (o && String(o.id) === String(r.staffId) && Number(r.inMs || 0) <= Number(o.at || 0)) continue;
       return { id: String(r.staffId), name: String(r.staffName), at: String(r.inAt || ""), fromAttendance: true };
     }
     return null;
@@ -82,10 +91,17 @@ window.__vetoraStaff = (function () {
     var ok = true;
     try {
       if (v) {
+        try { localStorage.removeItem(OUT); } catch (e) {}
         localStorage.setItem(SIGNED, JSON.stringify(v));
         var back = rd(SIGNED, null);
         ok = !!(back && back.name && String(back.name) === String(v.name));
-      } else localStorage.removeItem(SIGNED);
+      } else {
+        try {
+          var __cur = rd(SIGNED, null);
+          localStorage.setItem(OUT, JSON.stringify({ id: __cur && __cur.id ? String(__cur.id) : "", at: Date.now() }));
+        } catch (e) {}
+        localStorage.removeItem(SIGNED);
+      }
     } catch (e) {
       ok = false;
     }

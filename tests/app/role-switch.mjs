@@ -70,21 +70,26 @@ check('دخل بكود الدكتور: الدور doctor والاسم د. سار
 check('والشاشات بتاعة الدكتور: مخزن قراءة، مفيش كاشير، مفيش كروت فلوس', doc1.canInventory === true && doc1.writeInventory === false && doc1.canSales === false && doc1.showMoney === false, doc1);
 
 /* ٢) خروج من الحساب زي ما البرنامج بيعمل (نفس مسار زر الخروج) */
-const outClick = await p.evaluate(() => {
-  const hit = [...document.querySelectorAll('button,div,span')].filter(e => (e.textContent || '').trim().startsWith('الشغال دلوقتي'));
-  if (hit.length) hit[hit.length - 1].click();
-  return hit.length;
+/* الخروج بالمسار الحقيقي: زر «الشغال دلوقتي» في الهيدر بيفتح البانل، وجواه زر «تسجيل خروج <الاسم>» */
+const headerClick = await p.evaluate(() => {
+  const all = [...document.querySelectorAll('button,a,[role=button],div')];
+  const t = all.filter(e => (e.textContent || '').trim().startsWith('الشغال دلوقتي'));
+  if (!t.length) return 'none';
+  t[t.length - 1].click();
+  return 'clicked:' + t.length;
 });
 await sleep(1500);
 const outBtn = await p.evaluate(() => {
   const b = [...document.querySelectorAll('button')].filter(x => (x.textContent || '').trim().startsWith('تسجيل خروج'))[0];
-  if (!b) return 'no-btn'; b.click(); return 'clicked';
+  if (!b) return 'no-btn';
+  b.click();
+  return 'clicked';
 });
-await sleep(1500);
+await sleep(2500);
 const afterOutSamePage = await state();
 await p.reload({ waitUntil: 'domcontentloaded' }); await sleep(8500);
 const afterOut = await state();
-check('بعد الخروج من الزر الحقيقي (تسجيل خروج) وقبل الريلود: الحساب اتفك', outBtn === 'clicked' && afterOutSamePage.signed === null, { outClick, outBtn, afterOutSamePage });
+check('الخروج من الزر الحقيقي: الحساب اتفك فوراً ومفيش اسم', headerClick !== 'none' && outBtn === 'clicked' && afterOutSamePage.signed === null, { headerClick, outBtn, afterOutSamePage });
 check('وبعد الريلود: شاشة الكود رجعت ومفيش دور متبقي', afterOut.gate === true && afterOut.signed === null, afterOut);
 
 /* ٣) دخول بكود المساعد على نفس الجهاز */

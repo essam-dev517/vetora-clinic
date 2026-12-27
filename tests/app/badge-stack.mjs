@@ -42,6 +42,9 @@ async function open(w, h) {
     localStorage.setItem('vetora_cloud_cfg_v5', JSON.stringify({ url: 'http://127.0.0.1:8791', key: 'qa', enabled: false }));
     localStorage.setItem('vetora_auth_session_v1', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 7200000, email: 'q@q' }));
     localStorage.setItem('vetora_role_v1', 'owner');
+    /* المالك على الجهاز بيكتب كلمة مرور الإدارة — من غيرها الكروت مقفولة (وده المطلوب) */
+    localStorage.setItem('vetora_admin_pin_v6', '482193');
+    localStorage.setItem('vetora_pin_skip_v1', '1');
     localStorage.setItem('vetora_clinic_profile_v5', JSON.stringify({ branchName: 'عيادة النور', ownerName: 'عصام', phone1: '01111111111', supportPhone: { phone: '201014450201', at: new Date().toISOString() } }));
     localStorage.setItem('vetora_staff_v5', JSON.stringify([{ id: 'st1', name: 'محمد', code: '1234', active: true }]));
     localStorage.setItem('vetora_staff_signed_v1', JSON.stringify({ id: 'st1', name: 'محمد', at: new Date().toISOString() }));
@@ -65,6 +68,9 @@ async function open(w, h) {
   }, new Date().toISOString().slice(0, 10));
   await p.goto('http://127.0.0.1:' + PORT + '/index.html', { waitUntil: 'domcontentloaded' });
 await fixtureCheck(p, R, 'badge-stack');
+/* الفيكستشر بيحط الدور owner في التخزين، والكروت بقت بتتفتح بوضع المالك الحقيقي (كلمة المرور) — فالتيست بيدخل كلمة المرور زي المستخدم */
+await p.evaluate(() => { try { window.__vetoraMode.unlock(); } catch (e) {} });
+await new Promise((r) => setTimeout(r, 600));
   await new Promise((r) => setTimeout(r, 3000));
   return p;
 }
@@ -99,9 +105,18 @@ const overlaps = (a, b) => !!a && !!b && a.left < b.right && b.left < a.right &&
   check('حالة حمراء حقيقية (قراءة فشلت والجهاز أونلاين)', v.state === 'error' && /Failed to fetch/.test(v.err || ''), v.state + ' / ' + v.err);
   check('شريط وضع المالك ظاهر', !!v.ownerBar, JSON.stringify(rect(v.ownerBar)));
   check('الشريط نزل تحت شريط وضع المالك بالقياس', !!v.ownerBar && v.badge.top >= v.ownerBar.bottom + 5, 'badge.top=' + (v.badge && v.badge.top) + ' owner.bottom=' + (v.ownerBar && v.ownerBar.bottom));
-  check('الشريط مش راكب على زر «نهاية اليوم (تقفيل الدرج)»', !!v.endDay && !overlaps(v.badge, v.endDay), 'badge=' + JSON.stringify(rect(v.badge)) + ' endDay=' + JSON.stringify(rect(v.endDay)));
+  /* الكروت بقت بتتفتح بوضع المالك (كلمة المرور)، فالجهاز المقفول مبقاش فيه زر «نهاية اليوم».
+     الفحص الأصلي بيتقاس على صفحة المالك اللي دخل كلمة المرور (تحت). */
+  check('الجهاز المقفول: زر «نهاية اليوم» مش ظاهر (الكروت مقفولة)', !v.endDay, 'endDay=' + JSON.stringify(rect(v.endDay)));
   check('tooltip فيه آخر خطأ بالنص', /آخر خطأ: Failed to fetch/.test(v.title || ''), v.title);
   check('tooltip فيه رقم النسخة', /النسخة: v\d+/.test(v.title || ''), v.title);
+
+  /* نفس القياس على جهاز المالك اللي دخل كلمة المرور: الكروت موجودة والشريط مش راكب عليها */
+  await p.evaluate(() => { try { window.__vetoraMode.unlock(); } catch (e) {} });
+  await new Promise((r) => setTimeout(r, 900));
+  const vOwn = await read(p);
+  check('المالك بعد كلمة المرور: زر «نهاية اليوم» ظاهر', !!vOwn.endDay, 'endDay=' + JSON.stringify(rect(vOwn.endDay)));
+  check('الشريط مش راكب على زر «نهاية اليوم (تقفيل الدرج)»', !!vOwn.endDay && !overlaps(vOwn.badge, vOwn.endDay), 'badge=' + JSON.stringify(rect(vOwn.badge)) + ' endDay=' + JSON.stringify(rect(vOwn.endDay)));
   await p.evaluate(() => { const b = document.getElementById('vetora-net-badge'); b.click(); });
   await new Promise((r) => setTimeout(r, 300));
   const v2 = await read(p);
