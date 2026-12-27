@@ -151,6 +151,14 @@ const overlaps = (a, b) => !!a && !!b && a.left < b.right && b.left < a.right &&
 /* ٣) شريط أعلى أطول (زي شريط «الجهاز للعرض بس» اللي بيلف سطرين): الشريط يقيس وينزل تحته */
 {
   const p = await open(1280, 800);
+  /* خط الأساس لازم يتقاس والشريط موجود فعلاً، وإلا المقارنة بتتم على null */
+  await p.waitForFunction(() => !!document.getElementById('vetora-net-badge') && !!document.getElementById('vm-owner-bar'), { timeout: 15000 });
+  await new Promise((r) => setTimeout(r, 600));
+  /* دورة تسخين: بعض الأشرطة بتظهر بعد التحميل بشوية، فخط الأساس بيتاخد بعد ما الدورة تخلص مرة */
+  await p.evaluate(() => { const d = document.createElement('div'); d.id = 'qa-warm'; d.style.cssText = 'position:fixed;top:0;left:0;right:0;height:130px;z-index:2147482000'; document.body.appendChild(d); });
+  await new Promise((r) => setTimeout(r, 500));
+  await p.evaluate(() => { const d = document.getElementById('qa-warm'); if (d) d.remove(); });
+  await new Promise((r) => setTimeout(r, 800));
   const v0 = await read(p);
   const fake = await p.evaluate(() => {
     const d = document.createElement('div');
@@ -166,7 +174,7 @@ const overlaps = (a, b) => !!a && !!b && a.left < b.right && b.left < a.right &&
   await p.evaluate(() => { const d = document.getElementById('qa-tall-bar'); if (d) d.remove(); });
   await new Promise((r) => setTimeout(r, 400));
   const v2 = await read(p);
-  check('أول ما الشريط الأطول يتشال الشريط يرجع مكانه', !!v2.badge && Math.abs(v2.badge.top - (v0.badge && v0.badge.top)) <= 1, 'badge.top=' + (v2.badge && v2.badge.top));
+  check('أول ما الشريط الأطول يتشال الشريط يرجع مكانه', !!v2.badge && Math.abs(v2.badge.top - (v0.badge && v0.badge.top)) <= 1, 'badge.top=' + (v2.badge && v2.badge.top) + ' v0.top=' + (v0.badge && v0.badge.top) + ' v1.top=' + (v.badge && v.badge.top));
   await p.close();
 }
 

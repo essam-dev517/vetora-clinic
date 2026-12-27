@@ -91,6 +91,9 @@ check('it does not come back in the same session', !again, again && again.note);
 await p.setViewport({ width: 430, height: 950 });
 await p.evaluate(() => { try { sessionStorage.removeItem('vetora_sync_note_shown_v1') } catch (e) {} });
 await p.reload({ waitUntil: 'domcontentloaded' }); await sleep(9000);
+/* بعد الريلود وضع المالك بيرجع مقفول (الجلسة في الذاكرة) — المالك بيدخل كلمة المرور تاني زي المستخدم */
+await p.evaluate(() => { try { window.__vetoraMode.unlock(); } catch (e) {} window.scrollTo(0, 0); });
+await sleep(900);
 const seen430 = await waitNote(15000);
 check('430: the note shows on the phone too', !!seen430, seen430 && seen430.note);
 if (seen430) {
