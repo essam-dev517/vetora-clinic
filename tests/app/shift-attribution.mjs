@@ -122,7 +122,7 @@ try {
   /* ---- shift A: a sale rung on the cashier screen ----
      الوردية بتيجي من صف السحابة؛ لو الموك لسه ما اداش الصف بنستنى شوية بدل ما نقيس صفر. */
   let A = await shift();
-  for (let i = 0; i < 12 && !Number(A.openedAtMs); i++) {
+  for (let i = 0; i < 6 && !Number(A.openedAtMs); i++) {
     await sleep(1000);
     A = await shift();
   }
@@ -162,7 +162,7 @@ try {
   RESULT.steps = RESULT.steps || {};
   /* كارت «نهاية اليوم» على الرئيسية؛ بعد البيع إحنا على شاشة الكاشير فبنرجع للرئيسية الأول */
   RESULT.steps.homeClicked = await clickText(/الرئيسية والوردية/);
-  await sleep(1500);
+  await sleep(800);
   await ownerUnlock();
   RESULT.steps.closeClicked = await clickText(/نهاية اليوم/);
   await fillPin();
@@ -266,7 +266,7 @@ try {
   /* نافذة الفتح بتطلب اسم اللي على الوردية. الفيكستشر مفيهوش روستر، فالاسم بيتكتب بالإيد،
      ولو الحقل ما خدش النص التطبيق بيرفض («اكتب اسم الشخص...»). بنجرّب تلات مرات وبنشوف الرفض. */
   let openC = false, staffC = null, openCConfirm = false, cTry = 0, cErr = null;
-  for (cTry = 1; cTry <= 3; cTry++) {
+  for (cTry = 1; cTry <= 2; cTry++) {
     openC = await clickText(/فتح وردية|بداية اليوم/);
     await fillPin();
     staffC = await fillStaff();
@@ -284,7 +284,7 @@ try {
   }
   RESULT.steps.cTries = { tries: cTry, err: cErr };
   RESULT.steps.openCDialog = await safe(() => (document.body.innerText || '').replace(/\n+/g, ' | ').slice(0, 400));
-  await sleep(2400);
+  await sleep(1500);
   await ownerUnlock();
   const C = await shift();
   const cOpened = !!C.isOpen && Number(C.openedAtMs) > 0 && Number(C.openedAtMs) !== Number(B.openedAtMs);
