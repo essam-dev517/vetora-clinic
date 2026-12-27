@@ -110,7 +110,7 @@ try {
   await p.goto(new URL('../../index.html', import.meta.url).href, { waitUntil: 'domcontentloaded', timeout: 45000 });
   /* القياس بعد التحميل: الوردية والمبيعات بتيجي من صف السحابة (الموك) مش من زرع مباشر،
      فلو قسنا قبل الهيدريت الـfixture يطلع أصفار وهو مش فاضي. */
-  await sleep(13000);
+  await sleep(11000);
   await fixtureCheck(p, RESULT, 'shift-attribution');
   await p.evaluate(async () => { try { const rec = await window.VetoraPin.make('123456'); window.VetoraPin.write(rec) } catch (e) {} });
   await p.evaluate(() => { const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; const ins = [...document.querySelectorAll('input')].filter((i) => i.offsetParent !== null); for (const i of ins) { set.call(i, i.type === 'text' ? 'د. محمد' : '123456'); i.dispatchEvent(new Event('input', { bubbles: true })) } });
@@ -118,6 +118,57 @@ try {
   await p.reload({ waitUntil: 'domcontentloaded' }); await sleep(13500);
   await ownerUnlock();
   check('owner mode reached', await p.evaluate(() => window.__vetoraMode.isOwner()));
+
+  /* فتح وردية من الشاشة زي المستخدم: الزر ← كلمة المرور ← الاسم ← النقدية ← تأكيد.
+     بنسجّل كل خطوة عشان الفحص يثبت إن الطريق من الشاشة موجود، مش بس إن الوردية اتفتحت. */
+  const openShiftFromScreen = async (cash) => {
+    const out = {};
+    out.btn = await clickText(/فتح وردية|بداية اليوم/);
+    await fillPin();
+    await sleep(600);
+    out.dialog = await p.evaluate(() => /مين اللي على الوردية/.test(document.body.innerText || ''));
+    out.nameField = await p.evaluate(() => {
+      const i = [...document.querySelectorAll('input[type=text]')].find((x) => /اكتب اسم/.test(x.placeholder || '') && x.getBoundingClientRect().width > 2);
+      if (!i) return false;
+      const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+      set.call(i, 'محمد');
+      i.dispatchEvent(new Event('input', { bubbles: true }));
+      i.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    });
+    await sleep(400);
+    out.nameTaken = await p.evaluate(() => /الوردية هتتسجل باسم/.test(document.body.innerText || ''));
+    await fillCash(cash);
+    await sleep(300);
+    out.confirmEnabled = await p.evaluate(() => {
+      const b = [...document.querySelectorAll('button')].find((x) => (x.innerText || '').includes('تأكيد فتح الوردية'));
+      return b ? !b.disabled : null;
+    });
+    if (out.confirmEnabled === false) {
+      /* رصيد افتتاحي مختلف عن آخر تقفيل: التطبيق بيطلب سبب قبل ما يفتح */
+      out.reason = await p.evaluate(() => {
+        const i = [...document.querySelectorAll('input[type=text],textarea')].find((x) => x.getBoundingClientRect().width > 2 && !x.value && !/اكتب اسم/.test(x.placeholder || ''));
+        if (!i) return false;
+        const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+        set.call(i, 'فرق بسيط في العد');
+        i.dispatchEvent(new Event('input', { bubbles: true }));
+        return true;
+      });
+      await sleep(300);
+      out.confirmEnabled2 = await p.evaluate(() => {
+        const b = [...document.querySelectorAll('button')].find((x) => (x.innerText || '').includes('تأكيد فتح الوردية'));
+        return b ? !b.disabled : null;
+      });
+    }
+    out.confirm = await clickText(/تأكيد فتح الوردية/);
+    await sleep(3000);
+    await ownerUnlock();
+    const st = await shift();
+    out.opened = !!(st && st.isOpen && Number(st.openedAtMs) > 0);
+    out.openedAtMs = st && st.openedAtMs;
+    out.openingCash = st && st.openingCash;
+    return out;
+  };
 
   /* ---- shift A: a sale rung on the cashier screen ----
      الوردية بتيجي من صف السحابة؛ لو الموك لسه ما اداش الصف بنستنى شوية بدل ما نقيس صفر. */
@@ -172,22 +223,15 @@ try {
   const afterClose = await shift();
   RESULT.steps.afterClose = { isOpen: afterClose.isOpen, openedAtMs: afterClose.openedAtMs, history: (afterClose.history || []).length };
 
-  /* نافذة الفتح بتطلب اسم اللي على الوردية، ولو الحقل ما خدش النص التطبيق بيرفض.
-     بنجرّب مرتين قبل ما نقول إنها ما اتفتحتش. */
-  let B = await shift();
-  for (let bTry = 1; bTry <= 2; bTry++) {
-    RESULT.steps.openClicked = await clickText(/فتح وردية|بداية اليوم/);
-    await fillPin();
-    RESULT.steps.staffFilled = await fillStaff();
-    await sleep(600);
-    await fillCash(500);
-    RESULT.steps.openConfirm = await clickText(/تأكيد فتح الوردية/);
-    await sleep(2600);
-    await ownerUnlock();
-    B = await shift();
-    RESULT.steps.bTries = bTry;
-    if (B && B.isOpen && Number(B.openedAtMs) > 0 && Number(B.openedAtMs) !== Number(A.openedAtMs)) break;
+  RESULT.steps.openB = await openShiftFromScreen(500);
+  if (!RESULT.steps.openB.opened) {
+    RESULT.steps.openB2 = await openShiftFromScreen(500);
   }
+  const B = await shift();
+  /* الشرط اللي طلبه: الطريق من الشاشة نفسه موجود — زر، نافذة، حقل اسم، والاسم اتسجل */
+  const ob = RESULT.steps.openB.opened ? RESULT.steps.openB : (RESULT.steps.openB2 || RESULT.steps.openB);
+  check('زر «فتح وردية» موجود والنافذة بتفتح وفيه حقل اسم', !!ob.btn && !!ob.dialog && !!ob.nameField, ob);
+  check('الاسم اتسجل في النافذة قبل الفتح', !!ob.nameTaken, ob);
   const bOpened = !!B.isOpen && Number(B.openedAtMs) !== Number(A.openedAtMs);
   check('the second shift is the one that was opened', bOpened, { shiftB: B.openedAtMs, shiftA: A.openedAtMs, steps: RESULT.steps, why: bOpened ? '' : 'الوردية التانية ما اتفتحتش من مسار التطبيق' });
   if (!bOpened) {
@@ -269,26 +313,10 @@ try {
   const afterCloseB = await shift();
   RESULT.steps.closeB = { clicked: closeB, confirm: closeBConfirm, reloaded, isOpen: afterCloseB.isOpen, history: (afterCloseB.history || []).length };
 
-  /* نافذة الفتح بتطلب اسم اللي على الوردية. الفيكستشر مفيهوش روستر، فالاسم بيتكتب بالإيد،
-     ولو الحقل ما خدش النص التطبيق بيرفض («اكتب اسم الشخص...»). بنجرّب تلات مرات وبنشوف الرفض. */
-  let openC = false, staffC = null, openCConfirm = false, cTry = 0, cErr = null;
-  for (cTry = 1; cTry <= 2; cTry++) {
-    openC = await clickText(/فتح وردية|بداية اليوم/);
-    await fillPin();
-    staffC = await fillStaff();
-    await sleep(600);
-    await fillCash(700);
-    openCConfirm = await clickText(/تأكيد فتح الوردية/);
-    await sleep(1800);
-    const st = await shift();
-    if (st && st.isOpen && Number(st.openedAtMs) > 0) break;
-    cErr = await safe(() => {
-      const t = document.body.innerText || '';
-      const m = t.match(/اكتب اسم الشخص[^|\n]*|اقفلها الأول[^|\n]*|الرصيد الافتتاحي[^|\n]*/);
-      return m ? m[0].slice(0, 120) : null;
-    });
+  RESULT.steps.openC = await openShiftFromScreen(700);
+  if (!RESULT.steps.openC.opened) {
+    RESULT.steps.openC2 = await openShiftFromScreen(700);
   }
-  RESULT.steps.cTries = { tries: cTry, err: cErr };
   RESULT.steps.openCDialog = await safe(() => (document.body.innerText || '').replace(/\n+/g, ' | ').slice(0, 400));
   await sleep(1500);
   await ownerUnlock();
