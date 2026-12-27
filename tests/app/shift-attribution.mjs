@@ -322,7 +322,7 @@ try {
   await ownerUnlock();
   const C = await shift();
   const cOpened = !!C.isOpen && Number(C.openedAtMs) > 0 && Number(C.openedAtMs) !== Number(B.openedAtMs);
-  RESULT.steps.shiftC = { openC, staffC, confirm: openCConfirm, opened: C.isOpen, openedAtMs: C.openedAtMs, openingCash: C.openingCash };
+  RESULT.steps.shiftC = { opened: C.isOpen, openedAtMs: C.openedAtMs, openingCash: C.openingCash, screen: RESULT.steps.openC };
 
   await openReports();
   const d3 = await drawer();
