@@ -185,6 +185,55 @@
     return { ok: true, text: r.text, url: url };
   }
 
+  /* ---------------- اختيار القالب عند الإرسال ----------------
+     زرار «تذكير واتساب» في ملف العميل بينده __vetoraWaRemind، وبنغطيه هنا:
+     بيفتح اختيار من الأربعة، وبعد ما يختار بنفتح واتساب بالرسالة المتعبّية.
+     الاختيار مش تخمين: التذكير القديم سطر واحد ومش بيغطي الحالات. */
+  function closePicker() {
+    var old = document.getElementById('vt-wa-pick');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+  }
+  function picker(client) {
+    try {
+      closePicker();
+      var list = read();
+      var ov = document.createElement('div');
+      ov.id = 'vt-wa-pick';
+      ov.setAttribute('dir', 'rtl');
+      ov.style.cssText = 'position:fixed;inset:0;z-index:100004;background:rgba(2,8,20,.72);display:flex;align-items:center;justify-content:center;padding:18px';
+      var box = document.createElement('div');
+      box.style.cssText = 'width:min(460px,94vw);background:#061838;border:1px solid rgba(0,163,255,.45);border-radius:16px;padding:18px;color:#fff;box-shadow:0 20px 50px rgba(0,0,0,.5)';
+      box.appendChild(el('div', 'font:900 16px system-ui;margin-bottom:2px', 'ابعت إيه؟'));
+      var who = String((client && client.name) || '').trim();
+      box.appendChild(el('div', 'font:700 11px/1.8 system-ui;color:#94B8E8;margin-bottom:12px', who ? 'العميل: ' + who : 'العميل من غير اسم — لازم اسم قبل أي رسالة'));
+      list.forEach(function (t) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.setAttribute('data-wa-type', t.id);
+        b.textContent = t.title || t.id;
+        b.style.cssText = 'display:block;width:100%;margin-bottom:8px;padding:12px;border-radius:12px;border:1px solid #1E498A;background:#0A224A;color:#fff;font:800 13px system-ui;cursor:pointer;text-align:right';
+        b.onclick = function () {
+          closePicker();
+          send(t.id, client, {});
+        };
+        box.appendChild(b);
+      });
+      var cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.id = 'vt-wa-pick-cancel';
+      cancel.textContent = 'إلغاء';
+      cancel.style.cssText = 'display:block;width:100%;margin-top:4px;padding:10px;border-radius:12px;border:1px solid #1E498A;background:transparent;color:#94B8E8;font:800 12px system-ui;cursor:pointer';
+      cancel.onclick = closePicker;
+      box.appendChild(cancel);
+      ov.appendChild(box);
+      ov.onclick = function (e) { if (e.target === ov) closePicker() };
+      document.body.appendChild(ov);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   /* ---------------- الشاشة: وضع المالك بس ---------------- */
   var MOUNT = 'vt-wa-tpl-mount';
   function isOwner() {
@@ -272,6 +321,7 @@
   }
   function tick() {
     try {
+      claimRemind();
       mirror();
       var host = document.getElementById(MOUNT);
       var h = staffHeading();
@@ -290,7 +340,12 @@
       renderCard(host);
     } catch (e) {}
   }
+  function claimRemind() {
+    try { window.__vetoraWaRemind = picker; } catch (e) {}
+  }
   function boot() {
+    /* الملف بيتحمّل قبل ui/wa-link.js، فبنعيد التغطية بعد ما كل السكربتات تخلص */
+    claimRemind();
     tick();
     window.addEventListener('vetora-mode-changed', tick);
     window.addEventListener('storage', tick);
@@ -298,6 +353,11 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
+
+  /* زرار ملف العميل: اختيار من القوالب بدل سطر واحد ثابت */
+  window.__vetoraWaRemind = function (client) {
+    return picker(client);
+  };
 
   window.__vetoraWaTemplates = {
     key: KEY,
@@ -310,6 +370,8 @@
     values: values,
     template: template,
     send: send,
+    picker: picker,
+    closePicker: closePicker,
     tick: tick,
   };
 })();

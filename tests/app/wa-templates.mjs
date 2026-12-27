@@ -82,6 +82,40 @@ check('اسم العميل ناقص: الرسالة مش بتتبعت وبنتق
 check('مفيش رقم أو رقم مش صالح: مفيش فتح واتساب', s1.openedAfterBad.length === 0 && s1.noPhone.ok === false && s1.badPhone.ok === false, { opened: s1.openedAfterBad, noPhone: s1.noPhone.why, badPhone: s1.badPhone.why });
 check('رسالة كاملة برقم صحيح: بتفتح wa.me بالرقم الدولي والنص متشفّر', s1.good && s1.good.ok === true && /^https:\/\/wa\.me\/201012345678\?text=/.test(String(s1.good.url || '')) && decodeURIComponent(String(s1.good.url || '').split('text=')[1] || '').indexOf('أم يوسف') >= 0, { url: s1.good && s1.good.url, opened: s1.opened });
 
+/* ٣ب) زرار ملف العميل: بيغطي التذكير القديم وبيفتح اختيار من الأربعة */
+const pick = await p.evaluate(() => {
+  const w = window.__vetoraWaTemplates;
+  window.__opened.length = 0;
+  const isOurs = typeof window.__vetoraWaRemind === 'function' && String(window.__vetoraWaRemind).indexOf('picker') >= 0;
+  const opened = window.__vetoraWaRemind({ id: 'c1', name: 'أم يوسف', phone: '01012345678', pets: [{ name: 'بسبوسة' }] });
+  const box = document.getElementById('vt-wa-pick');
+  const types = box ? [...box.querySelectorAll('button[data-wa-type]')].map((b) => b.getAttribute('data-wa-type')) : [];
+  return { isOurs, opened, hasPicker: !!box, types, sent: window.__opened.slice() };
+});
+check('زرار ملف العميل بيفتح اختيار من ٤ قوالب (مش رسالة واحدة جاهزة)', pick.isOurs && pick.hasPicker && pick.types.join(',') === 'vaccine,dose,followup,absent', pick);
+check('مجرد فتح الاختيار مش بيبعت حاجة', pick.sent.length === 0, pick.sent);
+
+const chose = await p.evaluate(() => {
+  const w = window.__vetoraWaTemplates;
+  window.__opened.length = 0;
+  window.__vetoraWaRemind({ id: 'c1', name: 'أم يوسف', phone: '01012345678', pets: [{ name: 'بسبوسة' }] });
+  const b = document.querySelector('#vt-wa-pick button[data-wa-type="vaccine"]');
+  if (!b) return { clicked: false };
+  b.click();
+  return { clicked: true, pickerClosed: !document.getElementById('vt-wa-pick'), opened: window.__opened.slice() };
+});
+const sentText = chose.opened && chose.opened.length ? decodeURIComponent(String(chose.opened[0]).split('text=')[1] || '') : '';
+check('اختيار «تطعيم» بيفتح واتساب بالرسالة المتعبّية ويقفل الاختيار', chose.clicked && chose.pickerClosed && chose.opened.length === 1 && /أم يوسف/.test(sentText) && /بسبوسة/.test(sentText) && /\d{4}-\d{2}-\d{2}/.test(sentText), { chose, sentText: sentText.slice(0, 120) });
+
+const noName = await p.evaluate(() => {
+  window.__opened.length = 0;
+  window.__vetoraWaRemind({ id: 'c9', name: '', phone: '01012345678', pets: [{ name: 'بسبوسة' }] });
+  const b = document.querySelector('#vt-wa-pick button[data-wa-type="vaccine"]');
+  if (b) b.click();
+  return { opened: window.__opened.slice(), note: (document.getElementById('vt-wa-note') || {}).textContent || '' };
+});
+check('عميل من غير اسم: الاختيار ما بيفتحش واتساب وبيقول الناقص', noName.opened.length === 0 && /اسم_العميل/.test(noName.note), noName);
+
 /* ٤) الشاشة: وضع المالك بس */
 const locked = await p.evaluate(() => {
   try { window.__vetoraMode.lock() } catch (e) {}
