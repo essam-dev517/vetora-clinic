@@ -114,14 +114,17 @@ function cashGate(stale){
         __gRd("vetora_expenses_v5").forEach(function(x){if(x&&x.source==="درج الكاش"&&__gWin(x))__de+=Number(x.amount||0)});
         __gRd("vetora_payables_v5").forEach(function(x){(x&&x.payments||[]).forEach(function(q){if(q&&q.source==="درج الكاش"&&__gWin(q))__sc+=Number(q.amount||0)})});
         var __rf=__SW?__SW.refunds(stale,day()):null;
-        var __refundCash=__rf?Number(__rf.cash||0):Number(stale.refundsCash||0);
+        /* المتوقع بيفضل يخصم refundsCash زي لوحة التحكم بالحرف (الفاتورة المرتجعة أصلاً خارجة
+           من كاش الوردية)، واللي بيتسجل في صف التقفيل هو حركات سجل الفلوس — زي لوحة التحكم كمان */
+        var __refundCash=Number(stale.refundsCash||0);
+        var __refundShown=__rf?Number(__rf.cash||0):__refundCash;
         var __ref=__rf?[]:__gRd("vetora_movements_v1").filter(function(m){return m&&m.type==="refund"&&__gWin(m)});
         var __exp=Number((Number(stale.openingCash||0)+__cs+Number(stale.debtCollectionsCash||0)-__de-__sc-__refundCash).toFixed(2));
         closed.isOpen=false;closed.closedAt=hhmm();closed.closedAtMs=Date.now();closed.actualCash=v;closed.closedBy="gate";
         closed.expectedCash=__exp;closed.diff=Number((Number(v)-__exp).toFixed(2));
         closed.cashSales=Number(__cs.toFixed(2));closed.visaTotal=Number(__vs.toFixed(2));closed.instapayTotal=Number(__is.toFixed(2));
         closed.expensesTotal=Number(__de.toFixed(2));closed.supplierCash=Number(__sc.toFixed(2));
-        closed.debtCollections=Number(Number(stale.debtCollectionsCash||0).toFixed(2));closed.refunds=__refundCash;
+        closed.debtCollections=Number(Number(stale.debtCollectionsCash||0).toFixed(2));closed.refunds=__refundShown;
         closed.refundCount=__rf?Number(__rf.count||0):__ref.length;
         closed.refundTotal=__rf?Number(__rf.total||0):Number(__ref.reduce(function(n,m){return n+Number(m.amount||0)},0).toFixed(2));
         closed.refundList=__rf?__rf.list:__ref.map(function(m){return {num:String(m.refLabel||m.refId||""),amount:Number(m.amount||0),method:String(m.method||""),time:String(m.time||"")}});
@@ -274,17 +277,7 @@ function tick(){
   l.textContent="وضع المالك — بيتقفل بعد "+ar+" دقايق سكون";
   setTimeout(tick,15000);
 }
-/* وضع المالك بيتقفل بالسكون وبيرمي vetora-staff-changed: ده مش معناه إن الوردية أو الموظف اتغيروا.
-   بنقارن بصمة (الموظف + الوردية) وبنعيد الفحص بس لما البصمة تتغير، عشان طلب الكاش ما يظهرش كل
-   مرة وضع المالك يقفل — يظهر وقت الفتح أو الـreload، أو لما الوردية/الموظف يتغيروا فعلًا. */
-function gatePrint(){
-  var who=null;try{who=S.who()}catch(e){who=null}
-  var sh=rd("vetora_shift_v5",{})||{};
-  return [String((who&&who.id)||""),String((who&&who.name)||""),sh.isOpen?1:0,String(sh.date||""),String(Number(sh.openedAtMs||0))].join("|");
-}
-var __lastPrint=null;
 function boot(){
-  try{__lastPrint=gatePrint()}catch(e){}
   if(blocked()){setTimeout(boot,1500);return}
   var who=null;try{who=S.who()}catch(e){who=null}
   if(!who){codeGate();chrome();return}
@@ -295,8 +288,15 @@ function boot(){
   chrome();
 }
 try{window.addEventListener("vetora-mode-changed",function(){try{chrome()}catch(e){}})}catch(e){}
+/* وضع المالك بيتقفل بالسكون وبيرمي vetora-staff-changed كمان: القفل ده مش تغيير في الموظف ولا
+   في الوردية، فمش لازم يفتح طلب الكاش من جديد. بنتجاهل حدث السكون هو بس (ثانيتين)، وأي حدث
+   تاني بيعيد الفحص زي الأول بالحرف. */
 try{window.addEventListener("vetora-staff-changed",function(){try{
-  setTimeout(function(){try{var __now=gatePrint();if(__now===__lastPrint)return;__lastPrint=__now;boot()}catch(e){}},400)
+  setTimeout(function(){try{
+    var __at=Number(window.__vetoraIdleLockAt||0);
+    if(__at&&Date.now()-__at<2000){window.__vetoraIdleLockAt=0;return}
+    boot();
+  }catch(e){}},400)
 }catch(e){}})}catch(e){}
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",boot);else boot();
 }catch(e){}})();

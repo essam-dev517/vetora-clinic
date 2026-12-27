@@ -8,11 +8,11 @@
      it ends on exit, on idle, and on any reload. Nothing about it is stored. */
   var M="employee", T=null, IDLE=600000;
   function ms(){try{var v=Number(localStorage.getItem("vetora_owner_idle_ms")||0);return v>0?v:IDLE}catch(e){return IDLE}}
-  function nudge(){try{window.dispatchEvent(new CustomEvent("vetora-staff-changed"))}catch(e){}}
+  function nudge(why){try{if(why==="idle")window.__vetoraIdleLockAt=Date.now()}catch(e){};try{window.dispatchEvent(new CustomEvent("vetora-staff-changed"))}catch(e){}}
   function kick(){try{clearTimeout(T)}catch(e){};T=null;if(M!=="owner")return;T=setTimeout(function(){lock("idle")},ms())}
   function act(){if(M==="owner")kick()}
   function lock(why){if(M!=="owner")return;M="employee";try{clearTimeout(T)}catch(e){};T=null;
-    try{window.dispatchEvent(new CustomEvent("vetora-mode-changed",{detail:{mode:"employee",why:why||"exit"}}))}catch(e){};nudge()}
+    try{window.dispatchEvent(new CustomEvent("vetora-mode-changed",{detail:{mode:"employee",why:why||"exit"}}))}catch(e){};nudge(why||"exit")}
   function unlock(){M="owner";kick();
     try{window.dispatchEvent(new CustomEvent("vetora-mode-changed",{detail:{mode:"owner",why:"unlock"}}))}catch(e){};nudge()}
   try{["click","keydown","touchstart","mousemove","scroll"].forEach(function(ev){document.addEventListener(ev,act,true)})}catch(e){}
@@ -23218,7 +23218,7 @@ function yb() {
             Number(Q.debtCollectionsCash || 0) -
             swExp -
             swSup -
-            (function(){try{return Number(window.__vetoraShiftWin.refunds(Q).cash||0)}catch(__er){return Number(Q.refundsCash||0)}})()
+            Number(Q.refundsCash || 0)
           : 0,
         Wp = X.reduce(
           (G, J) =>
@@ -24316,7 +24316,7 @@ function vb({
                 refundList: __rf.list || [],
               };
             } catch (__e) {
-              return { refunds: (function(){try{return Number(window.__vetoraShiftWin.refunds(e).cash||0)}catch(__er){return Number(e.refundsCash||0)}})(), refundCount: 0, refundTotal: 0, refundList: [] };
+              return { refunds: Number(e.refundsCash || 0), refundCount: 0, refundTotal: 0, refundList: [] };
             }
           })(),
           debtCollections: Number(e.debtCollectionsCash || 0),
@@ -24648,7 +24648,7 @@ function vb({
                         className: "vt-fig text-rose-400",
                         children: [
                           "-",
-                          R(t.shiftCashSupplier + (function(){try{return Number(window.__vetoraShiftWin.refunds(e).cash||0)}catch(__er){return Number(e.refundsCash||0)}})()),
+                          R(t.shiftCashSupplier + Number(e.refundsCash || 0)),
                         ],
                       }),
                     ],
@@ -28466,7 +28466,7 @@ function wb({
                         R(
                           n.shiftDrawerExpenses +
                             n.shiftCashSupplier +
-                            (function(){try{return Number(window.__vetoraShiftWin.refunds(s).cash||0)}catch(__er){return Number(s.refundsCash||0)}})(),
+                            Number(s.refundsCash || 0),
                         ),
                         ")",
                       ],
@@ -28513,7 +28513,7 @@ function wb({
                             n.expectedCashInDrawer +
                               n.shiftDrawerExpenses +
                               n.shiftCashSupplier +
-                              (function(){try{return Number(window.__vetoraShiftWin.refunds(s).cash||0)}catch(__er){return Number(s.refundsCash||0)}})(),
+                              Number(s.refundsCash || 0),
                           )
                         : "الوردية مقفولة",
                     }),
@@ -28829,7 +28829,7 @@ function wb({
                         R(
                           n.shiftDrawerExpenses +
                             n.shiftCashSupplier +
-                            (function(){try{return Number(window.__vetoraShiftWin.refunds(s).cash||0)}catch(__er){return Number(s.refundsCash||0)}})(),
+                            Number(s.refundsCash || 0),
                         ),
                       ],
                     }),
