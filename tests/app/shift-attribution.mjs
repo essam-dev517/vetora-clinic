@@ -172,16 +172,22 @@ try {
   const afterClose = await shift();
   RESULT.steps.afterClose = { isOpen: afterClose.isOpen, openedAtMs: afterClose.openedAtMs, history: (afterClose.history || []).length };
 
-  RESULT.steps.openClicked = await clickText(/فتح وردية|بداية اليوم/);
-  await fillPin();
-  /* نافذة الفتح بتطلب الموظف قبل ما تفتح: «مطلوب — اختار من القائمة أو اكتب الاسم» */
-  RESULT.steps.staffFilled = await fillStaff();
-  await sleep(500);
-  await fillCash(500);
-  RESULT.steps.openConfirm = await clickText(/تأكيد فتح الوردية/);
-  await sleep(3200);
-  await ownerUnlock();
-  const B = await shift();
+  /* نافذة الفتح بتطلب اسم اللي على الوردية، ولو الحقل ما خدش النص التطبيق بيرفض.
+     بنجرّب مرتين قبل ما نقول إنها ما اتفتحتش. */
+  let B = await shift();
+  for (let bTry = 1; bTry <= 2; bTry++) {
+    RESULT.steps.openClicked = await clickText(/فتح وردية|بداية اليوم/);
+    await fillPin();
+    RESULT.steps.staffFilled = await fillStaff();
+    await sleep(600);
+    await fillCash(500);
+    RESULT.steps.openConfirm = await clickText(/تأكيد فتح الوردية/);
+    await sleep(2600);
+    await ownerUnlock();
+    B = await shift();
+    RESULT.steps.bTries = bTry;
+    if (B && B.isOpen && Number(B.openedAtMs) > 0 && Number(B.openedAtMs) !== Number(A.openedAtMs)) break;
+  }
   const bOpened = !!B.isOpen && Number(B.openedAtMs) !== Number(A.openedAtMs);
   check('the second shift is the one that was opened', bOpened, { shiftB: B.openedAtMs, shiftA: A.openedAtMs, steps: RESULT.steps, why: bOpened ? '' : 'الوردية التانية ما اتفتحتش من مسار التطبيق' });
   if (!bOpened) {
