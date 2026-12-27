@@ -1,0 +1,28 @@
+const PUP='/home/sandbox/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
+const puppeteer=(await import(PUP)).default;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const br=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:'new',args:['--no-sandbox']});
+const p=await br.newPage();
+p.on('console',m=>console.log('CONSOLE',m.type(),m.text().slice(0,200)));
+p.on('pageerror',e=>console.log('PAGEERROR',String(e).slice(0,300)));
+const d=new Date(); d.setDate(d.getDate()-1);
+const Y=d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);
+await p.evaluateOnNewDocument((Y)=>{
+  if(localStorage.getItem('__dbg'))return; localStorage.setItem('__dbg','1');
+  localStorage.setItem('vetora_workspace_code','vtr-qa-money');
+  localStorage.setItem('vetora_admin_pin_v6','482193'); localStorage.setItem('vetora_pin_skip_v1','1');
+  localStorage.setItem('vetora_role_v1','owner');
+  localStorage.setItem('vetora_clinic_profile_v5',JSON.stringify({branchName:'عيادة الاختبار',ownerName:'عصام'}));
+  localStorage.setItem('vetora_staff_v5',JSON.stringify([{id:'st1',name:'عصام',code:'1234',active:true,access:'owner'}]));
+  localStorage.setItem('vetora_staff_signed_v1',JSON.stringify({id:'st1',name:'عصام',at:new Date().toISOString()}));
+  localStorage.setItem('vetora_shift_v5',JSON.stringify({isOpen:true,date:Y,openedAt:'09:00',openedAtMs:0,openingCash:500,debtCollectionsCash:100,refundsCash:0,staffName:'عصام',staffId:'st1',history:[]}));
+},Y);
+await p.goto('file:///downloads/repo/index.html',{waitUntil:'domcontentloaded'});
+await sleep(9000);
+console.log('GATE', await p.evaluate(()=>{const g=document.getElementById('vm-gate');return g?(g.innerText||'').slice(0,60):null}));
+console.log('BTN', await p.evaluate(()=>{const b=document.getElementById('vm-cgo');return b?b.outerHTML.slice(0,80):null}));
+const r=await p.evaluate(()=>{ try{const i=document.getElementById('vm-cash');i.value='800';i.dispatchEvent(new Event('input',{bubbles:true}));const b=document.getElementById('vm-cgo');b.click();return 'clicked'}catch(e){return 'ERR '+e.message} });
+console.log('CLICK',r);
+await sleep(3000);
+console.log('AFTER', await p.evaluate(()=>{const s=JSON.parse(localStorage.getItem('vetora_shift_v5')||'{}');return {date:s.date,open:s.isOpen,oc:s.openingCash,hist:(s.history||[]).length,gate:!!document.getElementById('vm-gate')}}));
+await br.close();

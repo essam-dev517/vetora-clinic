@@ -220,7 +220,7 @@
                 for (var k in stale) {
                   if (Object.prototype.hasOwnProperty.call(stale, k)) closed[k] = stale[k];
                 }
-                var __fromMs = Number(stale.openedAtMs || 0);
+                var __SW = window.__vetoraShiftWin || null;
                 var __gTs = function(r) {
                   if (!r) return NaN;
                   if (r.ts != null && isFinite(Number(r.ts))) return Number(r.ts);
@@ -238,8 +238,9 @@
                   return aa > 0 ? [{ m: mm, a: aa }] : [];
                 };
                 var __gWin = function(r) {
-                  var ms = __gTs(r);
-                  if (isFinite(ms)) return ms >= __fromMs;
+                  if (__SW) return __SW.inWin(r, stale, day2());
+                  var ms = __gTs(r), from = Number(stale.openedAtMs || 0) || __gTs({ date: stale.date });
+                  if (isFinite(ms)) return from > 0 ? ms >= from : true;
                   return String(r && r.date || "") >= String(stale.date || "");
                 };
                 var __gRd = function(k2) {
@@ -267,10 +268,12 @@
                     if (q && q.source === "درج الكاش" && __gWin(q)) __sc += Number(q.amount || 0);
                   });
                 });
-                var __ref = __gRd("vetora_movements_v1").filter(function(m) {
+                var __rf = __SW ? __SW.refunds(stale, day2()) : null;
+                var __refundCash = __rf ? Number(__rf.cash || 0) : Number(stale.refundsCash || 0);
+                var __ref = __rf ? [] : __gRd("vetora_movements_v1").filter(function(m) {
                   return m && m.type === "refund" && __gWin(m);
                 });
-                var __exp = Number((Number(stale.openingCash || 0) + __cs + Number(stale.debtCollectionsCash || 0) - __de - __sc - Number(stale.refundsCash || 0)).toFixed(2));
+                var __exp = Number((Number(stale.openingCash || 0) + __cs + Number(stale.debtCollectionsCash || 0) - __de - __sc - __refundCash).toFixed(2));
                 closed.isOpen = false;
                 closed.closedAt = hhmm2();
                 closed.closedAtMs = Date.now();
@@ -284,12 +287,12 @@
                 closed.expensesTotal = Number(__de.toFixed(2));
                 closed.supplierCash = Number(__sc.toFixed(2));
                 closed.debtCollections = Number(Number(stale.debtCollectionsCash || 0).toFixed(2));
-                closed.refunds = Number(Number(stale.refundsCash || 0).toFixed(2));
-                closed.refundCount = __ref.length;
-                closed.refundTotal = Number(__ref.reduce(function(n, m) {
+                closed.refunds = __refundCash;
+                closed.refundCount = __rf ? Number(__rf.count || 0) : __ref.length;
+                closed.refundTotal = __rf ? Number(__rf.total || 0) : Number(__ref.reduce(function(n, m) {
                   return n + Number(m.amount || 0);
                 }, 0).toFixed(2));
-                closed.refundList = __ref.map(function(m) {
+                closed.refundList = __rf ? __rf.list : __ref.map(function(m) {
                   return { num: String(m.refLabel || m.refId || ""), amount: Number(m.amount || 0), method: String(m.method || ""), time: String(m.time || "") };
                 });
                 hist.unshift(closed);
@@ -555,7 +558,20 @@
         });
         l.textContent = "وضع المالك — بيتقفل بعد " + ar + " دقايق سكون";
         setTimeout(tick2, 15e3);
+      }, gatePrint2 = function() {
+        var who = null;
+        try {
+          who = S.who();
+        } catch (e) {
+          who = null;
+        }
+        var sh = rd2("vetora_shift_v5", {}) || {};
+        return [String(who && who.id || ""), String(who && who.name || ""), sh.isOpen ? 1 : 0, String(sh.date || ""), String(Number(sh.openedAtMs || 0))].join("|");
       }, boot2 = function() {
+        try {
+          __lastPrint = gatePrint2();
+        } catch (e) {
+        }
         if (blocked2()) {
           setTimeout(boot2, 1500);
           return;
@@ -585,10 +601,11 @@
         close2();
         chrome2();
       };
-      var rd = rd2, wr = wr2, day = day2, hhmm = hhmm2, pinRec = pinRec2, toast = toast2, blocked = blocked2, reload = reload2, close = close2, show = show2, stopTab = stopTab2, attIn = attIn2, codeGate = codeGate2, cashGate = cashGate2, openOwner = openOwner2, pinDialog = pinDialog2, unlockPrompt = unlockPrompt2, chrome = chrome2, tick = tick2, boot = boot2;
+      var rd = rd2, wr = wr2, day = day2, hhmm = hhmm2, pinRec = pinRec2, toast = toast2, blocked = blocked2, reload = reload2, close = close2, show = show2, stopTab = stopTab2, attIn = attIn2, codeGate = codeGate2, cashGate = cashGate2, openOwner = openOwner2, pinDialog = pinDialog2, unlockPrompt = unlockPrompt2, chrome = chrome2, tick = tick2, gatePrint = gatePrint2, boot = boot2;
       var S = window.__vetoraStaff, M = window.__vetoraMode, P = window.VetoraPin;
       if (!S || !M || !P) return;
       var ov = null;
+      var __lastPrint = null;
       try {
         window.addEventListener("vetora-mode-changed", function() {
           try {
@@ -601,7 +618,15 @@
       try {
         window.addEventListener("vetora-staff-changed", function() {
           try {
-            setTimeout(boot2, 400);
+            setTimeout(function() {
+              try {
+                var __now = gatePrint2();
+                if (__now === __lastPrint) return;
+                __lastPrint = __now;
+                boot2();
+              } catch (e) {
+              }
+            }, 400);
           } catch (e) {
           }
         });
