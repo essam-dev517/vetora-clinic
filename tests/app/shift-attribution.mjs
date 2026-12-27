@@ -119,8 +119,15 @@ try {
   await ownerUnlock();
   check('owner mode reached', await p.evaluate(() => window.__vetoraMode.isOwner()));
 
-  /* ---- shift A: a sale rung on the cashier screen ---- */
-  const A = await shift();
+  /* ---- shift A: a sale rung on the cashier screen ----
+     الوردية بتيجي من صف السحابة؛ لو الموك لسه ما اداش الصف بنستنى شوية بدل ما نقيس صفر. */
+  let A = await shift();
+  for (let i = 0; i < 12 && !Number(A.openedAtMs); i++) {
+    await sleep(1000);
+    A = await shift();
+  }
+  RESULT.steps = RESULT.steps || {};
+  RESULT.steps.shiftA = { isOpen: A.isOpen, openedAtMs: A.openedAtMs };
   await ringSale();
   const s1 = await sales();
   const saleA = s1[s1.length - 1] || {};
@@ -152,7 +159,11 @@ try {
     return 'none';
   });
 
-  RESULT.steps = {};
+  RESULT.steps = RESULT.steps || {};
+  /* كارت «نهاية اليوم» على الرئيسية؛ بعد البيع إحنا على شاشة الكاشير فبنرجع للرئيسية الأول */
+  RESULT.steps.homeClicked = await clickText(/الرئيسية والوردية/);
+  await sleep(1500);
+  await ownerUnlock();
   RESULT.steps.closeClicked = await clickText(/نهاية اليوم/);
   await fillPin();
   await fillCash(A.openingCash || 500);
@@ -252,13 +263,26 @@ try {
   const afterCloseB = await shift();
   RESULT.steps.closeB = { clicked: closeB, confirm: closeBConfirm, reloaded, isOpen: afterCloseB.isOpen, history: (afterCloseB.history || []).length };
 
-  const openC = await clickText(/فتح وردية|بداية اليوم/);
-  await fillPin();
-  const staffC = await fillStaff();
-  await sleep(500);
-  await fillCash(700);
-  const openCConfirm = await clickText(/تأكيد فتح الوردية/);
-  await sleep(1200);
+  /* نافذة الفتح بتطلب اسم اللي على الوردية. الفيكستشر مفيهوش روستر، فالاسم بيتكتب بالإيد،
+     ولو الحقل ما خدش النص التطبيق بيرفض («اكتب اسم الشخص...»). بنجرّب تلات مرات وبنشوف الرفض. */
+  let openC = false, staffC = null, openCConfirm = false, cTry = 0, cErr = null;
+  for (cTry = 1; cTry <= 3; cTry++) {
+    openC = await clickText(/فتح وردية|بداية اليوم/);
+    await fillPin();
+    staffC = await fillStaff();
+    await sleep(600);
+    await fillCash(700);
+    openCConfirm = await clickText(/تأكيد فتح الوردية/);
+    await sleep(1800);
+    const st = await shift();
+    if (st && st.isOpen && Number(st.openedAtMs) > 0) break;
+    cErr = await safe(() => {
+      const t = document.body.innerText || '';
+      const m = t.match(/اكتب اسم الشخص[^|\n]*|اقفلها الأول[^|\n]*|الرصيد الافتتاحي[^|\n]*/);
+      return m ? m[0].slice(0, 120) : null;
+    });
+  }
+  RESULT.steps.cTries = { tries: cTry, err: cErr };
   RESULT.steps.openCDialog = await safe(() => (document.body.innerText || '').replace(/\n+/g, ' | ').slice(0, 400));
   await sleep(2400);
   await ownerUnlock();
