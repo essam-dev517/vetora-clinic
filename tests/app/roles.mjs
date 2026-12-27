@@ -24,7 +24,8 @@ await p.evaluateOnNewDocument((TODAY) => {
   localStorage.setItem('vetora_staff_signed_v1', JSON.stringify({ id: 'st1', name: 'عصام', at: new Date().toISOString() }));
   localStorage.setItem('vetora_shift_v5', JSON.stringify({ isOpen: true, date: TODAY, openedAtMs: Date.now() - 3600e3, openingCash: 500, history: [] }));
   /* قيمة قديمة زي ما هي على أجهزة شغالة دلوقتي */
-  if (sessionStorage.getItem('roles-phase') !== 'doctor') localStorage.setItem('vetora_role_v1', 'employee');
+  /* المرحلة بتحدد الدور اللي بيتزرع مع كل تحميل: employee (القديم) أو doctor أو assistant أو owner */
+  localStorage.setItem('vetora_role_v1', sessionStorage.getItem('roles-phase') || 'employee');
 }, todayLocal());
 await p.goto(new URL('../../index.html', import.meta.url).href, { waitUntil: 'domcontentloaded', timeout: 45000 });
 await fixtureCheck(p, R, 'roles');
@@ -130,6 +131,32 @@ check('المساعد: مرتجع/تقارير/مصاريف/مستحقات/مر�
 
 const weird = await setRole('مدير');
 check('قيمة غريبة = موظف (مش مالك ولا مساعد)', weird.role === 'employee' && !weird.caps.refund && weird.caps.sell === true, weird);
+
+
+/* ---- ٥) كروت الفلوس على الرئيسية: المالك والموظف القديم يشوفوها، الدكتور والمساعد لأ ---- */
+const cardsFor = async (role) => {
+  await p.evaluate((r) => { try { sessionStorage.setItem('roles-phase', r) } catch (e) {} localStorage.setItem('vetora_role_v1', r) }, role);
+  await p.reload({ waitUntil: 'domcontentloaded' }); await sleep(9000);
+  return p.evaluate(() => {
+    const t = document.body.innerText || '';
+    return {
+      role: window.__vetoraRole.get(),
+      showMoney: window.__vetoraRoles.showMoney(),
+      payables: /الفلوس اللي علينا/.test(t),
+      closeDay: /نهاية اليوم \(تقفيل الدرج\)/.test(t),
+      drawer: /حساب درج الكاش اليومي/.test(t),
+      history: /سجل تقفيل الورديات السابقة/.test(t),
+    };
+  });
+};
+const cOwn = await cardsFor('owner');
+check('المالك: كل كروت الفلوس ظاهرة', cOwn.role === 'owner' && cOwn.showMoney && cOwn.payables && cOwn.closeDay && cOwn.drawer && cOwn.history, cOwn);
+const cEmp = await cardsFor('employee');
+check('الموظف القديم: كروت الفلوس زي ما كانت (ظاهرة)', cEmp.role === 'employee' && cEmp.showMoney && cEmp.payables && cEmp.closeDay && cEmp.drawer && cEmp.history, cEmp);
+const cDoc = await cardsFor('doctor');
+check('الدكتور: كروت الفلوس وزرار تقفيل الدرج مختفيين', cDoc.role === 'doctor' && cDoc.showMoney === false && !cDoc.payables && !cDoc.closeDay && !cDoc.drawer && !cDoc.history, cDoc);
+const cAst = await cardsFor('assistant');
+check('المساعد: كروت الفلوس وزرار تقفيل الدرج مختفيين', cAst.role === 'assistant' && cAst.showMoney === false && !cAst.payables && !cAst.closeDay && !cAst.drawer && !cAst.history, cAst);
 
 check('no page errors', errs.length === 0, errs.slice(0, 3));
 

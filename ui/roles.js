@@ -48,6 +48,14 @@
       if (r === "assistant") return "جهاز مساعد";
       return "جهاز موظف";
     }
-    window.__vetoraRoles = { key: KEY, norm, read, set, fromMembership, label };
+    function showMoney() {
+      try {
+        var r = read();
+        return r === "owner" || r === "employee";
+      } catch (e) {
+        return true;
+      }
+    }
+    window.__vetoraRoles = { key: KEY, norm, read, set, fromMembership, label, showMoney };
   })();
 })();

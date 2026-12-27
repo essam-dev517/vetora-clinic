@@ -37,5 +37,14 @@
     if (r === 'assistant') return 'جهاز مساعد';
     return 'جهاز موظف';
   }
-  window.__vetoraRoles = { key: KEY, norm: norm, read: read, set: set, fromMembership: fromMembership, label: label };
+  /* كروت الفلوس على الرئيسية (المستحقات، درج الكاش، تقفيل الوردية، سجل التقفيل):
+     تظهر للمالك والموظف القديم زي ما كانت بالحرف، وتختفي عن الدكتور والمساعد.
+     لو الموديول مش محمّل لأي سبب، بترجع true — عشان مفيش كارت يختفي بالغلط. */
+  function showMoney() {
+    try {
+      var r = read();
+      return r === 'owner' || r === 'employee';
+    } catch (e) { return true }
+  }
+  window.__vetoraRoles = { key: KEY, norm: norm, read: read, set: set, fromMembership: fromMembership, label: label, showMoney: showMoney };
 })();
