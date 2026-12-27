@@ -87,10 +87,18 @@ await sleep(600);
 R.steps.checkoutAfterCash = await checkoutState();
 const done = (await clickT('إتمام الفاتورة')) || (await p.evaluate(() => { const b = Array.from(document.querySelectorAll('button')).find((x) => (x.innerText || '').indexOf('إتمام الفاتورة') >= 0 && !x.disabled && x.getBoundingClientRect().width > 0); if (!b) return false; b.click(); return true; }));
 R.steps.cash = pickedCash;
-await sleep(3500);
+/* الإيصال بيظهر لحظة الإتمام، والتطبيق بيعمل تحميل بعده بشوية — فبنمسك الإيصال
+   أول ما يبان (استطلاع كل ٢٠٠ مللي) بدل ما نقيس بعد مدة ثابتة. */
+let receiptSnap = '';
+for (let i = 0; i < 40; i++) {
+  await sleep(200);
+  const snap = await p.evaluate(() => document.body.innerText || '');
+  if (/فاتورة|الإجمالي|إجمالي الفاتورة/.test(snap)) { receiptSnap = snap; }
+  if (/عيادة الاختبار/.test(snap) && /فاتورة|الإجمالي/.test(snap)) { receiptSnap = snap; break; }
+}
 R.steps.afterDone = await p.evaluate(() => ({ head: (document.body.innerText || '').slice(0, 200).replace(/\n+/g, ' | '), sales: JSON.parse(localStorage.getItem('vetora_sales_v5') || '[]').length, err: (document.body.innerText || '').match(/خطأ|ممنوع|لازم|افتح وردية[\s\S]{0,60}/)?.[0] || '' }));
 R.pageErrorsNow = errs.slice(0, 5);
-R.receipt = await p.evaluate(() => document.body.innerText.slice(0, 3000));
+R.receipt = (receiptSnap || '').slice(0, 3000) || (await p.evaluate(() => document.body.innerText.slice(0, 3000)));
 /* تشخيص لحظة القراءة: ملف العيادة زي ما هو متخزن، والهيدر، وهل الإيصال مرسوم فعلاً */
 R.diag = await p.evaluate(() => {
   const prof = (() => { try { return JSON.parse(localStorage.getItem('vetora_clinic_profile_v5') || 'null') } catch (e) { return 'bad-json' } })();
