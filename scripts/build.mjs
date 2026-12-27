@@ -29,6 +29,7 @@ const ENTRIES = [
   { in: 'src/visit-owner/index.js', out: 'ui/visit-owner.js' },
   { in: 'src/barcode/index.js', out: 'ui/barcode.js' },
   { in: 'src/shift-window/index.js', out: 'ui/shift-window.js' },
+  { in: 'src/client-link/index.js', out: 'ui/client-link.js' },
   { in: 'src/clinic-device/index.js', out: 'ui/clinic-device.js' },
   { in: 'src/first-run/index.js', out: 'ui/first-run.js' },
   { in: 'src/expiry-panel/index.js', out: 'ui/expiry-panel.js' },

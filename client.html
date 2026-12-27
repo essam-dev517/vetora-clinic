@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>صفحة العميل — Vetora</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:#020814; color:#fff; font:400 15px/1.7 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 18px 16px 40px; }
+  /* اللوجو لاتيني جوه صفحة RTL: لازم اتجاه LTR عشان «Vetora» ما تتقسمش ولا تتقص */
+  .brand { display:flex; align-items:center; justify-content:flex-end; direction:ltr; font-weight:900; font-size:22px; letter-spacing:-.5px; }
+  .brand span { color:#00A3FF; }
+  .card { background:#061838; border:1px solid rgba(0,163,255,.28); border-radius:16px; padding:16px; margin-top:14px; }
+  h1 { font-size:20px; margin:0 0 4px; font-weight:900; }
+  h2 { font-size:14px; margin:0 0 10px; font-weight:900; color:#CFE3FF; }
+  .muted { color:#94B8E8; font-size:12px; font-weight:700; }
+  .row { display:flex; justify-content:space-between; gap:10px; padding:8px 0; border-bottom:1px solid rgba(30,73,138,.5); }
+  .row:last-child { border-bottom:0; }
+  .name { font-weight:800; }
+  .num { font-variant-numeric: tabular-nums; font-weight:900; }
+  .pill { display:inline-block; background:rgba(0,119,255,.16); border:1px solid rgba(0,163,255,.35); color:#7FC4FF; border-radius:999px; padding:2px 10px; font-size:11px; font-weight:800; }
+  .err { background:rgba(127,29,29,.35); border:1px solid rgba(251,113,133,.5); color:#FECDD3; border-radius:14px; padding:16px; font-weight:800; }
+  .foot { text-align:center; color:#5B7BA6; font-size:11px; margin-top:18px; font-weight:700; }
+  .loading { text-align:center; color:#94B8E8; font-weight:800; padding:30px 0; }
+  .money { color:#34D399; }
+  .due { color:#FBBF24; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="brand">Vet<span>ora</span></div>
+    <div id="vt-cp-root"><div class="loading">بنجهّز صفحتك…</div></div>
+    <div class="foot">الصفحة دي بتعرض بيانات عميل واحد بس — لو مش بتاعتك، اقفل الصفحة وكلّم العيادة.</div>
+  </div>
+  <script src="ui/client-page-config.js"></script>
+  <script src="ui/client-view.js"></script>
+</body>
+</html>
