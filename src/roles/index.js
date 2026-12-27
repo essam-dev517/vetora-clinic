@@ -42,8 +42,10 @@
      لو الموديول مش محمّل لأي سبب، بترجع true — عشان مفيش كارت يختفي بالغلط. */
   function showMoney() {
     try {
-      var r = read();
-      return r === 'owner' || r === 'employee';
+      /* القرار بجلسة وضع المالك مش بالمفتاح المحلي: لو حد كتب 'owner' في التخزين
+         من غير كلمة المرور، الكروت تفضل مقفولة. الموظف القديم زي ما هو. */
+      if (window.__vetoraMode && window.__vetoraMode.isOwner && window.__vetoraMode.isOwner()) return true;
+      return read() === 'employee';
     } catch (e) { return true }
   }
   window.__vetoraRoles = { key: KEY, norm: norm, read: read, set: set, fromMembership: fromMembership, label: label, showMoney: showMoney };

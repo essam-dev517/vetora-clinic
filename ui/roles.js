@@ -50,8 +50,8 @@
     }
     function showMoney() {
       try {
-        var r = read();
-        return r === "owner" || r === "employee";
+        if (window.__vetoraMode && window.__vetoraMode.isOwner && window.__vetoraMode.isOwner()) return true;
+        return read() === "employee";
       } catch (e) {
         return true;
       }

@@ -36448,6 +36448,7 @@ function Sb({
               id: c.id,
               name: String(c.name || ""),
               role: String(c.role || "طبيب بيطري"),
+              access: String(c.access || "employee"),
               commissionPct: String(
                 c.commissionPct != null ? c.commissionPct : "0",
               ),
@@ -36483,6 +36484,7 @@ function Sb({
                 ...x,
                 name: __nm,
                 role: __ed.role,
+                access: __ed.access || "employee",
                 commissionPct: Math.min(
                   100,
                   Math.max(0, Number(__ed.commissionPct) || 0),
@@ -36583,6 +36585,25 @@ function Sb({
                       }),
                     className:
                       "w-full px-3.5 py-2.5 rounded-xl vetora-input text-sm font-bold tracking-[0.4em] text-center",
+                  }),
+                ],
+              }),
+              /* الدور بيدخل إيه: الكود بيفتح الشاشات دي. «مالك» مش من هنا — بكلمة المرور بس. */
+              o.jsxs("div", {
+                children: [
+                  o.jsx("label", {
+                    className: "block text-xs font-bold text-[#94B8E8] mb-1",
+                    children: "الكود ده بيدخل إيه",
+                  }),
+                  o.jsxs("select", {
+                    value: __ed.access || "employee",
+                    onChange: (c) => __setEd({ ...__ed, access: c.target.value }),
+                    className: "w-full px-3.5 py-2.5 rounded-xl vetora-input text-sm font-bold",
+                    children: [
+                      o.jsx("option", { value: "employee", className: "bg-[#041129]", children: "موظف (الكاشير والمخزن)" }),
+                      o.jsx("option", { value: "doctor", className: "bg-[#041129]", children: "دكتور (العيادة والمخزن قراءة)" }),
+                      o.jsx("option", { value: "assistant", className: "bg-[#041129]", children: "مساعد (كاشير ومخزن وإضافة عميل)" }),
+                    ],
                   }),
                 ],
               }),

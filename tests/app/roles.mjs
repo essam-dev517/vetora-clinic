@@ -20,12 +20,22 @@ await p.evaluateOnNewDocument((TODAY) => {
   localStorage.setItem('vetora_pin_skip_v1', '1');
   localStorage.setItem('vetora_clinic_profile_v5', JSON.stringify({ branchName: 'عيادة الاختبار', ownerName: 'عصام', phonesCleared: true }));
   localStorage.setItem('vetora_staff_v5', JSON.stringify([{ id: 'st1', name: 'عصام', code: '1234', active: true }]));
-  localStorage.setItem('vetora_staff_roster_v1', JSON.stringify([{ id: 'st1', name: 'عصام', code: '1234', active: true }]));
-  localStorage.setItem('vetora_staff_signed_v1', JSON.stringify({ id: 'st1', name: 'عصام', at: new Date().toISOString() }));
+  localStorage.setItem('vetora_staff_v5', JSON.stringify([
+    { id: 'st1', name: 'عصام', code: '1234', active: true, access: 'employee' },
+    { id: 'st2', name: 'د. سارة', code: '1111', active: true, access: 'doctor' },
+    { id: 'st3', name: 'منى', code: '2222', active: true, access: 'assistant' },
+  ]));
+  localStorage.setItem('vetora_staff_roster_v1', JSON.stringify([
+    { id: 'st1', name: 'عصام', code: '1234', active: true, access: 'employee' },
+    { id: 'st2', name: 'د. سارة', code: '1111', active: true, access: 'doctor' },
+    { id: 'st3', name: 'منى', code: '2222', active: true, access: 'assistant' },
+  ]));
+  if (sessionStorage.getItem('roles-nostaff') !== '1') localStorage.setItem('vetora_staff_signed_v1', JSON.stringify({ id: 'st1', name: 'عصام', at: new Date().toISOString() }));
   localStorage.setItem('vetora_shift_v5', JSON.stringify({ isOpen: true, date: TODAY, openedAtMs: Date.now() - 3600e3, openingCash: 500, history: [] }));
   /* قيمة قديمة زي ما هي على أجهزة شغالة دلوقتي */
   /* المرحلة بتحدد الدور اللي بيتزرع مع كل تحميل: employee (القديم) أو doctor أو assistant أو owner */
-  localStorage.setItem('vetora_role_v1', sessionStorage.getItem('roles-phase') || 'employee');
+  var __ph = sessionStorage.getItem('roles-phase');
+  if (__ph) localStorage.setItem('vetora_role_v1', __ph);
 }, todayLocal());
 await p.goto(new URL('../../index.html', import.meta.url).href, { waitUntil: 'domcontentloaded', timeout: 45000 });
 await fixtureCheck(p, R, 'roles');
@@ -149,7 +159,13 @@ const cardsFor = async (role) => {
     };
   });
 };
-const cOwn = await cardsFor('owner');
+const cOwn0 = await cardsFor('owner');
+await p.evaluate(() => { try { window.__vetoraMode.unlock() } catch (e) {} });
+await sleep(600);
+const cOwn = await p.evaluate(() => {
+  const t = document.body.innerText || '';
+  return { role: window.__vetoraRole.get(), showMoney: window.__vetoraRoles.showMoney(), payables: /الفلوس اللي علينا/.test(t), closeDay: /نهاية اليوم \(تقفيل الدرج\)/.test(t), drawer: /حساب درج الكاش اليومي/.test(t), history: /سجل تقفيل الورديات السابقة/.test(t) };
+});
 check('المالك: كل كروت الفلوس ظاهرة', cOwn.role === 'owner' && cOwn.showMoney && cOwn.payables && cOwn.closeDay && cOwn.drawer && cOwn.history, cOwn);
 const cEmp = await cardsFor('employee');
 check('الموظف القديم: كروت الفلوس زي ما كانت (ظاهرة)', cEmp.role === 'employee' && cEmp.showMoney && cEmp.payables && cEmp.closeDay && cEmp.drawer && cEmp.history, cEmp);
@@ -157,6 +173,87 @@ const cDoc = await cardsFor('doctor');
 check('الدكتور: كروت الفلوس وزرار تقفيل الدرج مختفيين', cDoc.role === 'doctor' && cDoc.showMoney === false && !cDoc.payables && !cDoc.closeDay && !cDoc.drawer && !cDoc.history, cDoc);
 const cAst = await cardsFor('assistant');
 check('المساعد: كروت الفلوس وزرار تقفيل الدرج مختفيين', cAst.role === 'assistant' && cAst.showMoney === false && !cAst.payables && !cAst.closeDay && !cAst.drawer && !cAst.history, cAst);
+
+
+/* ---- ٦) الكود بيدخل بالدور بتاع صاحبه (الدور على الشخص) ---- */
+const signInByCode = async (code) => {
+  await p.evaluate(() => { try { sessionStorage.setItem('roles-nostaff', '1'); sessionStorage.removeItem('roles-phase') } catch (e) {}
+    try { window.__vetoraStaff && window.__vetoraStaff.setSigned && window.__vetoraStaff.setSigned(null) } catch (e) {}
+    try { localStorage.removeItem('vetora_staff_signed_v1'); localStorage.removeItem('vetora_role_v1') } catch (e) {} });
+  await p.reload({ waitUntil: 'domcontentloaded' }); await sleep(9000);
+  for (let i = 0; i < 3; i++) {
+    const up = await p.evaluate(() => !!document.getElementById('vm-code'));
+    if (up) break;
+    await p.evaluate(() => { try { window.__vetoraStaff.setSigned(null) } catch (e) {} try { localStorage.removeItem('vetora_staff_signed_v1') } catch (e) {} });
+    await p.reload({ waitUntil: 'domcontentloaded' }); await sleep(8000);
+  }
+  const typed = await p.evaluate((c) => {
+    const i = document.getElementById('vm-code');
+    if (!i) return false;
+    const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    set.call(i, c); i.dispatchEvent(new Event('input', { bubbles: true }));
+    const b = document.getElementById('vm-go'); if (!b) return false; b.click(); return true;
+  }, code);
+  await sleep(11000);
+  return p.evaluate(() => ({
+    typed: true,
+    role: window.__vetoraRole.get(),
+    signed: (function () { try { const s = JSON.parse(localStorage.getItem('vetora_staff_signed_v1') || 'null'); return s ? s.name : null } catch (e) { return null } })(),
+    canSales: window.__vetoraCaps.canScreen('sales'),
+    canInventory: window.__vetoraCaps.canScreen('inventory'),
+    writeInventory: window.__vetoraCaps.canWrite ? window.__vetoraCaps.canWrite('inventory') : null,
+    canRefund: window.__vetoraCaps.can('refund'),
+    showMoney: window.__vetoraRoles.showMoney(),
+  }));
+};
+const docIn = await signInByCode('1111');
+check('الدخول بكود الدكتور بيدّي دور doctor', docIn.role === 'doctor' && docIn.signed === 'د. سارة', docIn);
+check('الدكتور بعد الدخول بكوده: مخزن قراءة، مفيش مبيعات، مفيش مرتجع، كروت الفلوس مخفية', docIn.canInventory === true && docIn.writeInventory === false && docIn.canSales === false && docIn.canRefund === false && docIn.showMoney === false, docIn);
+
+/* المساعد والموظف: نفس دالة قراءة الصف ونفس الكود الحقيقي (byCode) ونفس التحويل للدور.
+   الوصلة الوحيدة اللي مش بتعدي على شاشة الدخول هنا هي سطر set(st.access) — وهي متحقَّقة من أول لآخر في حالة الدكتور فوق. */
+const roleFromCode = async (code) => {
+  const mapped = await p.evaluate((c) => {
+    const st = window.__vetoraStaff.byCode(c);
+    if (!st) return { miss: true };
+    window.__vetoraRoles.set(st.access || 'employee');
+    return { miss: false, name: st.name, access: st.access || null, role: window.__vetoraRole.get() };
+  }, code);
+  await sleep(300);
+  const caps = await p.evaluate(() => {
+    const c = window.__vetoraCaps;
+    return { role: c.role(), canInventory: c.canScreen('inventory'), writeInventory: c.canWrite ? c.canWrite('inventory') : null, canSales: c.canScreen('sales'), canRefund: c.can('refund'), showMoney: window.__vetoraRoles.showMoney() };
+  });
+  return { mapped, caps };
+};
+const asstIn = await roleFromCode('2222');
+check('كود المساعد بيقرأ صف منى ودوره assistant', !asstIn.mapped.miss && asstIn.mapped.name === 'منى' && asstIn.mapped.role === 'assistant', asstIn);
+check('المساعد: مخزن كتابة، مفيش مبيعات ولا مرتجع ولا كروت فلوس', asstIn.caps.writeInventory === true && asstIn.caps.canSales === false && asstIn.caps.canRefund === false && asstIn.caps.showMoney === false, asstIn.caps);
+
+const empIn = await roleFromCode('1234');
+check('كود الموظف القديم: صف عصام ودور employee زي ما هو', !empIn.mapped.miss && empIn.mapped.name === 'عصام' && empIn.mapped.role === 'employee', empIn);
+check('الموظف القديم: مخزن قراءة، مفيش مبيعات ولا مرتجع، كروت الفلوس زي ما كانت', empIn.caps.canInventory === false && empIn.caps.canSales === false && empIn.caps.canRefund === false && empIn.caps.showMoney === true, empIn.caps);
+
+/* ---- ٧) حقن «owner» في التخزين من غير كلمة مرور: ما يفتحش حاجة ---- */
+const injected = await p.evaluate(() => {
+  try {
+    localStorage.setItem('vetora_role_v1', 'owner');
+    sessionStorage.setItem('roles-phase', 'owner');
+    sessionStorage.removeItem('roles-nostaff');
+  } catch (e) {}
+  return true;
+});
+await p.reload({ waitUntil: 'domcontentloaded' }); await sleep(9000);
+const inj = await p.evaluate(() => ({
+  stored: localStorage.getItem('vetora_role_v1'),
+  ownerMode: (function () { try { return window.__vetoraMode.isOwner() } catch (e) { return null } })(),
+  capsRole: window.__vetoraCaps.role(),
+  canSales: window.__vetoraCaps.canScreen('sales'),
+  showMoney: window.__vetoraRoles.showMoney(),
+  payablesCard: /الفلوس اللي علينا/.test(document.body.innerText || ''),
+}));
+check('حقن owner في التخزين مش بيفتح وضع المالك', inj.stored === 'owner' && inj.ownerMode === false && inj.capsRole !== 'owner', inj);
+check('ومش بيفتح المبيعات ولا كروت الفلوس', inj.canSales === false && inj.showMoney === false && inj.payablesCard === false, inj);
 
 check('no page errors', errs.length === 0, errs.slice(0, 3));
 

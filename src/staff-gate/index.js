@@ -49,7 +49,10 @@ function codeGate(){
       var c=String(inp.value||"").replace(/[^0-9]/g,"").slice(0,4);
       if(c.length!==4){fail("الكود ٤ أرقام");return}
       var st=null;try{st=S.byCode(c)}catch(e){st=null}
-      if(st){try{window.__vetoraRestoreHold=Date.now()+120000}catch(e){};S.setSigned({id:st.id,name:st.name,at:new Date().toISOString()});attIn(st);reload();return}
+      if(st){try{window.__vetoraRestoreHold=Date.now()+120000}catch(e){}
+        /* الدور على الشخص: الكود بيجيب صف الموظف ودوره. الافتراضي «موظف» زي كل الأكواد الحالية. */
+        try{if(window.__vetoraRoles)window.__vetoraRoles.set(st.access||"employee")}catch(e){}
+        S.setSigned({id:st.id,name:st.name,at:new Date().toISOString()});attIn(st);reload();return}
       var rec=pinRec();
       if(!rec){fail("الكود مش صح، أو الشخص ده مش شغال هنا");return}
       go.disabled=true;
@@ -58,6 +61,7 @@ function codeGate(){
         if(!ok){fail("الكود مش صح، أو الشخص ده مش شغال هنا");return}
         try{window.__vetoraRestoreHold=Date.now()+120000}catch(e){}
         var __own=String(window.__vetoraOwnerName||"").trim();if(!__own){try{var __cp2=JSON.parse(localStorage.getItem("vetora_clinic_profile_v5")||"null");__own=__cp2&&String(__cp2.ownerName||"").trim()}catch(e){}}
+        try{if(window.__vetoraRoles)window.__vetoraRoles.set("owner")}catch(e){}
         S.setSigned({id:"owner",name:(__own||"المالك"),at:new Date().toISOString()});
         reload();
       },function(){go.disabled=false;fail("مش قادر أتحقق من كلمة المرور")});

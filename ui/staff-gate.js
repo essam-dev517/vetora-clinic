@@ -127,7 +127,10 @@
                   window.__vetoraRestoreHold = Date.now() + 12e4;
                 } catch (e) {
                 }
-                ;
+                try {
+                  if (window.__vetoraRoles) window.__vetoraRoles.set(st.access || "employee");
+                } catch (e) {
+                }
                 S.setSigned({ id: st.id, name: st.name, at: (/* @__PURE__ */ new Date()).toISOString() });
                 attIn2(st);
                 reload2();
@@ -156,6 +159,10 @@
                     __own = __cp2 && String(__cp2.ownerName || "").trim();
                   } catch (e) {
                   }
+                }
+                try {
+                  if (window.__vetoraRoles) window.__vetoraRoles.set("owner");
+                } catch (e) {
                 }
                 S.setSigned({ id: "owner", name: __own || "المالك", at: (/* @__PURE__ */ new Date()).toISOString() });
                 reload2();
