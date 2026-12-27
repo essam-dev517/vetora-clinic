@@ -61,7 +61,24 @@ const drawer = () => safe(() => {
 const openReports = async () => {
   await ownerUnlock();
   await click('المبيعات والتقارير'); await sleep(1800);
-  if (await typeInto('input[placeholder="••••"]', '123456')) { await press('تأكيد ودخول'); await sleep(2600) }
+  /* شاشة التقارير بتطلب كلمة المرور تاني حتى لو وضع المالك شغال — بنملّي أي حقل باسورد ظاهر */
+  for (let i = 0; i < 2; i++) {
+    const filled = await p.evaluate(() => {
+      const el = [...document.querySelectorAll('input[type=password]')].find((x) => x.getBoundingClientRect().width > 2);
+      if (!el) return false;
+      const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+      set.call(el, '123456');
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    });
+    if (!filled) break;
+    await sleep(300);
+    await press('تأكيد ودخول');
+    await sleep(2400);
+    const still = await p.evaluate(() => !!([...document.querySelectorAll('input[type=password]')].find((x) => x.getBoundingClientRect().width > 2)));
+    if (!still) break;
+  }
   await click('الكل'); await sleep(900);
 };
 const ringSale = async () => {
@@ -325,6 +342,7 @@ try {
   RESULT.steps.shiftC = { opened: C.isOpen, openedAtMs: C.openedAtMs, openingCash: C.openingCash, screen: RESULT.steps.openC };
 
   /* شاشة التقارير ساعات بتتأخر بعد فتح الوردية — بنعيد القراءة بدل ما نسجل null */
+  RESULT.steps.cBefore = await safe(() => ({ owner: (function () { try { return window.__vetoraMode.isOwner() } catch (e) { return null } })(), pin: !!document.querySelector('input[type=password]'), head: (document.body.innerText || '').replace(/\n+/g, ' | ').slice(0, 160) }));
   let d3 = null;
   for (let i = 0; i < 4; i++) {
     await openReports();
@@ -333,6 +351,7 @@ try {
     if (d3 && d3.numbers && d3.numbers.length) break;
   }
   RESULT.steps.drawerC = d3;
+  RESULT.steps.cAfter = await safe(() => ({ owner: (function () { try { return window.__vetoraMode.isOwner() } catch (e) { return null } })(), pin: !!document.querySelector('input[type=password]'), hasDrawer: /الدرج فيه كام/.test(document.body.innerText || ''), head: (document.body.innerText || '').replace(/\n+/g, ' | ').slice(0, 200) }));
   const firstNum = d3 && d3.numbers && d3.numbers.length ? String(d3.numbers[0]).replace(/,/g, '') : null;
   check('a fresh shift starts at the opening cash only', cOpened && firstNum === '700',
     { shiftCOpened: cOpened, drawer: d3, steps: RESULT.steps.shiftC, expected: '700' });
