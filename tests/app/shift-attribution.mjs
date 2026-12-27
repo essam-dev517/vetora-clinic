@@ -324,8 +324,14 @@ try {
   const cOpened = !!C.isOpen && Number(C.openedAtMs) > 0 && Number(C.openedAtMs) !== Number(B.openedAtMs);
   RESULT.steps.shiftC = { opened: C.isOpen, openedAtMs: C.openedAtMs, openingCash: C.openingCash, screen: RESULT.steps.openC };
 
-  await openReports();
-  const d3 = await drawer();
+  /* شاشة التقارير ساعات بتتأخر بعد فتح الوردية — بنعيد القراءة بدل ما نسجل null */
+  let d3 = null;
+  for (let i = 0; i < 4; i++) {
+    await openReports();
+    await sleep(1200);
+    d3 = await drawer();
+    if (d3 && d3.numbers && d3.numbers.length) break;
+  }
   RESULT.steps.drawerC = d3;
   const firstNum = d3 && d3.numbers && d3.numbers.length ? String(d3.numbers[0]).replace(/,/g, '') : null;
   check('a fresh shift starts at the opening cash only', cOpened && firstNum === '700',
