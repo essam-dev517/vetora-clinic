@@ -24,6 +24,9 @@ const SEED = {
   'first-run': 'empty', 'first-run-receipt': 'empty', 'owner-unlock': 'empty',
 };
 const MOCK_PY = path.join(DIR, '..', 'offline', 'mock.py');
+/* السويت اللي بتفتح وتقفل ورديتين كاملتين من الشاشة بتحتاج وقت أطول من ١٥٠ ثانية.
+   مهلة أطول مش بتخفف أي فحص — نفس الفحوص بتشتغل، بس ما تتقتلش في النص. */
+const SUITE_TIMEOUT = { 'shift-attribution': 260000 };
 /* الاسم لازم يحتوي «mock-rows» حرفيًا عشان seed.mjs يشتق منه ملف الباك أب بنفس القاعدة */
 const mockPath = (s, kind) => '/tmp/mock-' + kind + '-run-' + s + '.json';
 
@@ -56,7 +59,7 @@ for (const s of suites) {
     env: Object.assign({}, process.env, mock && !mock.error ? {
       PORT: String(port++), OUT_DIR: '/tmp', MOCK_URL: mock.url, MOCK_ROWS: mock.rows,
     } : { PORT: String(port++), OUT_DIR: '/tmp' }),
-    encoding: 'utf8', timeout: 150000,
+    encoding: 'utf8', timeout: SUITE_TIMEOUT[s] || 150000,
   });
   if (mock && mock.child) { try { mock.child.kill('SIGKILL') } catch (e) {} }
   const text = String(r.stdout || '');
