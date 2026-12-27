@@ -103,24 +103,44 @@ check('من غير رقم: مفيش فتح لواتساب', noPhone.ok === false
 check('من غير رقم: رسالة بتقول السبب', !!noPhone.note && /مفيش رقم واتساب/.test(noPhone.note), noPhone.note);
 
 /* ---- ٤) التذكير من ملف العميل ---- */
+/* زرار «تذكير واتساب» بقى بيفتح اختيار من قوالب الواتساب الأول، وبعد الاختيار بيفتح واتساب.
+   الفحوص هنا لسه بتقيس نفس الحاجة: الرقم الصحيح، والنص فيه الاسم والحيوان والعيادة، واللي ملوش رقم ما بيفتحش. */
+const pickAndChoose = async (client, type) => {
+  const opened = await p.evaluate((type) => {
+    window.__opened = [];
+    const b = document.querySelector('#vt-wa-pick button[data-wa-type="' + type + '"]');
+    if (b) { b.click(); return true }
+    return false;
+  }, type);
+  await sleep(400);
+  return opened;
+};
 const remindOk = await p.evaluate(() => {
   window.__opened = [];
   const c = JSON.parse(localStorage.getItem('vetora_clients_v5'))[0];
   const ok = window.__vetoraWaRemind(c);
-  const url = window.__opened.slice(-1)[0] || null;
-  const m = url ? /^https:\/\/wa\.me\/(\d+)\?text=(.*)$/.exec(url) : null;
-  return { ok, url, num: m ? m[1] : null, text: m ? decodeURIComponent(m[2]) : null };
+  return { ok, picker: !!document.getElementById('vt-wa-pick'), c };
 });
-check('تذكير واتساب بيفتح برقم العميل', remindOk.ok === true && remindOk.num === '201012345678', remindOk.num);
-check('التذكير فيه اسم العميل واسم الحيوان والعيادة', !!remindOk.text && /أحمد علي/.test(remindOk.text) && /بسبس/.test(remindOk.text) && /عيادة الاختبار/.test(remindOk.text), remindOk.text && remindOk.text.slice(0, 80));
-const remindNo = await p.evaluate(() => {
+await pickAndChoose(remindOk.c, 'followup');
+const remindUrl = await p.evaluate(() => window.__opened.slice(-1)[0] || null);
+const remindM = remindUrl ? /^https:\/\/wa\.me\/(\d+)\?text=(.*)$/.exec(remindUrl) : null;
+const remindText = remindM ? decodeURIComponent(remindM[2]) : null;
+const remindNum = remindM ? remindM[1] : null;
+check('تذكير واتساب بيفتح اختيار القوالب الأول', remindOk.ok === true && remindOk.picker === true, { picker: remindOk.picker });
+check('اختيار «متابعة» بيفتح واتساب برقم العميل', remindNum === '201012345678', remindNum);
+check('الرسالة فيها اسم العميل واسم الحيوان والعيادة', !!remindText && /أحمد علي/.test(remindText) && /بسبس/.test(remindText) && /عيادة الاختبار/.test(remindText), remindText && remindText.slice(0, 90));
+const noClient = await p.evaluate(() => {
   window.__opened = [];
   const c = JSON.parse(localStorage.getItem('vetora_clients_v5'))[1];
   const ok = window.__vetoraWaRemind(c);
-  const note = document.getElementById('vt-wa-note');
-  return { ok, opened: window.__opened.length, note: note ? note.innerText : null };
+  return { ok, picker: !!document.getElementById('vt-wa-pick'), c };
 });
-check('تذكير من غير رقم: مفيش فتح ورسالة بالسبب', remindNo.ok === false && remindNo.opened === 0 && !!remindNo.note && /مفيش رقم واتساب/.test(remindNo.note), remindNo);
+await pickAndChoose(noClient.c, 'followup');
+const remindNo = await p.evaluate(() => {
+  const note = document.getElementById('vt-wa-note');
+  return { opened: window.__opened.length, note: note ? note.innerText : null };
+});
+check('تذكير من غير رقم: مفيش فتح ورسالة بالسبب', noClient.ok === true && remindNo.opened === 0 && !!remindNo.note && /مفيش رقم واتساب/.test(remindNo.note), remindNo);
 
 /* ---- ٥) الشاشات نفسها: الزرار الموجود في الشاشة بيفتح اللينك الصح ---- */
 const clickT = (re) => p.evaluate((re) => {
