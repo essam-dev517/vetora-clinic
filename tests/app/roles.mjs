@@ -3,6 +3,7 @@
    - الدور جاي من العضوية (clinic_members.role) — بنختبر دالة fromMembership على رد حقيقي الشكل.
    - الشيب بيقول «جهاز دكتور» للدكتور و«جهاز موظف» للموظف، والمالك مفيهوش شيب. */
 import { fixtureCheck } from './lib/fixture.mjs';
+import { todayLocal } from './lib/today.mjs';
 const PUP = process.env.PUPPETEER_CORE || '/home/sandbox/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
 const puppeteer = (await import(PUP)).default;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -11,7 +12,7 @@ const check = (n, ok, d) => { R.checks.push({ name: n, ok: !!ok, detail: d }); i
 const br = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox'], defaultViewport: { width: 1280, height: 1000 } });
 const p = await br.newPage();
 const errs = []; p.on('pageerror', (e) => errs.push(String(e).slice(0, 160)));
-await p.evaluateOnNewDocument(() => {
+await p.evaluateOnNewDocument((TODAY) => {
   localStorage.setItem('vetora_workspace_code', JSON.stringify('vtr-qa-roles'));
   localStorage.setItem('vetora_cloud_cfg_v5', JSON.stringify({ url: 'http://127.0.0.1:8791', key: 'qa', enabled: false }));
   localStorage.setItem('vetora_auth_session_v1', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 7200000, email: 'q@q' }));
@@ -21,9 +22,10 @@ await p.evaluateOnNewDocument(() => {
   localStorage.setItem('vetora_staff_v5', JSON.stringify([{ id: 'st1', name: 'عصام', code: '1234', active: true }]));
   localStorage.setItem('vetora_staff_roster_v1', JSON.stringify([{ id: 'st1', name: 'عصام', code: '1234', active: true }]));
   localStorage.setItem('vetora_staff_signed_v1', JSON.stringify({ id: 'st1', name: 'عصام', at: new Date().toISOString() }));
+  localStorage.setItem('vetora_shift_v5', JSON.stringify({ isOpen: true, date: TODAY, openedAtMs: Date.now() - 3600e3, openingCash: 500, history: [] }));
   /* قيمة قديمة زي ما هي على أجهزة شغالة دلوقتي */
   if (sessionStorage.getItem('roles-phase') !== 'doctor') localStorage.setItem('vetora_role_v1', 'employee');
-});
+}, todayLocal());
 await p.goto(new URL('../../index.html', import.meta.url).href, { waitUntil: 'domcontentloaded', timeout: 45000 });
 await fixtureCheck(p, R, 'roles');
 await sleep(9000);
@@ -88,6 +90,47 @@ const doc = await p.evaluate(() => {
 check('جهاز دكتور: الدور doctor والـisEmployee لسه true (المرحلة دي)', doc.role === 'doctor' && doc.doctor === true && doc.employee === true, doc);
 check('الشيب بيقول «جهاز دكتور»', doc.chip === 'جهاز دكتور', doc.chip);
 check('الدكتور لسه مش قادر يفتح المبيعات (المرحلة دي)', doc.canSales === false, doc.canSales);
+
+/* ---- ٤) مصفوفة الصلاحيات للأربع أدوار (المرحلة ٢) ---- */
+const setRole = async (r) => {
+  await p.evaluate((r) => { try { sessionStorage.setItem('roles-phase', r) } catch (e) {} window.__vetoraRole.set(r) }, r);
+  await sleep(300);
+  return p.evaluate(() => {
+    const c = window.__vetoraCaps;
+    const caps = ['sell','collect','shift','refund','expenses','payables','staff','reports','audit','settings','inventory','clients','grooming'];
+    const out = {};
+    caps.forEach((k) => { out[k] = c.can(k) });
+    const screens = ['pos','sales','inventory','payables','clinic','grooming','staff','expenses','audit'];
+    const sc = {};
+    screens.forEach((k) => { sc[k] = c.canScreen(k) });
+    return { role: window.__vetoraRole.get(), caps: out, screens: sc, writeInventory: c.canWrite ? c.canWrite('inventory') : null };
+  });
+};
+const ownerM = await p.evaluate(() => { try { window.__vetoraMode.unlock() } catch (e) {} return true });
+await sleep(400);
+const own = await p.evaluate(() => {
+  const c = window.__vetoraCaps;
+  return { role: c.role(), sell: c.can('sell'), refund: c.can('refund'), reports: c.can('reports'), inventory: c.can('inventory'), write: c.canWrite('inventory'), staff: c.can('staff') };
+});
+check('المالك: كل حاجة زي ما كانت (بيع، مرتجع، تقارير، مخزن كتابة، موظفين)', own.role === 'owner' && own.sell && own.refund && own.reports && own.inventory && own.write && own.staff, own);
+await p.evaluate(() => { try { window.__vetoraMode.lock() } catch (e) {} });
+await sleep(300);
+
+const emp = await setRole('employee');
+check('الموظف القديم: بيع وتحصيل ووردية نعم، مرتجع/تقارير/مخزن/موظفين لأ', emp.role === 'employee' && emp.caps.sell && emp.caps.collect && emp.caps.shift && emp.caps.clients && !emp.caps.refund && !emp.caps.reports && !emp.caps.inventory && !emp.caps.staff && emp.writeInventory === false, emp);
+
+const doc2 = await setRole('doctor');
+check('الدكتور: عيادة ومخزن قراءة نعم', doc2.role === 'doctor' && doc2.caps.clients && doc2.caps.inventory && doc2.screens.clinic === true, doc2);
+check('الدكتور: بيع/تقارير/مصاريف/مستحقات/مراجعة/موظفين/جرومينج لأ', !doc2.caps.sell && !doc2.caps.reports && !doc2.caps.expenses && !doc2.caps.payables && !doc2.caps.audit && !doc2.caps.staff && !doc2.caps.grooming && doc2.screens.sales === false && doc2.screens.staff === false, doc2);
+check('الدكتور: المخزن قراءة بس (مايعدّلش)', doc2.caps.inventory === true && doc2.writeInventory === false, { inv: doc2.caps.inventory, write: doc2.writeInventory });
+
+const asst = await setRole('assistant');
+check('المساعد: كاشير وتحصيل ومخزن كتابة وإضافة عميل نعم', asst.role === 'assistant' && asst.caps.sell && asst.caps.collect && asst.caps.inventory && asst.writeInventory === true && asst.caps.clients, asst);
+check('المساعد: مرتجع/تقارير/مصاريف/مستحقات/مراجعة/موظفين لأ', !asst.caps.refund && !asst.caps.reports && !asst.caps.expenses && !asst.caps.payables && !asst.caps.audit && !asst.caps.staff && asst.screens.sales === false, asst);
+
+const weird = await setRole('مدير');
+check('قيمة غريبة = موظف (مش مالك ولا مساعد)', weird.role === 'employee' && !weird.caps.refund && weird.caps.sell === true, weird);
+
 check('no page errors', errs.length === 0, errs.slice(0, 3));
 
 await br.close();

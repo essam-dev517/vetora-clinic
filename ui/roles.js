@@ -7,6 +7,7 @@
       var s = String(v == null ? "" : v).trim().toLowerCase();
       if (s === "owner") return "owner";
       if (s === "doctor" || s === "vet" || s === "vetdoctor") return "doctor";
+      if (s === "assistant" || s === "helper") return "assistant";
       return "employee";
     }
     function read() {
@@ -37,12 +38,14 @@
       });
       if (roles.indexOf("owner") >= 0) return "owner";
       if (roles.indexOf("doctor") >= 0) return "doctor";
+      if (roles.indexOf("assistant") >= 0) return "assistant";
       return "employee";
     }
     function label(role) {
       var r = norm(role == null ? read() : role);
       if (r === "owner") return "جهاز المالك";
       if (r === "doctor") return "جهاز دكتور";
+      if (r === "assistant") return "جهاز مساعد";
       return "جهاز موظف";
     }
     window.__vetoraRoles = { key: KEY, norm, read, set, fromMembership, label };

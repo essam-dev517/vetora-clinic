@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="ar" dir="rtl"><head><script>window.__vetoraRole=(function(){var K="vetora_role_v1";
   /* تلات أدوار: owner / doctor / employee. أي قيمة قديمة أو غير معروفة = employee (توافق خلفي). */
-  function norm(v){var s=String(v==null?"":v).trim().toLowerCase();if(s==="owner")return "owner";if(s==="doctor")return "doctor";return "employee"}
+  function norm(v){var s=String(v==null?"":v).trim().toLowerCase();if(s==="owner")return "owner";if(s==="doctor")return "doctor";if(s==="assistant")return "assistant";return "employee"}
   function get(){try{return norm(localStorage.getItem(K))}catch(e){return "employee"}}
-  return {key:K,get:get,norm:norm,set:function(r){try{localStorage.setItem(K,norm(r))}catch(e){}},isEmployee:function(){return get()!=="owner"},isDoctor:function(){return get()==="doctor"},isOwner:function(){return get()==="owner"}}})();</script><script>window.__vetoraMode=(function(){
+  return {key:K,get:get,norm:norm,set:function(r){try{localStorage.setItem(K,norm(r))}catch(e){}},isEmployee:function(){return get()!=="owner"},isDoctor:function(){return get()==="doctor"},isAssistant:function(){return get()==="assistant"},isOwner:function(){return get()==="owner"}}})();</script><script>window.__vetoraMode=(function(){
   /* the device runs in employee mode. Owner mode is a session held in memory only:
      it ends on exit, on idle, and on any reload. Nothing about it is stored. */
   var M="employee", T=null, IDLE=600000;
@@ -19,13 +19,23 @@
   return {get:function(){return M},isOwner:function(){return M==="owner"},unlock:unlock,lock:lock,idleMs:ms};
 })();</script><script>window.__vetoraCaps=(function(){
   /* one capability table: who may do what. Labels, buttons and console calls all ask this. */
-  var O="owner", E="employee";
-  var CAPS={sell:[O,E],collect:[O,E],shift:[O,E],clients:[O,E],grooming:[O,E],
+  /* أربع قيم: مالك، موظف (الكود القديم)، دكتور، مساعد.
+     الموظف القديم (E) زي ما هو بالحرف — مش مساعد ومش دكتور. */
+  var O="owner", E="employee", D="doctor", A="assistant";
+  var CAPS={sell:[O,E,A],collect:[O,E,A],shift:[O,E,A],clients:[O,E,A,D],grooming:[O,E,A],
             refund:[O],expenses:[O],payables:[O],staff:[O],reports:[O],audit:[O],
-            settings:[O],inventory:[O],restore:[O],wipe:[O],homevisits:[O]};
+            settings:[O],inventory:[O,A,D],restore:[O],wipe:[O],homevisits:[O]};
+  /* قراءة بس: مين يقدر يشوف الشاشة لكن ما يكتبش فيها. الدكتور بيشوف المخزن ومايعدّلش فيه. */
+  var READONLY={inventory:[D]};
   var SCREENS={dashboard:null,pos:"sell",sales:"reports",inventory:"inventory",payables:"payables",
                clinic:"clients",grooming:"grooming",staff:"staff",expenses:"expenses",audit:"audit",homevisits:"homevisits"};
-  function role(){try{return (window.__vetoraMode&&window.__vetoraMode.isOwner())?O:E}catch(e){return E}}
+  function role(){
+    try{
+      if(window.__vetoraMode&&window.__vetoraMode.isOwner())return O;
+      var r=window.__vetoraRole&&window.__vetoraRole.get?window.__vetoraRole.get():E;
+      if(r==="doctor")return D; if(r==="assistant")return A; return E;
+    }catch(e){return E}
+  }
   function identified(){try{var w=window.__vetoraStaff&&window.__vetoraStaff.who();return !!(w&&String(w.name||"").trim())}catch(e){return false}}
   function shiftToday(){try{var s=JSON.parse(localStorage.getItem("vetora_shift_v5")||"{}");var d=new Date();var t=d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);return !!(s&&s.isOpen&&s.date===t)}catch(e){return false}}
   function deviceBlocked(){try{return !!(window.__vetoraDevice&&!window.__vetoraDevice.isClinic())}catch(e){return false}}
@@ -33,7 +43,13 @@
     /* nothing before a person identifies, and no trading before the drawer is counted */
     if(!identified()) return false;
     if(!shiftToday() && ["sell","collect","refund","clients","grooming","inventory","expenses","payables"].indexOf(cap)>=0) return false;
-    if(role()===O) return true; var a=CAPS[cap]; return !!a&&a.indexOf(E)>=0
+    var r=role(); if(r===O) return true; var a=CAPS[cap]; return !!a&&a.indexOf(r)>=0
+  }
+  /* القراءة مسموحة، الكتابة لأ. اللي بيستدعي require/wrap بياخد الكتابة. */
+  function canWrite(cap){
+    if(!can(cap)) return false;
+    var ro=READONLY[cap]; var r=role();
+    return !(ro&&ro.indexOf(r)>=0);
   }
   /* a device that is not the clinic device reads everything and writes nothing */
   function can(cap){ if(deviceBlocked()) return false; return canBase(cap) }
@@ -60,7 +76,7 @@
       askPin(function(){try{fn.apply(self,a)}catch(e){}});
     };
   }
-  return {role:role,can:can,canScreen:canScreen,require:require,wrap:wrap,deny:deny,caps:CAPS};
+  return {role:role,can:can,canWrite:canWrite,canScreen:canScreen,require:require,wrap:wrap,deny:deny,caps:CAPS};
 })();</script><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><title>Vetora</title><link rel="icon" type="image/svg+xml" href="favicon.svg"/><link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png"/><link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png"/><meta name="theme-color" content="#059669"/><script src="offline.js"></script><script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js",{scope:"./"}).catch(function(e){console.warn("SW register failed",e);});});
 /* جهاز فاتح الصفحة من قبل نشر جديد بيفضل شغال على البناء القديم لحد ما يتعمل تحديث.
    أول ما نسخة جديدة تاخد السيطرة، بنعمل تحديث مرة واحدة، فكل الأجهزة بتبقى على نفس البناء. */
