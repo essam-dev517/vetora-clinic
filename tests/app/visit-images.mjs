@@ -36,6 +36,9 @@ await p.evaluateOnNewDocument((T) => {
   localStorage.setItem('vetora_staff_v5', JSON.stringify([{ id: 'st1', name: 'عصام', code: '1234', active: true, access: 'owner' }]));
   localStorage.setItem('vetora_staff_signed_v1', JSON.stringify({ id: 'st1', name: 'عصام', at: new Date().toISOString() }));
   localStorage.setItem('vetora_shift_v5', JSON.stringify({ isOpen: true, date: T, openedAt: '09:00', openedAtMs: Date.now() - 3600e3, openingCash: 500, debtCollectionsCash: 0, refundsCash: 0, staffName: 'عصام', staffId: 'st1', history: [] }));
+  localStorage.setItem('vetora_home_visits_v1', JSON.stringify([
+    { id: 'hv-1', date: '2026-12-24', clientName: 'أم يوسف', clientId: 'c-1', petName: 'بسبوسة', petId: 'p-1', kind: 'كشف منزلي', doctor: 'د. سارة', fee: 300, method: 'كاش', status: 'paid', address: 'شارع ١' },
+  ]));
   localStorage.setItem('vetora_clients_v5', JSON.stringify([
     { id: 'c-1', name: 'أم يوسف', phone: '01012345678', balanceDue: 150, pets: [{ id: 'p-1', name: 'بسبوسة', type: 'قطة' }],
       visits: [{ id: 'vis-1', date: '2026-12-20', time: '10:00', petId: 'p-1', petName: 'بسبوسة', visitType: 'كشف بيطري', diagnosis: 'التهاب بسيط في الأذن', doctor: 'د. سارة', serviceCost: 200, paidAmount: 50, remainingAmount: 150, nextVaccineDate: '2027-01-10' }] },
@@ -111,6 +114,29 @@ const del = await p.evaluate(async () => {
 });
 check('الحذف من غير تأكيد كلمة مرور الإدارة مرفوض والصورة باقية', del.denied && del.denied.ok === false && del.denied.why === 'no_pin' && del.afterDenied === del.before, { denied: del.denied, before: del.before, after: del.afterDenied });
 check('بعد كلمة مرور الإدارة الصورة بتتشال من الزيارة والطابور', del.allowed && del.allowed.ok === true && del.afterAllowed === del.before - 1 && del.queueLeft === 0, { allowed: del.allowed, after: del.afterAllowed, queueLeft: del.queueLeft });
+/* ---------- الزيارة المنزلية: نفس الزر ونفس السلوك، والسجل بتاعها ---------- */
+await p.evaluate(() => { const b = [...document.querySelectorAll('button,a,div')].find((x) => (x.textContent || '').trim() === 'الزيارات المنزلية'); if (b) b.click() }); await sleep(2500);
+const home = await p.evaluate(() => {
+  const nodes = [...document.querySelectorAll('[data-vt-kind="home"]')];
+  return { nodes: nodes.length, withBtn: nodes.filter((n) => n.querySelector('button[data-vt-add]')).length, label: nodes[0] && nodes[0].querySelector('button[data-vt-add]') ? nodes[0].querySelector('button[data-vt-add]').textContent : null };
+});
+check('زرار «أضف صورة / أشعة» موجود كمان في سجل الزيارة المنزلية', home.withBtn >= 1, home);
+
+const homeAdd = await p.evaluate(async () => {
+  const cv = document.createElement('canvas'); cv.width = 1800; cv.height = 1200;
+  const cx = cv.getContext('2d'); cx.fillStyle = '#123'; cx.fillRect(0, 0, 1800, 1200);
+  for (let i = 0; i < 1500; i++) { cx.fillStyle = 'hsl(' + (i % 360) + ',60%,50%)'; cx.fillRect(Math.random() * 1800, Math.random() * 1200, 20, 20) }
+  const blob = await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.95));
+  const f = new File([blob], 'home-xray.jpg', { type: 'image/jpeg' });
+  const res = await window.__vetoraVisitImages.add('hv-1', f, 'home');
+  await new Promise((r) => setTimeout(r, 800));
+  const hv = JSON.parse(localStorage.getItem('vetora_home_visits_v1') || '[]')[0] || {};
+  const cl = JSON.parse(localStorage.getItem('vetora_clients_v5') || '[]')[0] || {};
+  return { res, homeImages: (hv.images || []).length, homePath: (hv.images || [])[0] && hv.images[0].path, clinicImages: ((cl.visits || [])[0] || {}).images ? ((cl.visits || [])[0].images || []).length : 0 };
+});
+check('الصورة بتتحلق على الزيارة المنزلية نفسها مش على ملف العميل', homeAdd.res && homeAdd.res.ok && homeAdd.homeImages === 1 && homeAdd.clinicImages === 0, homeAdd);
+check('مسار صورة الزيارة المنزلية فيه معرّف الزيارة المنزلية', /^vtr-qa-img\/hv-1\/img-/.test(String(homeAdd.homePath || '')), homeAdd.homePath);
+
 check('مفيش أخطاء صفحة', errs.length === 0, errs.slice(0, 3));
 await br.close();
 try { srv.close() } catch (e) {}

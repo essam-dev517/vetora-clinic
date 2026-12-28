@@ -147,15 +147,35 @@
       });
       return out;
     }
-    function addImageToVisit(visitId, img) {
+    function setHome(fn) {
+      if (typeof window.__vetoraSetHomeVisits === 'function') { try { window.__vetoraSetHomeVisits(fn); return true } catch (e) {} }
+      try {
+        var list = rd('vetora_home_visits_v1', []) || [];
+        var next = fn(list);
+        localStorage.setItem('vetora_home_visits_v1', JSON.stringify(next));
+        var tries = 0, iv = setInterval(function () { tries++; try { localStorage.setItem('vetora_home_visits_v1', JSON.stringify(next)) } catch (e) {}; if (tries >= 5) clearInterval(iv) }, 800);
+        return true;
+      } catch (e) { return false }
+    }
+    function withHomeVisit(list, visitId, fn) {
+      return (list || []).map(function (x) {
+        if (String(x && x.id) !== String(visitId)) return x;
+        var cp = Object.assign({}, x);
+        cp.images = fn((x.images || []).slice());
+        return cp;
+      });
+    }
+    function addImageToVisit(visitId, img, kind) {
+      if (String(kind || '') === 'home') return setHome(function (list) { return withHomeVisit(list, visitId, function (arr) { arr.push(img); return arr }) });
       return setClients(function (list) { return withVisit(list, visitId, function (arr) { arr.push(img); return arr }) });
     }
-    function dropImageFromVisit(visitId, imageId) {
+    function dropImageFromVisit(visitId, imageId, kind) {
+      if (String(kind || '') === 'home') return setHome(function (list) { return withHomeVisit(list, visitId, function (arr) { return arr.filter(function (x) { return x.id !== imageId }) }) });
       return setClients(function (list) { return withVisit(list, visitId, function (arr) { return arr.filter(function (x) { return x.id !== imageId }) }) });
     }
 
     /* ---------- الإضافة ---------- */
-    async function add(visitId, file) {
+    async function add(visitId, file, kind) {
       if (!visitId || !file) return { ok: false, why: 'bad_args' };
       var cid = clinic(); if (!cid) return { ok: false, why: 'no_clinic' };
       var blob = await compress(file);
@@ -166,18 +186,18 @@
       if (!(await idbGet(imageId))) { idbOk = false; mem[imageId] = blob }   /* النسخة المحلية قبل أي حاجة */
       var me = who();
       var img = { id: imageId, path: path, name: String(file.name || 'صورة').slice(0, 80), size: blob.size, at: new Date().toISOString(), by: me.name, pending: true };
-      addImageToVisit(visitId, img);
+      addImageToVisit(visitId, img, kind);
       enqueue({ imageId: imageId, path: path, visitId: visitId, clinicId: cid });
       /* الستيت بيوصل للتخزين بعد الرسم، فبنعيد التركيب على مرحلتين */
-      setTimeout(function () { remount(visitId) }, 350);
-      setTimeout(function () { remount(visitId) }, 1200);
+      setTimeout(function () { remount(visitId, kind) }, 350);
+      setTimeout(function () { remount(visitId, kind) }, 1200);
       var r = await flush();
       if (r.done) { try { window.dispatchEvent(new CustomEvent('vetora-visit-image-uploaded', { detail: { imageId: imageId } })) } catch (e) {} }
       return { ok: true, imageId: imageId, size: blob.size, uploaded: r.done > 0, left: r.left };
     }
 
     /* ---------- الحذف: بكلمة مرور الإدارة ---------- */
-    async function remove(visitId, imageId, path) {
+    async function remove(visitId, imageId, path, kind) {
       var ok = await new Promise(function (res) {
         try {
           if (window.__vetoraCaps && window.__vetoraCaps.askPin) { window.__vetoraCaps.askPin(function (good) { res(!!good) }); return }
@@ -199,15 +219,22 @@
         } catch (e) {}
       }
       try { await idbDel(imageId) } catch (e) {}
-      dropImageFromVisit(visitId, imageId);
+      dropImageFromVisit(visitId, imageId, kind);
       dequeue(imageId);
-      remount(visitId);
+      remount(visitId, kind);
       return { ok: true };
     }
 
     /* ---------- العرض داخل كارت الزيارة ---------- */
     var urlCache = {};
-    function visitById(visitId) {
+    /* الزيارة نوعين: زيارة عيادة جوّه ملف العميل، أو زيارة منزلية في سجلها المستقل.
+       الصورة بتحلق على السجل نفسه في الحالتين. */
+    function visitById(visitId, kind) {
+      if (String(kind || '') === 'home') {
+        var hv = rd('vetora_home_visits_v1', []) || [];
+        for (var k = 0; k < hv.length; k++) if (String(hv[k].id) === String(visitId)) return hv[k];
+        return null;
+      }
       var list = rd('vetora_clients_v5', []) || [];
       for (var i = 0; i < list.length; i++) {
         var vs = list[i].visits || [];
@@ -217,9 +244,10 @@
     }
     function mount(el) {
       var visitId = el.getAttribute('data-vt-visit');
+      var kind = el.getAttribute('data-vt-kind') || '';
       if (!visitId || el.getAttribute('data-vt-ready') === '1') return;
       el.setAttribute('data-vt-ready', '1');
-      var v = visitById(visitId) || {};
+      var v = visitById(visitId, kind) || {};
       var imgs = Array.isArray(v.images) ? v.images : [];
       el.innerHTML = '';
       el.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px';
@@ -267,7 +295,7 @@
           var f = inp.files && inp.files[0];
           if (!f) return;
           add.disabled = true; add.textContent = 'بنضغط الصورة…';
-          var r = await add(visitId, f);
+          var r = await add(visitId, f, kind);
           add.disabled = false; add.textContent = r.ok ? (r.uploaded ? 'تم الرفع ✓' : 'اتحفظت — هتترفع لما النت يرجع') : 'مش قدرت أضيف الصورة';
           el.setAttribute('data-vt-ready', '0');
           setTimeout(function () { mount(el) }, 900);
@@ -278,9 +306,10 @@
       el.appendChild(add);
     }
     /* الكارت بيترسم من React مرة واحدة؛ بعد أي إضافة أو حذف بنعيد تركيبه عشان الثامبنيل يظهر */
-    function remount(visitId) {
+    function remount(visitId, kind) {
       try {
-        var el = document.querySelector('[data-vt-visit="' + String(visitId) + '"]');
+        var sel = '[data-vt-visit="' + String(visitId) + '"]' + (String(kind || '') === 'home' ? '[data-vt-kind="home"]' : '');
+        var el = document.querySelector(sel);
         if (el) { el.setAttribute('data-vt-ready', '0'); mount(el) }
       } catch (e) {}
     }

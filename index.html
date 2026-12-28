@@ -22782,8 +22782,10 @@ function yb() {
       /* صور الزيارة (src/visit-images) بتضيف حقل images جوّه الزيارة عن طريق السيتَر ده،
          عشان التطبيق ما يكتبش حالته القديمة فوقها */
       try { window.__vetoraSetClients = (fn) => C((prev) => (typeof fn === 'function' ? fn(prev || []) : prev)) } catch (e) {}
+      try { window.__vetoraSetHomeVisits = (fn) => __setHv((prev) => (typeof fn === 'function' ? fn(prev || []) : prev)) } catch (e) {}
       return () => { try { delete window.__vetoraSetProfile } catch (e) { window.__vetoraSetProfile = null }
-        try { delete window.__vetoraSetClients } catch (e) { window.__vetoraSetClients = null } };
+        try { delete window.__vetoraSetClients } catch (e) { window.__vetoraSetClients = null }
+        try { delete window.__vetoraSetHomeVisits } catch (e) { window.__vetoraSetHomeVisits = null } };
     }, []),
     E.useEffect(() => {
       try {
@@ -39108,6 +39110,7 @@ function HvLog({ visits: t, setVisits: e, clients: n, setClients: setCL, sales: 
               o.jsx("th", { className: "text-right p-2", children: "القيمة" }),
               o.jsx("th", { className: "text-right p-2", children: "الدفع" }),
               o.jsx("th", { className: "text-right p-2", children: "مبيعات الزيارة" }),
+              o.jsx("th", { className: "text-right p-2", children: "صور" }),
               o.jsx("th", { className: "text-right p-2", children: "الحالة" }),
               o.jsx("th", { className: "text-right p-2", children: "" }),
             ] }) }),
@@ -39126,6 +39129,7 @@ function HvLog({ visits: t, setVisits: e, clients: n, setClients: setCL, sales: 
                       sv ? o.jsx("button", { onClick: () => sv(x), className: "px-2 py-1 rounded-lg bg-[#0077FF]/20 border border-[#0077FF]/50 text-[#66B8FF] font-bold", children: "بيعة للزيارة" }) : null,
                     ] }),
               ] }),
+              o.jsx("td", { className: "p-2", children: o.jsx("div", { "data-vt-visit": String(x.id || ""), "data-vt-kind": "home" }) }),
               o.jsx("td", { className: "p-2", children: x.status === "cancelled" ? "ملغاة" : "مدفوعة" }),
               o.jsx("td", { className: "p-2", children: x.status === "cancelled" ? null : o.jsx("button", { onClick: () => cancel(x), className: "px-2 py-1 rounded-lg bg-rose-500/20 border border-rose-500/40 text-rose-300 font-bold", children: "إلغاء" }) }),
             ] }, x.id)) }),

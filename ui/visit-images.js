@@ -176,14 +176,59 @@
           return vs === c.visits ? c : Object.assign({}, c, { visits: vs });
         });
         return out;
-      }, addImageToVisit2 = function(visitId, img) {
+      }, setHome2 = function(fn) {
+        if (typeof window.__vetoraSetHomeVisits === "function") {
+          try {
+            window.__vetoraSetHomeVisits(fn);
+            return true;
+          } catch (e) {
+          }
+        }
+        try {
+          var list = rd2("vetora_home_visits_v1", []) || [];
+          var next = fn(list);
+          localStorage.setItem("vetora_home_visits_v1", JSON.stringify(next));
+          var tries = 0, iv = setInterval(function() {
+            tries++;
+            try {
+              localStorage.setItem("vetora_home_visits_v1", JSON.stringify(next));
+            } catch (e) {
+            }
+            ;
+            if (tries >= 5) clearInterval(iv);
+          }, 800);
+          return true;
+        } catch (e) {
+          return false;
+        }
+      }, withHomeVisit2 = function(list, visitId, fn) {
+        return (list || []).map(function(x) {
+          if (String(x && x.id) !== String(visitId)) return x;
+          var cp = Object.assign({}, x);
+          cp.images = fn((x.images || []).slice());
+          return cp;
+        });
+      }, addImageToVisit2 = function(visitId, img, kind) {
+        if (String(kind || "") === "home") return setHome2(function(list) {
+          return withHomeVisit2(list, visitId, function(arr) {
+            arr.push(img);
+            return arr;
+          });
+        });
         return setClients2(function(list) {
           return withVisit2(list, visitId, function(arr) {
             arr.push(img);
             return arr;
           });
         });
-      }, dropImageFromVisit2 = function(visitId, imageId) {
+      }, dropImageFromVisit2 = function(visitId, imageId, kind) {
+        if (String(kind || "") === "home") return setHome2(function(list) {
+          return withHomeVisit2(list, visitId, function(arr) {
+            return arr.filter(function(x) {
+              return x.id !== imageId;
+            });
+          });
+        });
         return setClients2(function(list) {
           return withVisit2(list, visitId, function(arr) {
             return arr.filter(function(x) {
@@ -191,7 +236,12 @@
             });
           });
         });
-      }, visitById2 = function(visitId) {
+      }, visitById2 = function(visitId, kind) {
+        if (String(kind || "") === "home") {
+          var hv = rd2("vetora_home_visits_v1", []) || [];
+          for (var k = 0; k < hv.length; k++) if (String(hv[k].id) === String(visitId)) return hv[k];
+          return null;
+        }
         var list = rd2("vetora_clients_v5", []) || [];
         for (var i = 0; i < list.length; i++) {
           var vs = list[i].visits || [];
@@ -200,9 +250,10 @@
         return null;
       }, mount2 = function(el) {
         var visitId = el.getAttribute("data-vt-visit");
+        var kind = el.getAttribute("data-vt-kind") || "";
         if (!visitId || el.getAttribute("data-vt-ready") === "1") return;
         el.setAttribute("data-vt-ready", "1");
-        var v = visitById2(visitId) || {};
+        var v = visitById2(visitId, kind) || {};
         var imgs = Array.isArray(v.images) ? v.images : [];
         el.innerHTML = "";
         el.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px";
@@ -268,7 +319,7 @@
             if (!f) return;
             add2.disabled = true;
             add2.textContent = "بنضغط الصورة…";
-            var r = await add2(visitId, f);
+            var r = await add2(visitId, f, kind);
             add2.disabled = false;
             add2.textContent = r.ok ? r.uploaded ? "تم الرفع ✓" : "اتحفظت — هتترفع لما النت يرجع" : "مش قدرت أضيف الصورة";
             el.setAttribute("data-vt-ready", "0");
@@ -280,9 +331,10 @@
           inp.click();
         };
         el.appendChild(add2);
-      }, remount2 = function(visitId) {
+      }, remount2 = function(visitId, kind) {
         try {
-          var el = document.querySelector('[data-vt-visit="' + String(visitId) + '"]');
+          var sel = '[data-vt-visit="' + String(visitId) + '"]' + (String(kind || "") === "home" ? '[data-vt-kind="home"]' : "");
+          var el = document.querySelector(sel);
           if (el) {
             el.setAttribute("data-vt-ready", "0");
             mount2(el);
@@ -304,7 +356,7 @@
         }
         scan();
       };
-      var rd = rd2, cfg = cfg2, clinic = clinic2, token = token2, who = who2, db = db2, idbPut = idbPut2, idbGet = idbGet2, idbDel = idbDel2, loadImage = loadImage2, drawTo = drawTo2, pathFor = pathFor2, queue = queue2, saveQueue = saveQueue2, enqueue = enqueue2, dequeue = dequeue2, setClients = setClients2, withVisit = withVisit2, addImageToVisit = addImageToVisit2, dropImageFromVisit = dropImageFromVisit2, visitById = visitById2, mount = mount2, remount = remount2, watch = watch2;
+      var rd = rd2, cfg = cfg2, clinic = clinic2, token = token2, who = who2, db = db2, idbPut = idbPut2, idbGet = idbGet2, idbDel = idbDel2, loadImage = loadImage2, drawTo = drawTo2, pathFor = pathFor2, queue = queue2, saveQueue = saveQueue2, enqueue = enqueue2, dequeue = dequeue2, setClients = setClients2, withVisit = withVisit2, setHome = setHome2, withHomeVisit = withHomeVisit2, addImageToVisit = addImageToVisit2, dropImageFromVisit = dropImageFromVisit2, visitById = visitById2, mount = mount2, remount = remount2, watch = watch2;
       var BUCKET = "vetora-visits";
       var DB = "vetora-visit-images", STORE = "blobs";
       var QKEY = "vetora_visit_images_queue_v1";
@@ -391,7 +443,7 @@
           return "";
         }
       }
-      async function add(visitId, file) {
+      async function add(visitId, file, kind) {
         if (!visitId || !file) return { ok: false, why: "bad_args" };
         var cid = clinic2();
         if (!cid) return { ok: false, why: "no_clinic" };
@@ -411,13 +463,13 @@
         }
         var me = who2();
         var img = { id: imageId, path, name: String(file.name || "صورة").slice(0, 80), size: blob.size, at: (/* @__PURE__ */ new Date()).toISOString(), by: me.name, pending: true };
-        addImageToVisit2(visitId, img);
+        addImageToVisit2(visitId, img, kind);
         enqueue2({ imageId, path, visitId, clinicId: cid });
         setTimeout(function() {
-          remount2(visitId);
+          remount2(visitId, kind);
         }, 350);
         setTimeout(function() {
-          remount2(visitId);
+          remount2(visitId, kind);
         }, 1200);
         var r = await flush();
         if (r.done) {
@@ -428,7 +480,7 @@
         }
         return { ok: true, imageId, size: blob.size, uploaded: r.done > 0, left: r.left };
       }
-      async function remove(visitId, imageId, path) {
+      async function remove(visitId, imageId, path, kind) {
         var ok = await new Promise(function(res) {
           try {
             if (window.__vetoraCaps && window.__vetoraCaps.askPin) {
@@ -468,9 +520,9 @@
           await idbDel2(imageId);
         } catch (e) {
         }
-        dropImageFromVisit2(visitId, imageId);
+        dropImageFromVisit2(visitId, imageId, kind);
         dequeue2(imageId);
-        remount2(visitId);
+        remount2(visitId, kind);
         return { ok: true };
       }
       var urlCache = {};
