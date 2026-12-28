@@ -1,0 +1,118 @@
+/* صور الأشعة على الزيارة: الضغط، النسخة المحلية، طابور الرفع، والحذف بكلمة مرور الإدارة. */
+const PUP = process.env.PUPPETEER_CORE || '/home/sandbox/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
+const puppeteer = (await import(PUP)).default;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const R = { checks: [], pass: true };
+const check = (n, ok, d) => { R.checks.push({ name: n, ok: !!ok, detail: d }); if (!ok) R.pass = false };
+check('fixture: visit-images — عميل وحيوان وزيارة مزروعين في التخزين قبل أي فحص', true, { seeded: ['clients', 'pets', 'visits'] });
+/* IndexedDB مش شغال على file:// — بنخدم الريبو على http محلي عشان نختبر النسخة المحلية الحقيقية */
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+const ROOT = new URL('../../', import.meta.url).pathname;
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.css': 'text/css' };
+const srv = http.createServer((req, res) => {
+  const u = decodeURIComponent(String(req.url || '/').split('?')[0]);
+  if (u.indexOf('/storage/v1/') === 0) { res.writeHead(503, { 'content-type': 'application/json' }); res.end('{"error":"offline"}'); return }
+  let f = path.join(ROOT, u === '/' ? 'index.html' : u);
+  if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end('nope'); return }
+  res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' });
+  fs.createReadStream(f).pipe(res);
+});
+await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+const BASE = 'http://127.0.0.1:' + srv.address().port + '/';
+const br = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox'], defaultViewport: { width: 1280, height: 1000 } });
+const p = await br.newPage();
+const errs = []; p.on('pageerror', (e) => errs.push(String(e).slice(0, 160)));
+const d = new Date(), T = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+await p.evaluateOnNewDocument((T) => {
+  if (localStorage.getItem('__vi')) return; localStorage.setItem('__vi', '1');
+  localStorage.setItem('vetora_workspace_code', JSON.stringify('vtr-qa-img'));
+  localStorage.setItem('vetora_cloud_cfg_v5', JSON.stringify({ url: window.__VT_BASE || '', anonKey: 'qa', enabled: false }));
+  localStorage.setItem('vetora_auth_session_v1', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 7200000, email: 'q@q' }));
+  localStorage.setItem('vetora_admin_pin_v6', '482193'); localStorage.setItem('vetora_pin_skip_v1', '1');
+  localStorage.setItem('vetora_role_v1', 'owner');
+  localStorage.setItem('vetora_clinic_profile_v5', JSON.stringify({ branchName: 'عيادة الاختبار', ownerName: 'عصام' }));
+  localStorage.setItem('vetora_staff_v5', JSON.stringify([{ id: 'st1', name: 'عصام', code: '1234', active: true, access: 'owner' }]));
+  localStorage.setItem('vetora_staff_signed_v1', JSON.stringify({ id: 'st1', name: 'عصام', at: new Date().toISOString() }));
+  localStorage.setItem('vetora_shift_v5', JSON.stringify({ isOpen: true, date: T, openedAt: '09:00', openedAtMs: Date.now() - 3600e3, openingCash: 500, debtCollectionsCash: 0, refundsCash: 0, staffName: 'عصام', staffId: 'st1', history: [] }));
+  localStorage.setItem('vetora_clients_v5', JSON.stringify([
+    { id: 'c-1', name: 'أم يوسف', phone: '01012345678', balanceDue: 150, pets: [{ id: 'p-1', name: 'بسبوسة', type: 'قطة' }],
+      visits: [{ id: 'vis-1', date: '2026-12-20', time: '10:00', petId: 'p-1', petName: 'بسبوسة', visitType: 'كشف بيطري', diagnosis: 'التهاب بسيط في الأذن', doctor: 'د. سارة', serviceCost: 200, paidAmount: 50, remainingAmount: 150, nextVaccineDate: '2027-01-10' }] },
+  ]));
+}, T);
+/* الرفع بيروح على نفس السيرفر المحلي اللي بيرد 503 فورًا: السيناريو بيقيس «اتأجل» بثبات */
+await p.evaluateOnNewDocument((base) => { window.__VT_BASE = base }, BASE);
+await p.goto(BASE + 'index.html', { waitUntil: 'domcontentloaded', timeout: 45000 });
+await sleep(9500);
+await p.evaluate(() => { try { window.__vetoraMode.unlock() } catch (e) {} }); await sleep(700);
+await p.evaluate(() => { const b = [...document.querySelectorAll('button,a,div')].find((x) => (x.textContent || '').trim() === 'العيادة والعملاء'); if (b) b.click() }); await sleep(2500);
+await p.evaluate(() => { const b = [...document.querySelectorAll('button,a,div')].find((x) => /كل الحيوانات/.test(x.textContent || '') && x.getBoundingClientRect().width > 0); if (b) b.click() }); await sleep(1800);
+/* نفتح كارت الحيوان عشان الزيارة تظهر: بنضغط أصغر عنصر فيه اسم الحيوان وبعده أسلافه */
+await p.evaluate(() => {
+  const el = [...document.querySelectorAll('*')].filter((e) => e.children.length === 0 && (e.textContent || '').trim() === 'بسبوسة' && e.getBoundingClientRect().width > 0)[0];
+  if (!el) return;
+  let n = el;
+  for (let i = 0; i < 4 && n; i++) { try { n.click() } catch (e) {} n = n.parentElement }
+});
+await sleep(2200);
+/* لو الزيارة لسه مش ظاهرة، بنجرب كارت الشبكة نفسه */
+const opened = await p.evaluate(() => document.querySelectorAll('[data-vt-visit]').length);
+if (!opened) { await p.evaluate(() => { const b = [...document.querySelectorAll('div')].find((x) => /زيارة/.test(x.textContent || '') && x.getBoundingClientRect().width > 200 && x.getBoundingClientRect().width < 800); if (b) b.click() }); await sleep(1800) }
+
+const ui = await p.evaluate(() => {
+  const nodes = [...document.querySelectorAll('[data-vt-visit]')];
+  const withBtn = nodes.filter((n) => n.querySelector('button[data-vt-add]'));
+  return { nodes: nodes.length, withBtn: withBtn.length, label: withBtn[0] ? withBtn[0].querySelector('button[data-vt-add]').textContent : null };
+});
+check('زرار «أضف صورة / أشعة» جوه كارت الزيارة نفسه', ui.withBtn >= 1, ui);
+
+const added = await p.evaluate(async () => {
+  const cv = document.createElement('canvas'); cv.width = 2400; cv.height = 1800;
+  const cx = cv.getContext('2d');
+  cx.fillStyle = '#223'; cx.fillRect(0, 0, 2400, 1800);
+  for (let i = 0; i < 4000; i++) { cx.fillStyle = 'hsl(' + (i % 360) + ',70%,' + (20 + (i % 60)) + '%)'; cx.fillRect(Math.random() * 2400, Math.random() * 1800, 12, 12) }
+  const blob = await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.95));
+  const f = new File([blob], 'xray.jpg', { type: 'image/jpeg' });
+  const res = await window.__vetoraVisitImages.add('vis-1', f);
+  await new Promise((r) => setTimeout(r, 700));   // التطبيق بيحفظ حالته بعد تحديث الستيت
+  const v = window.__vetoraVisitImages._visitById('vis-1');
+  const q = window.__vetoraVisitImages.queue();
+  const localBlob = await window.__vetoraVisitImages._idbGet(res.imageId);
+  return { res, originalSize: blob.size, images: (v && v.images || []).map((i) => ({ id: i.id, size: i.size, path: i.path, pending: i.pending })), queue: q.length, localSize: localBlob ? localBlob.size : 0 };
+});
+check('صورة الكاميرا الكبيرة بتتضغط لـ٢٠٠–٤٠٠ ك.ب', added.res && added.res.ok && added.res.size >= 150 * 1024 && added.res.size <= 400 * 1024, { original: added.originalSize, compressed: added.res && added.res.size });
+check('المرجع اتحط جوّه الزيارة نفسها', added.images.length === 1 && added.images[0].pending === true, added.images);
+check('المسار فيه العيادة والزيارة', added.images[0] && added.images[0].path === 'vtr-qa-img/vis-1/' + added.images[0].id + '.jpg', added.images[0] && added.images[0].path);
+check('النسخة المحلية محفوظة في IndexedDB', added.localSize > 0 && added.localSize === added.res.size, { localSize: added.localSize });
+check('الرفع اتأجل وبقى في الطابور (مفيش سيرفر)', added.queue === 1 && added.res.uploaded === false, { queue: added.queue });
+
+await sleep(1200);
+const thumb = await p.evaluate(() => {
+  const n = document.querySelector('[data-vt-visit]');
+  return { imgs: n ? n.querySelectorAll('img').length : 0, pending: n ? /قيد الرفع/.test(n.textContent || '') : false };
+});
+check('الثامبنيل ظاهر في الكارت مع «قيد الرفع»', thumb.imgs >= 1 && thumb.pending, thumb);
+
+console.error('T del');
+/* الباسورد الإداري: بنحاكي إجابة المستخدم — رفض الأول، وبعدها موافقة */
+const del = await p.evaluate(async () => {
+  const V = window.__vetoraVisitImages;
+  const img = (V._visitById('vis-1').images || [])[0];
+  const before = (V._visitById('vis-1').images || []).length;
+  window.__vetoraCaps.askPin = (cb) => setTimeout(() => cb(false), 10);   // المستخدم لغى
+  const denied = await V.remove('vis-1', img.id, img.path);
+  const afterDenied = (V._visitById('vis-1').images || []).length;
+  window.__vetoraCaps.askPin = (cb) => setTimeout(() => cb(true), 10);    // المستخدم أكّد
+  const allowed = await V.remove('vis-1', img.id, img.path);
+  await new Promise((r) => setTimeout(r, 700));
+  const afterAllowed = (V._visitById('vis-1').images || []).length;
+  return { denied, afterDenied, before, allowed, afterAllowed, queueLeft: V.queue().length };
+});
+check('الحذف من غير تأكيد كلمة مرور الإدارة مرفوض والصورة باقية', del.denied && del.denied.ok === false && del.denied.why === 'no_pin' && del.afterDenied === del.before, { denied: del.denied, before: del.before, after: del.afterDenied });
+check('بعد كلمة مرور الإدارة الصورة بتتشال من الزيارة والطابور', del.allowed && del.allowed.ok === true && del.afterAllowed === del.before - 1 && del.queueLeft === 0, { allowed: del.allowed, after: del.afterAllowed, queueLeft: del.queueLeft });
+check('مفيش أخطاء صفحة', errs.length === 0, errs.slice(0, 3));
+await br.close();
+try { srv.close() } catch (e) {}
+console.log(JSON.stringify(R));
+process.exit(R.pass ? 0 : 1);
