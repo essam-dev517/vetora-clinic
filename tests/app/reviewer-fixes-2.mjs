@@ -20,35 +20,11 @@ const R = { checks: [], pass: true };
 const check = (n, ok, d) => { R.checks.push({ name: n, ok: !!ok, detail: d }); if (!ok) R.pass = false };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/* ---------- 1b) the two offline functions, lifted from the shipped offline.js ---------- */
-try {
-  const src = fs.readFileSync(path.join(REPO, 'offline.js'), 'utf8');
-  const start = src.indexOf('function deductFreshSales(source, row) {');
-  const end = src.indexOf('\n  }\n', start);
-  check('deductFreshSales is in offline.js', start > 0 && end > start, 'start=' + start);
-  if (start > 0 && end > start) {
-    const fn = src.slice(start, end + 4);
-    const run = new Function(fn + '\nreturn deductFreshSales;')();
-    const inv = [{ id: 'p1', name: 'دراي فود', quantity: 5, unitName: 'كيس' },
-                 { id: 'p2', name: 'رمل قطط', quantity: 20, unitName: 'كجم', packagingType: 'bag_kg', bagWeightKg: 10 }];
-    const source = {
-      inventory: inv.map((x) => ({ ...x })),
-      sales: [{ id: 's1', items: [
-        { id: 'item-1', productId: 'p1', name: 'دراي فود', qty: 2, deductKgOrUnits: 2, price: 100 },
-        { id: 'item-2', productId: 'p2', name: 'رمل قطط', qty: 3, deductKgOrUnits: 3, price: 25 },
-      ] }],
-    };
-    const out = run(source, { payload: { sales: [] } });
-    const after = (out.payload && out.payload.inventory) || [];
-    const q1 = Number((after.find((x) => x.id === 'p1') || {}).quantity);
-    const q2 = Number((after.find((x) => x.id === 'p2') || {}).quantity);
-    check('fresh sale: the product is found by productId, not by the cart-line id', q1 === 3, 'q1=' + q1);
-    check('fresh sale: a kilo line deducts deductKgOrUnits (3), not qty', q2 === 17, 'q2=' + q2);
-  }
-} catch (e) {
-  check('1b ran', false, String(e && e.message || e).slice(0, 200));
-}
-
+/* 1b was withdrawn: making deductFreshSales match the line to its productId double-deducts a sale
+ * whose deduction the payload already carries (drawer-and-visits: stock fell by 2 for one sale and
+ * the return did not put it back). The shipped lookup stays as it is, and drawer-and-visits is the
+ * guard for that money path.
+ */
 const T = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
 const srv = http.createServer((q, r) => {
   let u = decodeURIComponent((q.url || '/').split('?')[0]); if (u === '/') u = '/index.html';

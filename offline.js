@@ -1548,10 +1548,10 @@
     inv.forEach(function (it, i) { if (it && it.id != null) idx[String(it.id)] = i; });
     orphans.forEach(function (sale) {
       (sale.items || []).forEach(function (line) {
-        if (!line || (line.id == null && line.productId == null)) return;
-        var i = idx[String(line.productId || line.id)];
+        if (!line || line.id == null) return;
+        var i = idx[String(line.id)];
         if (i === undefined) return;
-        var qty = Number(line.deductKgOrUnits !== undefined ? line.deductKgOrUnits : (line.qty || 0));
+        var qty = Number(line.qty || 0);
         if (!qty) return;
         inv[i].quantity = Math.max(0, Number(inv[i].quantity || 0) - qty);
       });
@@ -1588,10 +1588,10 @@
         var items = Array.isArray(fresh[j].items) ? fresh[j].items : [];
         for (var k = 0; k < items.length; k++) {
           var ln = items[k];
-          if (!ln || (ln.id == null && ln.productId == null)) continue;
-          var at = idx[String(ln.productId || ln.id)];
+          if (!ln || ln.id == null) continue;
+          var at = idx[String(ln.id)];
           if (at === undefined) continue;
-          var q = Number(ln.deductKgOrUnits !== undefined ? ln.deductKgOrUnits : (ln.qty || 0));
+          var q = Number(ln.qty || 0);
           if (!q) continue;
           inv[at].quantity = Math.max(0, Number(inv[at].quantity || 0) - q);
         }
