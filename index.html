@@ -30384,7 +30384,7 @@ function __animalsIndex({
                                         ? o.jsx("button", {
                                             onClick: () => {
                                               try {
-                                                if (window.__vetoraReceiptShare) window.__vetoraReceiptShare(cur.c, null);
+                                                if (window.__vetoraReceiptShare) window.__vetoraReceiptShare(__rcptOf(cur.c, v), null);
                                               } catch (__e) {}
                                             },
                                             className:
@@ -31022,7 +31022,7 @@ function _b({
       );
       return out;
     },
-    __rcpt = (CL, V) => {
+    __rcptOf = (CL, V) => {
       const IT0 = __items(V).map((x) => ({
           name: x.name,
           qty: x.qty || 1,
@@ -31033,17 +31033,21 @@ function _b({
           IT0.length > 1 ? IT0.filter((x) => x.price > 0 || x !== IT0[0]) : IT0;
       const TOT = IT.reduce((a, x) => a + x.price * x.qty, 0),
         REM = Number(V.remainingAmount || 0);
-      setRc({
+      return {
         invoiceNum: V.invoiceNum || V.remainingSaleNum || "زيارة",
         date: V.date,
         time: V.time,
         clientName: CL.name,
+        clientId: CL.id,
         items: IT,
         total: Number(V.serviceCost) || TOT,
         paid: Math.max(0, (Number(V.serviceCost) || TOT) - REM),
         remaining: REM,
         paymentMethod: V.paymentMethod || "كاش",
-      });
+      };
+    },
+    __rcpt = (CL, V) => {
+      setRc(__rcptOf(CL, V));
     },
     __testsOf = (V) => {
       const TP = (V && V.testPrices) || {};
@@ -31843,7 +31847,7 @@ function _b({
                                                 o.jsx("button", {
                                                   onClick: () => {
                                                     try {
-                                                      if (window.__vetoraReceiptShare) window.__vetoraReceiptShare(T, null);
+                                                      if (window.__vetoraReceiptShare) window.__vetoraReceiptShare(__rcptOf(T, V), null);
                                                     } catch (__e) {}
                                                   },
                                                   className:
@@ -33858,6 +33862,18 @@ function Nb({
             ),
           );
           r((Tt) => [__pay, ...Tt]);
+          Y > 0 &&
+            __mvAdd([
+              {
+                type: "supplier_payment",
+                method: __mvMethod(f.paymentSource || "درج الكاش"),
+                amount: Y,
+                refKind: "payable",
+                refId: __pid,
+                refLabel: __pay.supplierName,
+                date: u,
+              },
+            ]);
           f.paymentStatus !== "credit" &&
             Y > 0 &&
             f.paymentSource === "إنستاباي" &&
@@ -33964,6 +33980,18 @@ function Nb({
         by: String((__staffWho() || {}).name || ""),
         byId: String((__staffWho() || {}).id || ""),
       };
+      Y > 0 &&
+        __mvAdd([
+          {
+            type: "supplier_payment",
+            method: __mvMethod(f.paymentSource || "درج الكاش"),
+            amount: Y,
+            refKind: "payable",
+            refId: xe,
+            refLabel: Jr.supplierName,
+            date: u,
+          },
+        ]);
       (r((Tt) => [Jr, ...Tt]),
         a(
           "إضافة بضاعة للمخزن",
@@ -35784,6 +35812,18 @@ function jb({
                 ]
               : [],
         };
+      k > 0 &&
+        __mvAdd([
+          {
+            type: "supplier_payment",
+            method: __mvMethod(y.source || "درج الكاش"),
+            amount: k,
+            refKind: "payable",
+            refId: N.id,
+            refLabel: N.supplierName,
+            date: i,
+          },
+        ]);
       (e((T) => [N, ...T]),
         g(!1),
         b({
