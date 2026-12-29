@@ -267,7 +267,7 @@
       SPECIES.forEach(function(s) {
         var b = document.createElement("button");
         b.type = "button";
-        b.textContent = s + (s === current ? " ✓" : "");
+        b.textContent = s;
         b.style.cssText = "display:block;width:100%;text-align:start;margin:3px 0;padding:7px 9px;border-radius:9px;border:1px solid " + (s === current ? "#F59E0B" : "#1E498A") + ";background:#07182F;color:#E6F1FF;font:800 12px system-ui;cursor:pointer";
         b.onclick = function(e) {
           e.preventDefault();

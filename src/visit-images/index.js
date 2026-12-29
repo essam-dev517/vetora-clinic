@@ -318,7 +318,7 @@
           if (!f) return;
           add.disabled = true; add.textContent = 'بنضغط الصورة…';
           var r = await add(visitId, f, kind);
-          add.disabled = false; add.textContent = r.ok ? (r.uploaded ? 'تم الرفع ✓' : 'اتحفظت — هتترفع لما النت يرجع') : 'مش قدرت أضيف الصورة';
+          add.disabled = false; add.textContent = r.ok ? (r.uploaded ? 'تم الرفع' : 'اتحفظت — هتترفع لما النت يرجع') : 'مش قدرت أضيف الصورة';
           el.setAttribute('data-vt-ready', '0');
           setTimeout(function () { mount(el) }, 900);
         };

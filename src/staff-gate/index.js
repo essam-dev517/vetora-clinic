@@ -227,7 +227,7 @@ function chrome(){
     var o=document.createElement("button");
     o.id="vm-owner";
     o.setAttribute("dir","rtl");
-    o.textContent="وضع المالك 🔒";
+    o.textContent="وضع المالك";
     o.style.cssText="position:fixed;bottom:"+bottom+";left:14px;z-index:99997;background:#0b2447;color:#7CC7FF;border:1px solid #1E498A;border-radius:10px;padding:7px 11px;font:800 11px system-ui;cursor:pointer;opacity:.95";
     o.onclick=unlockPrompt;
     document.body.appendChild(o);

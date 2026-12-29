@@ -63,9 +63,23 @@ await new Promise((r) => setTimeout(r, 2500));
 
 /* رقم الدعم بيتحط من الشاشة (نفس مسار v110)، مش بالكتابة في التخزين: الشاشة بتحدّث
    البروفايل اللي في الذاكرة، واللي بيتحفظ بعد كده هو اللي بيتقاس هنا */
-await p.evaluate(() => {
-  try { window.__vetoraSetProfile({ supportPhone: { phone: '201014450201', at: new Date().toISOString() } }) } catch (e) {}
+/* الشاشة لازم تكون جاهزة قبل ما نضبط الرقم: في الجدول الكامل التحميل بياخد أطول،
+   وكان الـ try/catch بياكل الخطأ فالتشيك اللي بعده بيفشل من غير ما يقول ليه.
+   بنستنى الـ setter والـ outbound، وبنعيد الضبط لو التحميل كتب فوقه، وبنسجّل السبب. */
+const setRes = await p.evaluate(async () => {
+  const waitFor = async (fn, ms) => { const until = Date.now() + ms; while (Date.now() < until) { if (fn()) return true; await new Promise((r) => setTimeout(r, 100)); } return false };
+  const ready = await waitFor(() => typeof window.__vetoraSetProfile === 'function' && window.__vetoraOffline && typeof window.__vetoraOffline.outbound === 'function', 15000);
+  const set = () => window.__vetoraSetProfile({ supportPhone: { phone: '201014450201', at: new Date().toISOString() } });
+  if (ready) set();
+  const readBack = () => {
+    try { const sh = window.__vetoraOffline.outbound('shared') || {}; return (sh.clinicProfile && sh.clinicProfile.supportPhone) || null } catch (e) { return null }
+  };
+  let got = ready ? readBack() : null;
+  let retried = false;
+  if (ready && (!got || got.phone !== '201014450201')) { retried = true; set(); await new Promise((r) => setTimeout(r, 600)); got = readBack() }
+  return { ready, retried, got, hasSetter: typeof window.__vetoraSetProfile === 'function' };
 });
+check('شاشة رقم الدعم بقت جاهزة قبل الضبط (مفيش سباق صامت)', setRes.ready === true && !!setRes.got, JSON.stringify(setRes));
 await new Promise((r) => setTimeout(r, 700));
 
 const built = await p.evaluate(() => {

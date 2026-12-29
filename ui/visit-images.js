@@ -336,7 +336,7 @@
             add2.textContent = "بنضغط الصورة…";
             var r = await add2(visitId, f, kind);
             add2.disabled = false;
-            add2.textContent = r.ok ? r.uploaded ? "تم الرفع ✓" : "اتحفظت — هتترفع لما النت يرجع" : "مش قدرت أضيف الصورة";
+            add2.textContent = r.ok ? r.uploaded ? "تم الرفع" : "اتحفظت — هتترفع لما النت يرجع" : "مش قدرت أضيف الصورة";
             el.setAttribute("data-vt-ready", "0");
             setTimeout(function() {
               mount2(el);
