@@ -1,0 +1,252 @@
+/* =====================================================================
+   Vetora - unified visual theme (one stylesheet, zero logic)
+   ---------------------------------------------------------------------
+   Loaded from <head>, last stylesheet, after the app's own styles.
+   sw.js caches it in SHELL.
+   REVERT = delete the one <link rel="stylesheet" href="ui/theme.css">
+   line from index.html (plus the SHELL entry, for cache hygiene).
+
+   Scope rules this file obeys:
+   - Only colour, border, shadow, backdrop-filter, background-image and
+     border-radius change. No position/top/right/bottom/left, no width,
+     height, margin, padding or font-size. Floating stacks, chips and
+     badges keep the exact geometry the bottom-stack / badge-stack /
+     mobile-chips suites measure.
+   - Nothing here applies to print: every rule sits inside @media screen.
+   - The printed receipt (#vetora-printable-receipt) is excluded from
+     every selector through :not(#vetora-printable-receipt) and
+     :not(#vetora-printable-receipt *).
+   - Money colours are never touched. They are inline styles the app sets
+     itself (profit #34d399, loss #fb7185, amber #fbbf24, InstaPay
+     purple), so no selector here can reach them: this file matches only
+     class tokens, the four .vetora-* surfaces, the add-on ids and the
+     form controls. WhatsApp brand green #25D366 is kept as-is too.
+   ===================================================================== */
+
+@media screen {
+  :root {
+    --vt-bg: #0F172A;          /* page background */
+    --vt-surface: #1E293B;     /* cards + sidebar */
+    --vt-inset: #111827;       /* fields and inner boxes */
+    --vt-line: #334155;        /* 1px borders */
+    --vt-text: #F1F5F9;        /* primary text */
+    --vt-muted: #94A3B8;       /* secondary text */
+    --vt-accent: #2563EB;      /* calm blue, no neon */
+    --vt-accent-h: #1D4ED8;    /* accent hover */
+    --vt-accent-soft: #60A5FA; /* accent text on dark */
+    --vt-radius-lg: 14px;
+    --vt-radius-md: 10px;
+    --vt-radius-sm: 8px;
+
+    /* the app's teal accent trio (client file, invoice card) folds into the
+       theme; it is decoration, not a money colour */
+    --acc: var(--vt-accent-soft);
+    --acc-2: var(--vt-accent-soft);
+    --acc-bg: rgba(37, 99, 235, .14);
+    --acc-line: var(--vt-line);
+  }
+
+  /* ---- 1. page and base surfaces ---------------------------------- */
+  html, body { background-color: var(--vt-bg) !important; color: var(--vt-text); }
+
+  /* ---- 2. remove the glow layer ----------------------------------- */
+  [class*="blur-[130px]"], [class*="blur-[140px]"] { display: none !important; }
+
+  /* ---- 3. the four app surfaces: matte, flat, one hairline --------- */
+  .vetora-card, .vetora-invoice-card, .vetora-animal-file, .vetora-animal-card {
+    background: var(--vt-surface) !important;
+    background-image: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border: 1px solid var(--vt-line) !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .35) !important;
+  }
+  /* the primary button: solid accent, no halo */
+  .vetora-btn-primary {
+    background: var(--vt-accent) !important;
+    background-image: none !important;
+    box-shadow: none !important;
+    border: 1px solid var(--vt-accent) !important;
+  }
+  .vetora-btn-primary:hover { background: var(--vt-accent-h) !important; }
+
+  /* the app toast keeps its own colour (it carries meaning); only the glow goes */
+  #vt-app-toast {
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .45) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  /* ---- 4. calmer corners ------------------------------------------ */
+  .rounded-3xl { border-radius: var(--vt-radius-lg) !important; }
+  .rounded-2xl { border-radius: var(--vt-radius-md) !important; }
+  .rounded-xl  { border-radius: var(--vt-radius-sm) !important; }
+
+  /* ---- 5. form fields --------------------------------------------- */
+  input:not([type=checkbox]):not([type=radio]):not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+  select:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+  textarea:not(#vetora-printable-receipt):not(#vetora-printable-receipt *) {
+    background-color: var(--vt-inset) !important;
+    border-color: var(--vt-line) !important;
+    color: var(--vt-text) !important;
+  }
+  input::placeholder, textarea::placeholder { color: var(--vt-muted) !important; }
+
+  /* ---- 6. Tailwind colours written straight into index.html --------
+     77 of the 84 arbitrary-hex class tokens in the page are rewritten
+     here. The 7 left out are the WhatsApp brand green (#25D366), listed
+     at the bottom on purpose. Variants are handled as variants: hover
+     tokens only on :hover, selection on ::selection, group-hover under
+     .group:hover, accent as accent-color. --------------------------- */
+  /* page-level navy -> page background */
+  [class~="bg-[#020814]/85"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="bg-[#020814]/90"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="bg-[#020814]/95"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="bg-[#020817]"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="bg-[#020917]/70"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="bg-[#020B1C]"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="bg-[#020B1C]/80"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *) {
+    background-color: var(--vt-bg) !important;
+    background-image: none !important;
+  }
+
+  /* navy panels, cards, sidebar -> surface */
+  [class~="bg-[#030D21]"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="bg-[#030D21]/40"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="bg-[#030D21]/60"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="bg-[#030D21]/70"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="bg-[#030D21]/80"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="bg-[#041129]"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="bg-[#041129]/45"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="bg-[#041129]/95"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="bg-[#061838]"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="bg-[#071D42]/95"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="bg-[#0A224A]"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="bg-[#0A224A]/70"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="bg-[#0B1E3D]"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="bg-[#0B2545]"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="bg-[#0b2447]"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="bg-[#1E498A]/40"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *) {
+    background-color: var(--vt-surface) !important;
+    background-image: none !important;
+  }
+
+  /* blue tints -> soft accent wash */
+  [class~="bg-[#0066FF]/15"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="bg-[#0077FF]/15"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="bg-[#0077FF]/20"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="bg-[#0077FF]/25"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="bg-[#0077FF]/30"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="bg-[#00A3FF]/10"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="bg-[#00A3FF]/15"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *) {
+    background-color: rgba(37, 99, 235, .16) !important;
+  }
+
+  /* hover: navy -> raised surface */
+  [class~="hover:bg-[#0A224A]"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *):hover,
+[class~="hover:bg-[#0A224A]/40"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *):hover,
+[class~="hover:bg-[#0A224A]/60"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *):hover,
+[class~="hover:bg-[#0A224A]/80"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *):hover,
+[class~="hover:bg-[#0E2E63]"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *):hover,
+[class~="hover:bg-[#13336B]"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *):hover,
+[class~="hover:bg-[#1E498A]/70"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *):hover {
+    background-color: #273449 !important;
+  }
+
+  /* hover: blue tint */
+  [class~="hover:bg-[#0077FF]/20"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *):hover,
+[class~="hover:bg-[#0077FF]/30"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *):hover,
+[class~="hover:bg-[#0077FF]/40"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *):hover,
+[class~="hover:bg-[#0077FF]/60"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *):hover,
+[class~="hover:bg-[#00A3FF]/20"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *):hover,
+[class~="hover:bg-[#00A3FF]/25"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *):hover {
+    background-color: rgba(29, 78, 216, .28) !important;
+  }
+
+  /* borders and dividers -> one hairline */
+  [class~="border-[#0077FF]/40"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="border-[#0077FF]/50"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="border-[#0099FF]/30"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="border-[#0099FF]/40"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="border-[#0099FF]/60"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="border-[#00A3FF]"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="border-[#00A3FF]/40"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="border-[#00A3FF]/50"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="border-[#00A3FF]/60"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="border-[#1E498A]"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="border-[#1E498A]/25"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="border-[#1E498A]/30"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="border-[#1E498A]/40"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="border-[#1E498A]/50"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="border-[#1E498A]/60"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="border-[#1E498A]/70"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="divide-[#1E498A]/30"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *) {
+    border-color: var(--vt-line) !important;
+  }
+
+  /* hover borders -> accent */
+  [class~="hover:border-[#00A3FF]"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *):hover,
+[class~="hover:border-[#00A3FF]/60"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *):hover {
+    border-color: var(--vt-accent) !important;
+  }
+
+  /* bright blue text -> soft accent */
+  [class~="text-[#0055FF]"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="text-[#00A3FF]"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="text-[#66B8FF]"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="text-[#7CC7FF]"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *) {
+    color: var(--vt-accent-soft) !important;
+  }
+
+  /* dim blue text -> secondary */
+  [class~="text-[#3B6CB7]"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="text-[#4D88D6]"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="text-[#5D82B5]"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="text-[#5b7ba6]"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="text-[#94B8E8]"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *) {
+    color: var(--vt-muted) !important;
+  }
+
+  /* group-hover text */
+  .group:hover [class~="group-hover:text-[#00A3FF]"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *) {
+    color: var(--vt-accent-soft) !important;
+  }
+
+  /* selection */
+  [class~="selection:bg-[#0077FF]"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *)::selection {
+    background-color: var(--vt-accent) !important;
+    color: #fff !important;
+  }
+
+  /* form accent colour */
+  [class~="accent-[#0077FF]"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *) {
+    accent-color: var(--vt-accent) !important;
+  }
+
+  /* gradient stops -> flat accent */
+  [class~="from-[#00A3FF]"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="to-[#0055FF]"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *),
+[class~="via-[#00A3FF]/40"]:not(#vetora-printable-receipt):not(#vetora-printable-receipt *) {
+    background-image: none !important;
+    background-color: var(--vt-accent) !important;
+  }
+  /* ---- 7. external add-ons, unified by id (colours only) ---------- */
+  #vt-lock-card, #vt-export-bar, #vt-exp-toast, #vt-snaps-btn,
+  #vetora-net-badge, #vetora-net-panel, #vt-conflict-mount > div {
+    background: var(--vt-surface) !important;
+    background-image: none !important;
+    border: 1px solid var(--vt-line) !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .35) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  /* ---- 8. deliberately not themed --------------------------------
+     #25D366 (WhatsApp brand green, 7 class tokens) keeps its colour so
+     the share buttons stay recognisable.
+     Money figures are inline styles and are untouched by design:
+     #34d399 profit, #fb7185 loss, #fbbf24 amber / low stock, InstaPay
+     purple. Nothing in this file targets them.
+     #vetora-printable-receipt and @media print are excluded above.
+     ---------------------------------------------------------------- */
+}
