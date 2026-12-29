@@ -90,6 +90,12 @@
      glyph, so the sidebar reads as one weight. ---------------------- */
   aside nav svg { stroke-width: 1.6px !important; }
 
+  /* ---- 3c. inline status icons that replaced the text emoji -------
+     The svg carries its own width/height attributes, so this only sets
+     alignment and the gap to the word it follows. -------------------- */
+  .vt-ic { display: inline-block; vertical-align: -2px; margin-inline-start: 3px; flex: none; }
+  .vt-ic-sm { vertical-align: -1px; margin-inline-start: 2px; }
+
   /* ---- 4. calmer corners ------------------------------------------ */
   .rounded-3xl { border-radius: var(--vt-radius-lg) !important; }
   .rounded-2xl { border-radius: var(--vt-radius-md) !important; }

@@ -23072,7 +23072,7 @@ function yb() {
       if (!__others.length)
         return void Be("مفيش أجهزة تانية داخلة على الورشة", "info");
       Xr(
-        "تسجيل خروج الأجهزة التانية 🔒",
+        "تسجيل خروج الأجهزة التانية",
         "عشان محدش يفضل داخل على بيانات الورشة من جهاز مش بتاعك",
         () => {
           try {
@@ -23100,7 +23100,7 @@ function yb() {
         return;
       }
       Xr(
-        "فتح صفحة المبيعات والتقارير 🔒",
+        "فتح صفحة المبيعات والتقارير",
         "صفحة المبيعات محمية بكلمة مرور الإدارة لحماية خصوصية الإيرادات والأرباح",
         () => {
           (v(!0), e("sales"));
@@ -23554,7 +23554,7 @@ function yb() {
                 onClick: () => {
                   a
                     ? Xr(
-                        "المزامنة السحابية والأمان 🔒",
+                        "المزامنة السحابية والأمان",
                         "أدخل كلمة مرور الإدارة لفتح الإعدادات",
                         () => x(!0),
                       )
@@ -23743,7 +23743,7 @@ function yb() {
               },
               onUnlockSales: () =>
                 Xr(
-                  "فتح صفحة المبيعات والتقارير 🔒",
+                  "فتح صفحة المبيعات والتقارير",
                   "أدخل كلمة المرور لعرض إجمالي المبيعات والفواتير",
                   () => v(!0),
                 ),
@@ -24456,7 +24456,7 @@ function vb({
               ? o.jsxs("button", {
                   onClick: () =>
                     s(
-                      "نهاية اليوم (تقفيل الدرج) 🔒",
+                      "نهاية اليوم (تقفيل الدرج)",
                       "أدخل كلمة مرور الإدارة لمطابقة الكاش الفعلي وإغلاق وردية اليوم",
                       () => {
                         (h(""), b(!0));
@@ -24472,7 +24472,7 @@ function vb({
               : o.jsxs("button", {
                   onClick: () =>
                     s(
-                      "بداية اليوم (فتح الوردية) 🔒",
+                      "بداية اليوم (فتح الوردية)",
                       "أدخل كلمة مرور الإدارة لتسجيل رصيد الدرج الافتتاحي وبدء اليوم",
                       () => g(!0),
                     ),
@@ -24521,7 +24521,7 @@ function vb({
               }),
               o.jsx("p", {
                 className: "font-extrabold text-white text-sm",
-                children: "المبيعات والتقارير 🔒",
+                children: ["المبيعات والتقارير ", o.jsx("svg",{width:14,height:14,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:"1.6",strokeLinecap:"round",strokeLinejoin:"round",className:"vt-ic",children:[o.jsx("rect",{width:"18",height:"11",x:"3",y:"11",rx:"2",ry:"2"}),o.jsx("path",{d:"M7 11V7a5 5 0 0 1 10 0v4"})]})],
               }),
               o.jsx("p", {
                 className: "text-xs text-[#94B8E8] mt-0.5",
@@ -24935,7 +24935,7 @@ function vb({
                                 children: (function () {
                                   if (p.actualCash === null || p.actualCash === undefined) return "من غير عدّ كاش";
                                   var __df = Number(p.diff || 0);
-                                  if (__df === 0) return "مظبوط ✓";
+                                  if (__df === 0) return "مظبوط";
                                   return (__df > 0 ? "زيادة +" : "عجز ") + R(__df);
                                 })(),
                               }),
@@ -26718,7 +26718,7 @@ function __ReorderList({ inventory: inv = [], onPick: pick }) {
       rows.length === 0
         ? o.jsx("p", {
             className: "text-center text-sm text-[#94B8E8] py-6",
-            children: "كل الأصناف فوق الحد الأدنى ✓",
+            children: ["كل الأصناف فوق الحد الأدنى ", o.jsx("svg",{width:13,height:13,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:"1.6",strokeLinecap:"round",strokeLinejoin:"round",className:"vt-ic vt-ic-sm",children:o.jsx("path",{d:"M20 6 9 17l-5-5"})})],
           })
         : o.jsx("div", {
             className: "grid grid-cols-1 md:grid-cols-2 gap-2.5",
@@ -27583,7 +27583,7 @@ function wb({
         }),
         o.jsx("h2", {
           className: "text-xl font-black text-white",
-          children: "صفحة المبيعات والتقارير مقفلة 🔒",
+          children: ["صفحة المبيعات والتقارير مقفلة ", o.jsx("svg",{width:14,height:14,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:"1.6",strokeLinecap:"round",strokeLinejoin:"round",className:"vt-ic",children:[o.jsx("rect",{width:"18",height:"11",x:"3",y:"11",rx:"2",ry:"2"}),o.jsx("path",{d:"M7 11V7a5 5 0 0 1 10 0v4"})]})],
         }),
         o.jsx("p", {
           className: "text-sm text-[#94B8E8] leading-relaxed",
@@ -28986,7 +28986,7 @@ function wb({
                           : "text-[11px] font-bold text-emerald-300",
                         children: owed.length
                           ? `فاضل حسابات: ${owed.length} مورد`
-                          : "كل الموردين في السجل خدوا فلوسهم ✓",
+                          : ["كل الموردين في السجل خدوا فلوسهم ", o.jsx("svg",{width:13,height:13,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:"1.6",strokeLinecap:"round",strokeLinejoin:"round",className:"vt-ic vt-ic-sm",children:o.jsx("path",{d:"M20 6 9 17l-5-5"})})],
                       }),
                     ],
                   }),
@@ -29069,7 +29069,7 @@ function wb({
                                             className:
                                               "px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 font-extrabold whitespace-nowrap",
                                             children: [
-                                              "خالص ✓",
+                                              ["خالص ", o.jsx("svg",{width:13,height:13,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:"1.6",strokeLinecap:"round",strokeLinejoin:"round",className:"vt-ic vt-ic-sm",children:o.jsx("path",{d:"M20 6 9 17l-5-5"})})],
                                               r.st.visa
                                                 ? " • فيزا: " + R(r.st.visa)
                                                 : "",
@@ -29179,7 +29179,7 @@ function wb({
                                           className:
                                             "px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 font-extrabold whitespace-nowrap",
                                           children: [
-                                            "خالص ✓",
+                                            ["خالص ", o.jsx("svg",{width:13,height:13,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:"1.6",strokeLinecap:"round",strokeLinejoin:"round",className:"vt-ic vt-ic-sm",children:o.jsx("path",{d:"M20 6 9 17l-5-5"})})],
                                             st.visa
                                               ? " • فيزا: " + R(st.visa)
                                               : "",
@@ -33699,7 +33699,7 @@ function kb({
                                 ? o.jsx("span", {
                                     className:
                                       "px-3.5 py-2 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-bold inline-block",
-                                    children: "تم الإرسال للكاشير ✓",
+                                    children: ["تم الإرسال للكاشير ", o.jsx("svg",{width:13,height:13,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:"1.6",strokeLinecap:"round",strokeLinejoin:"round",className:"vt-ic vt-ic-sm",children:o.jsx("path",{d:"M20 6 9 17l-5-5"})})],
                                   })
                                 : o.jsx("button", {
                                     onClick: () => s(d),
@@ -34025,7 +34025,7 @@ function Nb({
     },
     X = (_) => {
       i(
-        `تعديل صنف "${_.name}" 🔒`,
+        `تعديل صنف "${_.name}"`,
         "تعديل الكمية أو الأسعار أو المبلغ المدفوع للمورد محمي بكلمة مرور الإدارة وسيتم تسجيله في سجل الرقابة",
         () => {
           (k(_),
@@ -34754,7 +34754,7 @@ function Nb({
                                               o.jsx("span", {
                                                 className:
                                                   "px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold",
-                                                children: "خالص ✓",
+                                                children: ["خالص ", o.jsx("svg",{width:13,height:13,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:"1.6",strokeLinecap:"round",strokeLinejoin:"round",className:"vt-ic vt-ic-sm",children:o.jsx("path",{d:"M20 6 9 17l-5-5"})})],
                                               }),
                                               _.paidAmount > 0 &&
                                                 o.jsxs("span", {
@@ -35293,7 +35293,7 @@ function Nb({
                   o.jsx("div", {
                     className: "grid grid-cols-3 gap-2",
                     children: [
-                      { id: "full", label: "خالص بالكامل ✓" },
+                      { id: "full", label: "خالص بالكامل" },
                       { id: "partial", label: "دفعنا جزء وعلينا باقي" },
                       { id: "credit", label: "آجل (علينا كله)" },
                     ].map((_) =>
@@ -35878,7 +35878,7 @@ function jb({
           w.length === 0
             ? o.jsx("p", {
                 className: "text-center text-sm text-[#94B8E8] py-8",
-                children: "لا توجد أي مديونيات مستحقة عليك حالياً ✓",
+                children: ["لا توجد أي مديونيات مستحقة عليك حالياً ", o.jsx("svg",{width:13,height:13,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:"1.6",strokeLinecap:"round",strokeLinejoin:"round",className:"vt-ic vt-ic-sm",children:o.jsx("path",{d:"M20 6 9 17l-5-5"})})],
               })
             : o.jsx("div", {
                 className: "grid grid-cols-1 md:grid-cols-2 gap-4",
@@ -36115,7 +36115,7 @@ function jb({
                           o.jsxs("span", {
                             className:
                               "px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 font-bold inline-block",
-                            children: ["خالص (", R(v.totalAmount), ") ✓"],
+                            children: ["خالص (", R(v.totalAmount), ") ", o.jsx("svg",{width:13,height:13,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:"1.6",strokeLinecap:"round",strokeLinejoin:"round",className:"vt-ic vt-ic-sm",children:o.jsx("path",{d:"M20 6 9 17l-5-5"})})],
                           }),
                           o.jsx("span", {
                             className:
@@ -36423,7 +36423,7 @@ function Sb({
         s(`تم إرجاع ${c.name} للنشاط`));
     },
     __del = (c) => {
-      __pin("حذف موظف 🔒", `أدخل كلمة مرور الإدارة لحذف ${c.name}`, () => {
+      __pin("حذف موظف", `أدخل كلمة مرور الإدارة لحذف ${c.name}`, () => {
         /* history keeps the person's name: a sale, a refund or an attendance day means the row
            goes inactive with its code revoked instead of disappearing */
         const __attRows = (function () {
@@ -36481,7 +36481,7 @@ function Sb({
     [__edErr, __setEdErr] = E.useState(""),
     __openEdit = (c) =>
       __pin(
-        "تعديل موظف 🔒",
+        "تعديل موظف",
         "أدخل كلمة مرور الإدارة لتعديل بيانات " + c.name,
         () => {
           (__setEdErr(""),
