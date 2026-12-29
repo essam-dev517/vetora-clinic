@@ -32,6 +32,7 @@ const ENTRIES = [
   { in: 'src/client-link/index.js', out: 'ui/client-link.js' },
   { in: 'src/clients-core/index.js', out: 'ui/clients-core.js' },
   { in: 'src/visit-images/index.js', out: 'ui/visit-images.js' },
+  { in: 'src/case-flow/index.js', out: 'ui/case-flow.js' },
   { in: 'src/clinic-device/index.js', out: 'ui/clinic-device.js' },
   { in: 'src/first-run/index.js', out: 'ui/first-run.js' },
   { in: 'src/expiry-panel/index.js', out: 'ui/expiry-panel.js' },
