@@ -108,11 +108,15 @@ const retry = await p.evaluate(async () => {
   const f = new File([blob], 'lost-response.jpg', { type: 'image/jpeg' });
   const real = window.fetch;
   window.fetch = async (u, o) => {
-    if (String(u).indexOf('/storage/v1/object/') >= 0 && (!o || o.method === 'POST')) {
+    const url = String(u);
+    if (url.indexOf('/storage/v1/object/sign/') >= 0) {
+      return new Response(JSON.stringify({ signedURL: '/object/sign/vetora-visits/x.jpg?token=qa' }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    if (url.indexOf('/storage/v1/object/') >= 0 && (!o || o.method === 'POST')) {
       const q = V.queue(); const last = q[q.length - 1] || {};
-      /* 409 للصورة الجديدة بس؛ الصورة القديمة اللي ردّها كان 503 تفضل في الطابور */
-      if (last.imageId && String(u).indexOf(String(last.imageId)) >= 0) {
-        return new Response('{"statusCode":"409","error":"Duplicate","message":"The resource already exists"}', { status: 409, headers: { 'content-type': 'application/json' } });
+      if (last.imageId && url.indexOf(String(last.imageId)) >= 0) {
+        /* إعادة رفع ملف موجود: الباكيت مالوش UPDATE policy، فالرد الحقيقي 400 جواه 403 RLS */
+        return new Response('{"statusCode":403,"error":"Unauthorized","message":"new row violates row-level security policy"}', { status: 400, headers: { 'content-type': 'application/json' } });
       }
       return new Response('{"error":"server"}', { status: 503, headers: { 'content-type': 'application/json' } });
     }
@@ -125,7 +129,7 @@ const retry = await p.evaluate(async () => {
   const q = V.queue();
   return { res, count: imgs.length, pending: imgs.map((x) => !!x.pending), queue: q.length, newStillQueued: q.some((x) => x && x.imageId === res.imageId) };
 });
-check('إعادة المحاولة بعد رد ضايع (409) بتتحسب نجاح: صورة واحدة زيادة ومش في الطابور', retry.res && retry.res.ok === true && retry.res.uploaded === true && retry.count === 2 && retry.pending[1] === false && retry.newStillQueued === false, retry);
+check('إعادة المحاولة بعد رد ضايع (RLS 403) بتتحسب نجاح: صورة واحدة زيادة ومش في الطابور', retry.res && retry.res.ok === true && retry.res.uploaded === true && retry.count === 2 && retry.pending[1] === false && retry.newStillQueued === false, retry);
 check('الصورة اللي الرد بتاعها رجع 503 لسه في الطابور وشارتها «قيد الرفع»', retry.pending[0] === true, retry.pending);
 
 /* ---------- الزيارة المنزلية: نفس الزر ونفس السلوك، والسجل بتاعها ---------- */
@@ -153,6 +157,31 @@ const homeAdd = await p.evaluate(async () => {
 });
 check('الصورة بتتحلق على الزيارة المنزلية نفسها مش على ملف العميل', homeAdd.res && homeAdd.res.ok && homeAdd.homeImages === 1 && homeAdd.clinicCountAfter === homeAdd.clinicCountBefore, homeAdd);
 check('مسار صورة الزيارة المنزلية فيه معرّف الزيارة المنزلية', /^vtr-qa-img\/hv-1\/img-/.test(String(homeAdd.homePath || '')), homeAdd.homePath);
+
+/* فشل حقيقي: الرفع بيقول RLS واللينك الموقّع كذلك مرفوض → لازم يفضل «قيد الرفع» ورسالة فشل،
+   مش يتحول لنجاح كاذب */
+const trueFail = await p.evaluate(async () => {
+  const V = window.__vetoraVisitImages;
+  const cv = document.createElement('canvas'); cv.width = 1400; cv.height = 1000;
+  const cx = cv.getContext('2d'); cx.fillStyle = '#444'; cx.fillRect(0, 0, 1400, 1000);
+  const blob = await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.9));
+  const f = new File([blob], 'true-fail.jpg', { type: 'image/jpeg' });
+  const real = window.fetch;
+  window.fetch = async (u, o) => {
+    const url = String(u);
+    if (url.indexOf('/storage/v1/object/sign/') >= 0) return new Response('{"error":"denied"}', { status: 403 });
+    if (url.indexOf('/storage/v1/object/') >= 0 && (!o || o.method === 'POST')) return new Response('{"statusCode":403,"message":"new row violates row-level security policy"}', { status: 400 });
+    return real.call(window, u, o);
+  };
+  let res;
+  try { res = await V.add('hv-1', f, 'home') } finally { window.fetch = real }
+  await new Promise((r) => setTimeout(r, 600));
+  const hv = JSON.parse(localStorage.getItem('vetora_home_visits_v1') || '[]')[0] || {};
+  const imgs = hv.images || [];
+  const last = imgs[imgs.length - 1] || {};
+  return { res, count: imgs.length, lastPending: !!last.pending, queued: V.queue().some((x) => x && x.imageId === res.imageId) };
+});
+check('الفشل الحقيقي (RLS + لينك مرفوض) بيتقال فشل ويفضل في الطابور مش نجاح كاذب', trueFail.res && trueFail.res.ok === true && trueFail.res.uploaded === false && trueFail.lastPending === true && trueFail.queued === true, trueFail);
 
 check('مفيش أخطاء صفحة', errs.length === 0, errs.slice(0, 3));
 await br.close();

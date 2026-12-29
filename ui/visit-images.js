@@ -428,8 +428,11 @@
             txt = await res.text();
           } catch (e) {
           }
-          already = res.status === 409 || /already exists|duplicate|resource already exists/i.test(txt);
-          if (!already) return { ok: false, why: "http_" + res.status };
+          var maybe = res.status === 409 || /already exists|duplicate|row-level security|rls|violates/i.test(txt);
+          if (!maybe) return { ok: false, why: "http_" + res.status, detail: txt.slice(0, 120) };
+          var probe = await signedUrl(item.path);
+          if (!probe) return { ok: false, why: "conflict_" + res.status, detail: txt.slice(0, 120) };
+          already = true;
         }
         dequeue2(item.imageId);
         markUploaded2(item.visitId, item.imageId, item.kind);

@@ -378,3 +378,18 @@ Function with the service key, like `client-page`), or add an owner-only policy 
 carries a role that distinguishes owner from staff.
 
 **Do not change the policy before that decision** — it would break the current single-account device.
+
+## A signed image URL keeps serving after the file is deleted
+
+**Found:** Dec 29, deploy-agent probe on a QA clinic, while adding visit images.
+
+The viewer asks Storage for a signed URL valid for one hour. Once a URL has been handed out (and
+cached at the CDN edge), deleting the object does not make that URL stop working: the image can stay
+viewable for up to the remaining lifetime of the link, even though the record no longer references it.
+
+Acceptable for now: the link is only ever handed to the browser that opened the page, it dies within
+the hour, and a deleted image is not an access-control problem, only a "it was still visible for a
+few minutes" one.
+
+**If it ever matters:** shorten the signed URL lifetime (5 minutes and refresh on open), or route
+reads through the Edge Function so every open is a fresh authorisation check.

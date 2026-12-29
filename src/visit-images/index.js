@@ -95,10 +95,15 @@
       if (!res.ok) {
         var txt = '';
         try { txt = await res.text() } catch (e) {}
-        /* الرد ممكن يضيع والملف يكون اترفع فعلاً: 409 أو «already exists» معناه إنه موجود
-           بنفس المسار — يعني نجح. من غير كده الصورة بتفضل في الطابور للأبد والشاشة بتقول فشل. */
-        already = res.status === 409 || /already exists|duplicate|resource already exists/i.test(txt);
-        if (!already) return { ok: false, why: 'http_' + res.status };
+        /* الرد ممكن يضيع والملف يكون اترفع فعلاً. الباكيت مالوش سياسة UPDATE، فإعادة الرفع
+           بترجع 400/403 «new row violates row-level security policy» أو 409 AlreadyExists —
+           وده مش فشل، ده معناه إن الملف موجود بالفعل في نفس المسار.
+           الحكم النهائي: بنطلب لينك موقّع لنفس المسار. لو طلع، الصورة موجودة ومرفوعة. */
+        var maybe = res.status === 409 || /already exists|duplicate|row-level security|rls|violates/i.test(txt);
+        if (!maybe) return { ok: false, why: 'http_' + res.status, detail: txt.slice(0, 120) };
+        var probe = await signedUrl(item.path);
+        if (!probe) return { ok: false, why: 'conflict_' + res.status, detail: txt.slice(0, 120) };
+        already = true;
       }
       dequeue(item.imageId);
       markUploaded(item.visitId, item.imageId, item.kind);
