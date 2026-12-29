@@ -83,6 +83,13 @@
     -webkit-backdrop-filter: none !important;
   }
 
+  /* ---- 3b. sidebar: one icon family, one weight --------------------
+     The nav rows are already lucide line icons at 16px; only the stroke
+     weight differs from the rest of the theme (lucide ships 2px). It
+     reaches every line icon in the nav, including the 14px amber status
+     glyph, so the sidebar reads as one weight. ---------------------- */
+  aside nav svg { stroke-width: 1.6px !important; }
+
   /* ---- 4. calmer corners ------------------------------------------ */
   .rounded-3xl { border-radius: var(--vt-radius-lg) !important; }
   .rounded-2xl { border-radius: var(--vt-radius-md) !important; }
