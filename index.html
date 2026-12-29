@@ -22783,9 +22783,15 @@ function yb() {
          عشان التطبيق ما يكتبش حالته القديمة فوقها */
       try { window.__vetoraSetClients = (fn) => C((prev) => (typeof fn === 'function' ? fn(prev || []) : prev)) } catch (e) {}
       try { window.__vetoraSetHomeVisits = (fn) => __setHv((prev) => (typeof fn === 'function' ? fn(prev || []) : prev)) } catch (e) {}
+      /* شاشة «الزيارات المنزلية» اتشالت وبقت من العميل (src/case-flow): البيع المرتبط بزيارة
+         محتاج نفس اللي كان الزرار بيعمله — نربط الزيارة ونروح الكاشير */
+      try { window.__vetoraSetHvLink = (v) => __setHvLink(v || null) } catch (e) {}
+      try { window.__vetoraGo = (tab) => e(String(tab || 'dashboard')) } catch (e) {}
       return () => { try { delete window.__vetoraSetProfile } catch (e) { window.__vetoraSetProfile = null }
         try { delete window.__vetoraSetClients } catch (e) { window.__vetoraSetClients = null }
-        try { delete window.__vetoraSetHomeVisits } catch (e) { window.__vetoraSetHomeVisits = null } };
+        try { delete window.__vetoraSetHomeVisits } catch (e) { window.__vetoraSetHomeVisits = null }
+        try { delete window.__vetoraSetHvLink } catch (e) { window.__vetoraSetHvLink = null }
+        try { delete window.__vetoraGo } catch (e) { window.__vetoraGo = null } };
     }, []),
     E.useEffect(() => {
       try {

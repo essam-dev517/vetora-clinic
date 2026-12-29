@@ -127,7 +127,30 @@
           var hv = homeFor(c);
           card.appendChild(el('div', 'font:800 12px system-ui;color:#CFE3FF;margin-top:10px', 'الزيارات المنزلية (' + hv.length + ')'));
           hv.forEach(function (h) {
-            card.appendChild(recordRow({ id: h.id, kind: 'home', title: String(h.kind || 'زيارة منزلية') + ' — ' + money(h.fee) + ' ج.م', meta: String(h.date || ''), sub: String(h.petName || '') + (h.method ? ' • ' + h.method : '') + (h.status === 'cancelled' ? ' • ملغاة' : '') }));
+            var row = recordRow({ id: h.id, kind: 'home', title: String(h.kind || 'زيارة منزلية') + ' — ' + money(h.fee) + ' ج.م', meta: String(h.date || ''), sub: String(h.petName || '') + (h.method ? ' • ' + h.method : '') + (h.status === 'cancelled' ? ' • ملغاة' : '') });
+            if (h.status !== 'cancelled') {
+              var acts = el('div', 'display:flex;gap:6px;margin-top:6px');
+              var sell = el('button', 'padding:6px 10px;border-radius:8px;border:1px solid #0077FF;background:rgba(0,119,255,.2);color:#66B8FF;font:800 11px system-ui;cursor:pointer', 'بيعة للزيارة');
+              sell.setAttribute('data-case-sell', String(h.id));
+              sell.onclick = function () {
+                /* نفس اللي زرار الشاشة القديمة كان بيعمله: اربط الزيارة وافتح الكاشير */
+                try { window.__vetoraSetHvLink({ visitId: h.id, clientId: String(h.clientId || ''), clientName: String(h.clientName || '') }) } catch (e) {}
+                try { window.__vetoraGo('pos') } catch (e) {}
+              };
+              var cancel = el('button', 'padding:6px 10px;border-radius:8px;border:1px solid #7f1d1d;background:rgba(127,29,29,.3);color:#FCA5A5;font:800 11px system-ui;cursor:pointer', 'إلغاء');
+              cancel.setAttribute('data-case-cancel', String(h.id));
+              cancel.onclick = function () {
+                /* زيارة عليها فاتورة ما تتلغيش: الفلوس اتحركت خلاص — لازم مرتجع من المبيعات الأول */
+                if ((h.saleIds || []).length) { try { window.alert('الزيارة عليها فواتير — اعمل مرتجع للفاتورة الأول من شاشة المبيعات') } catch (e) {}; return }
+                var list = homeVisits().map(function (x) { return String(x.id) === String(h.id) ? Object.assign({}, x, { status: 'cancelled', cancelledAt: new Date().toISOString() }) : x });
+                try { localStorage.setItem('vetora_home_visits_v1', JSON.stringify(list)) } catch (e) {}
+                if (typeof window.__vetoraSetHomeVisits === 'function') { try { window.__vetoraSetHomeVisits(function () { return list }) } catch (e) {} }
+                render();
+              };
+              acts.appendChild(sell); acts.appendChild(cancel);
+              row.appendChild(acts);
+            }
+            card.appendChild(row);
           });
           var addBtn = el('button', 'margin-top:8px;padding:9px;border-radius:10px;border:0;background:#0077FF;color:#fff;font:800 12px system-ui;cursor:pointer', 'زيارة جديدة');
           addBtn.setAttribute('data-case-new', 'home');

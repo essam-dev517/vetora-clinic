@@ -211,7 +211,54 @@
             var hv = homeFor2(c);
             card.appendChild(el2("div", "font:800 12px system-ui;color:#CFE3FF;margin-top:10px", "الزيارات المنزلية (" + hv.length + ")"));
             hv.forEach(function(h) {
-              card.appendChild(recordRow2({ id: h.id, kind: "home", title: String(h.kind || "زيارة منزلية") + " — " + money2(h.fee) + " ج.م", meta: String(h.date || ""), sub: String(h.petName || "") + (h.method ? " • " + h.method : "") + (h.status === "cancelled" ? " • ملغاة" : "") }));
+              var row = recordRow2({ id: h.id, kind: "home", title: String(h.kind || "زيارة منزلية") + " — " + money2(h.fee) + " ج.م", meta: String(h.date || ""), sub: String(h.petName || "") + (h.method ? " • " + h.method : "") + (h.status === "cancelled" ? " • ملغاة" : "") });
+              if (h.status !== "cancelled") {
+                var acts = el2("div", "display:flex;gap:6px;margin-top:6px");
+                var sell = el2("button", "padding:6px 10px;border-radius:8px;border:1px solid #0077FF;background:rgba(0,119,255,.2);color:#66B8FF;font:800 11px system-ui;cursor:pointer", "بيعة للزيارة");
+                sell.setAttribute("data-case-sell", String(h.id));
+                sell.onclick = function() {
+                  try {
+                    window.__vetoraSetHvLink({ visitId: h.id, clientId: String(h.clientId || ""), clientName: String(h.clientName || "") });
+                  } catch (e) {
+                  }
+                  try {
+                    window.__vetoraGo("pos");
+                  } catch (e) {
+                  }
+                };
+                var cancel = el2("button", "padding:6px 10px;border-radius:8px;border:1px solid #7f1d1d;background:rgba(127,29,29,.3);color:#FCA5A5;font:800 11px system-ui;cursor:pointer", "إلغاء");
+                cancel.setAttribute("data-case-cancel", String(h.id));
+                cancel.onclick = function() {
+                  if ((h.saleIds || []).length) {
+                    try {
+                      window.alert("الزيارة عليها فواتير — اعمل مرتجع للفاتورة الأول من شاشة المبيعات");
+                    } catch (e) {
+                    }
+                    ;
+                    return;
+                  }
+                  var list2 = homeVisits2().map(function(x) {
+                    return String(x.id) === String(h.id) ? Object.assign({}, x, { status: "cancelled", cancelledAt: (/* @__PURE__ */ new Date()).toISOString() }) : x;
+                  });
+                  try {
+                    localStorage.setItem("vetora_home_visits_v1", JSON.stringify(list2));
+                  } catch (e) {
+                  }
+                  if (typeof window.__vetoraSetHomeVisits === "function") {
+                    try {
+                      window.__vetoraSetHomeVisits(function() {
+                        return list2;
+                      });
+                    } catch (e) {
+                    }
+                  }
+                  render2();
+                };
+                acts.appendChild(sell);
+                acts.appendChild(cancel);
+                row.appendChild(acts);
+              }
+              card.appendChild(row);
             });
             var addBtn = el2("button", "margin-top:8px;padding:9px;border-radius:10px;border:0;background:#0077FF;color:#fff;font:800 12px system-ui;cursor:pointer", "زيارة جديدة");
             addBtn.setAttribute("data-case-new", "home");

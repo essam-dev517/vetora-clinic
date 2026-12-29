@@ -119,8 +119,25 @@ await fixtureCheck(p, RESULT, 'drawer-and-visits');
   }
 
   if (MODE === 'visit') {
-    await click('الزيارات المنزلية'); await sleep(2600);
-    await click('بيعة للزيارة'); await sleep(3000);
+    /* الشاشة القديمة «الزيارات المنزلية» اتشالت: الزيارة المنزلية بقت بتتفتح من العميل
+       (تسجيل حالة → زيارة منزلية)، والبيع المرتبط بيها من نفس المكان. */
+    await click('العيادة والعملاء'); await sleep(2400);
+    await p.evaluate(() => { try { window.__vetoraCaseFlow.mount() } catch (e) {} }); await sleep(500);
+    const picked = await p.evaluate(() => {
+      const h = document.getElementById('vt-case-flow');
+      if (!h) return null;
+      const sel = h.querySelector('select');
+      const set = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set;
+      const row = [...sel.options].find((o) => /منى/.test(o.textContent || '')) || [...sel.options].find((o) => o.value && o.value !== '');
+      if (!row) return null;
+      set.call(sel, row.value); sel.dispatchEvent(new Event('change', { bubbles: true }));
+      return row.value;
+    });
+    await sleep(700);
+    await p.evaluate(() => { const b = document.querySelector('[data-case-kind="home"]'); if (b) b.click() }); await sleep(900);
+    const sold = await p.evaluate(() => { const b = document.querySelector('[data-case-sell]'); if (!b) return false; b.click(); return true });
+    check('the home visit opens from the client and can be sold to', !!picked && sold, { picked, sold });
+    await sleep(3000);
     await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /شامبو/.test(x.innerText || '') && !x.disabled); if (b) b.click() });
     await sleep(900); await click('إتمام الفاتورة'); await sleep(4200);
     await press('إغلاق'); await sleep(700);
@@ -132,8 +149,19 @@ await fixtureCheck(p, RESULT, 'drawer-and-visits');
     check('stock moved exactly once', (await stock()) === 9, { stock: await stock() });
     const mv = await p.evaluate(() => JSON.parse(localStorage.getItem('vetora_movements_v1') || '[]').filter((m) => m.type === 'sale').length);
     check('the drawer took one sale movement', mv === 1, { saleMovements: mv });
-    await click('الزيارات المنزلية'); await sleep(2400);
-    await p.evaluate((visSrc) => { const vis = eval(visSrc); const b = [...document.querySelectorAll('table tbody tr td button')].find((x) => (x.textContent || '').trim() === 'إلغاء'); if (b) b.click() }, VIS);
+    await click('العيادة والعملاء'); await sleep(2200);
+    await p.evaluate(() => { try { window.__vetoraCaseFlow.mount() } catch (e) {} }); await sleep(400);
+    await p.evaluate(() => {
+      const h = document.getElementById('vt-case-flow');
+      if (!h) return;
+      const sel = h.querySelector('select');
+      const set = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set;
+      const row = [...sel.options].find((o) => o.value && o.value !== '');
+      if (row) { set.call(sel, row.value); sel.dispatchEvent(new Event('change', { bubbles: true })) }
+    });
+    await sleep(600);
+    await p.evaluate(() => { const b = document.querySelector('[data-case-kind="home"]'); if (b) b.click() }); await sleep(900);
+    await p.evaluate(() => { const b = document.querySelector('[data-case-cancel]'); if (b) b.click() });
     await sleep(1600);
     const v2 = await visits();
     check('a visit with an invoice cannot be cancelled', v2[0].status === 'paid', { status: v2[0].status });
