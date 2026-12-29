@@ -129,10 +129,12 @@ const w3 = await p.evaluate(() => {
   } catch (e) { return { err: String(e).slice(0, 120) } }
   window.dispatchEvent(new CustomEvent('vetora-restore-conflict'));
   const el = document.getElementById('vt-restore-conflict');
-  return { shown: !!el, text: el ? (el.innerText || '').replace(/\n+/g, ' | ').slice(0, 220) : '' };
+  const box = el && el.firstElementChild;
+  const title = box && box.firstElementChild ? (box.firstElementChild.textContent || '').trim() : '';
+  return { shown: !!el, title, text: el ? (el.innerText || '').replace(/\n+/g, ' | ').slice(0, 220) : '' };
 });
 check('restore-conflict: the card appears', w3.shown === true, JSON.stringify(w3));
-check('restore-conflict: an unconfirmed restore is described as pending on this device', /معلّقة على الجهاز/.test(w3.text || ''), String(w3.text || '').slice(0, 160));
+check('restore-conflict: the card TITLE says the restore is pending on this device', /فيه استعادة معلّقة على الجهاز ده/.test(w3.title || ''), JSON.stringify({ title: w3.title }));
 
 /* 4) the month lock: a migrated invoice's money must count in cash */
 const unlock = async () => {

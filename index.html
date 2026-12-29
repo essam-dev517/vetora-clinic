@@ -23006,6 +23006,8 @@ function yb() {
                   staffList: Y,
                   instapayPurchases: N,
                   clinicProfile: $,
+                  homeVisits: __hv,
+                  attendance: __att,
                 },
                 updated_at: new Date().toISOString(),
                 updated_by: _o,
@@ -23018,7 +23020,7 @@ function yb() {
         }
       }, 600);
       return () => clearTimeout(Ne);
-    }, [P, B, X, L, Z, _, Q, oe, z, Y, N, $, nr, d, Yr]));
+    }, [P, B, X, L, Z, _, Q, oe, z, Y, N, $, nr, d, Yr, __hv, __att]));
   const Be = (A, Ne = "success") => {
       (i({ message: A, type: Ne }), setTimeout(() => i(null), 3500));
     },

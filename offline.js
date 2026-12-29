@@ -2782,6 +2782,16 @@
     var __intentSeen = null;
     try { var body = init && init.body; if (typeof body === 'string') { var pj = JSON.parse(body); payload = pj.payload; if (pj.updated_by) appOwner = pj.updated_by; } } catch (e) {}
     if (!payload) return origFetch(input, init);
+    /* the screen's own save builds a partial payload (it holds what it shows). Anything the device
+       has and the payload does not — movements, stock counts, species, subscriptions, the roster —
+       is added here, or that write would replace the row without them and clear meta.dirty. */
+    try {
+      var __full = localPayload();
+      for (var __ci = 0; __ci < ARRAYS.length; __ci++) {
+        var __ck = ARRAYS[__ci];
+        if (!Array.isArray(payload[__ck])) payload[__ck] = Array.isArray(__full[__ck]) ? __full[__ck] : [];
+      }
+    } catch (eC) {}
     /* what the screen saved against what this device was last handed: only a difference here is a
        change the user made. Everything else the screen holds came from the row itself, and writing
        it back is what kept overwriting a folded sale (V-08). */

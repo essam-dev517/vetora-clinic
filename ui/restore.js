@@ -736,13 +736,13 @@ window.__vetoraBackupNotice=backupNotice;
     host.style.cssText="position:fixed;inset:0;z-index:100020;display:flex;align-items:center;justify-content:center;background:rgba(2,6,23,.72);padding:16px";
     var box=document.createElement("div");
     box.style.cssText="max-width:440px;width:100%;background:#1c1917;border:1px solid rgba(245,158,11,.65);border-radius:16px;padding:16px;color:#fef3c7;font:700 13px/1.9 system-ui;box-shadow:0 20px 50px rgba(0,0,0,.5)";
+    var __pr=null;
+    try{ __pr=window.__vetoraOffline&&window.__vetoraOffline.pendingReplace?window.__vetoraOffline.pendingReplace():null }catch(e){ __pr=null }
+    var __unconfirmed=!!(__pr&&__pr.confirmed!==true&&__pr.force!==true);
     var h=document.createElement("div");
     h.textContent=__unconfirmed?"فيه استعادة معلّقة على الجهاز ده":"الاستعادة مستنية موافقتك";
     h.style.cssText="font:800 15px system-ui;color:#fbbf24;margin-bottom:8px";
     var p=document.createElement("div");
-    var __pr=null;
-    try{ __pr=window.__vetoraOffline&&window.__vetoraOffline.pendingReplace?window.__vetoraOffline.pendingReplace():null }catch(e){ __pr=null }
-    var __unconfirmed=!!(__pr&&__pr.confirmed!==true&&__pr.force!==true);
     p.textContent=__unconfirmed
       ? "الاستعادة دي معلّقة على الجهاز من غير ما حد يأكّدها، ومش هتتنفذ لوحدها. لو كمّلتها، صف السحابة هيتبدّل بالنسخة اللي على الجهاز — أي شغل اتسجل على جهاز تاني بعد النسخة هيتشال ومش هيرجع. ولو مش انت اللي طلبتها، الغيها: بياناتك هتترفع زي ما هي من غير أي استبدال."
       : (__pr&&__pr.why==="unknown")

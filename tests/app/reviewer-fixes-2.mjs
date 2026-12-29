@@ -39,7 +39,7 @@ const p = await br.newPage();
 const errs = []; p.on('pageerror', (e) => errs.push(String(e).slice(0, 160)));
 await p.evaluateOnNewDocument((TODAY) => {
   localStorage.setItem('vetora_workspace_code', JSON.stringify('vtr-qa-rev2'));
-  localStorage.setItem('vetora_cloud_cfg_v5', JSON.stringify({ url: 'http://127.0.0.1:1', anonKey: 'qa', enabled: true }));
+  localStorage.setItem('vetora_cloud_cfg_v5', JSON.stringify({ url: 'http://127.0.0.1:8941', anonKey: 'qa', enabled: true }));
   localStorage.setItem('vetora_auth_session_v1', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 7200000, email: 'q@q' }));
   localStorage.setItem('vetora_role_v1', 'owner');
   localStorage.setItem('vetora_staff_v5', JSON.stringify([{ id: 'st1', name: 'محمد', code: '1234', active: true, access: 'owner' }]));
@@ -58,7 +58,7 @@ await p.evaluateOnNewDocument((TODAY) => {
   window.fetch = function (u, init) {
     if (String(u).indexOf('/rest/v1/vetora_state') >= 0) {
       try { if (init && init.body) window.__pushed.push(String(init.body)) } catch (e) {}
-      return Promise.resolve(new Response(JSON.stringify([{ payload: {} }]), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      return Promise.resolve(new Response('[]', { status: 200, headers: { 'Content-Type': 'application/json' } }));
     }
     return native.apply(this, arguments);
   };
@@ -120,6 +120,24 @@ try {
   check('purchase: a supplier_payment movement was written', sp.length > 0, JSON.stringify(mv.slice(0, 3)));
   check('purchase: the movement is cash for the full paid amount (100)', sp.length > 0 && sp[0].method === 'كاش' && Number(sp[0].amount) === 100, JSON.stringify(sp[0] || null));
 } catch (e) { check('3 ran', false, String(e && e.message || e).slice(0, 200)) }
+
+/* ---------- 2.3) the app's own cloud save carries homeVisits, attendance and movements ---------- */
+try {
+  await sleep(6000);
+  const bodies = (await p.evaluate(() => window.__pushed || [])).map((b) => { try { return JSON.parse(b) } catch (e) { return null } }).filter(Boolean);
+  const payloads = bodies.map((b) => b && b.payload).filter(Boolean);
+  const mainOnes = payloads.filter((x) => Array.isArray(x.movements) && Array.isArray(x.homeVisits));
+  const any = mainOnes[0] || payloads[payloads.length - 1] || {};
+  check('cloud save: the app sent at least one write', payloads.length > 0, 'bodies=' + bodies.length);
+  check('cloud save: a main-row write carries homeVisits and movements as arrays', mainOnes.length > 0,
+    'keys of the last write: ' + Object.keys(any).join(','));
+  check('cloud save: that same write carries attendance', Array.isArray(any.attendance), 'attendance=' + typeof any.attendance);
+  const html = fs.readFileSync(path.join(REPO, 'index.html'), 'utf8');
+  const upsertAt = html.indexOf('.upsert(');
+  const payloadBlock = upsertAt > 0 ? html.slice(upsertAt, html.indexOf('updated_at', upsertAt)) : '';
+  check('cloud save: the screen builds its payload with homeVisits and attendance',
+    /homeVisits: __hv/.test(payloadBlock) && /attendance: __att/.test(payloadBlock), 'upsert at ' + upsertAt);
+} catch (e) { check('2.3 ran', false, String(e && e.message || e).slice(0, 200)) }
 
 /* ---------- 4) the WhatsApp share next to a visit gets the visit's receipt ---------- */
 try {
