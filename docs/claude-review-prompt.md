@@ -10,7 +10,24 @@ Egypt for the cash drawer, point of sale, stock, supplier debts, clients and vis
 reports, audit and backups. The owner is not a developer, so a wrong answer costs him money at the
 counter, not just time.
 
-Rules for this review, and they are absolute:
+## What this review is for
+
+This is not a product. It is not competing with anyone, and it is not trying to be the app a bigger
+clinic would buy. It is the working tool of one clinic in Egypt, built around how that clinic
+actually runs, by an owner who is not a developer.
+
+The goal is correctness and safety: money that adds up, data that does not vanish or get
+overwritten, and a counter that does not stop working in the middle of a busy day.
+
+Every suggestion has to answer one question: does this affect the clinic's real daily work? If it
+does not, leave it out. No feature ideas, no modernisation, no rebuilds, no additions because a
+competitor has them.
+
+What the clinic actually uses, and what matters most here: the cashier and the drawer, stock,
+supplier debts, clients and visits, home visits, images on a visit, reports, and backups.
+Everything else is secondary.
+
+## Rules for this review, and they are absolute:
 
 - Read only. Do not modify any file, do not run the app against the live Supabase project, do not
   run the wipe, do not create or change any row, bucket or policy.
