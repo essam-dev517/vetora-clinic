@@ -44,7 +44,8 @@
       ['كشف منزلي', 'إجراء منزلي'].forEach(function (k) { var o = el('option', '', k); o.value = k; kind.appendChild(o) });
       var pet = el('select', 'padding:7px 9px;border-radius:8px;border:1px solid #1E498A;background:#041129;color:#fff;font:700 12px system-ui');
       var op0 = el('option', '', '— الحيوان —'); op0.value = ''; pet.appendChild(op0);
-      (c.pets || []).forEach(function (p) { var o = el('option', '', String(p.name || '')); o.value = String(p.id || ''); pet.appendChild(o) });
+      /* نفس إشارة الشاشة القديمة: الحيوان المسجّل زيارة منزلية بيتعلّم في القايمة */
+      (c.pets || []).forEach(function (p) { var o = el('option', '', String(p.name || '') + (p.place === 'home' ? ' — زيارة منزلية' : '')); o.value = String(p.id || ''); pet.appendChild(o) });
       var fee = inp('القيمة (ج.م)', 'number', '');
       var method = el('select', 'padding:7px 9px;border-radius:8px;border:1px solid #1E498A;background:#041129;color:#fff;font:700 12px system-ui');
       ['كاش', 'فيزا', 'إنستاباي'].forEach(function (m) { var o = el('option', '', m); o.value = m; method.appendChild(o) });

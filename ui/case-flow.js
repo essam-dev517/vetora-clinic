@@ -86,7 +86,7 @@
         op0.value = "";
         pet.appendChild(op0);
         (c.pets || []).forEach(function(p) {
-          var o = el2("option", "", String(p.name || ""));
+          var o = el2("option", "", String(p.name || "") + (p.place === "home" ? " — زيارة منزلية" : ""));
           o.value = String(p.id || "");
           pet.appendChild(o);
         });

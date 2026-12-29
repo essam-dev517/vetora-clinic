@@ -98,46 +98,57 @@ await sleep(1200);
 const back = await p.evaluate(() => JSON.parse(localStorage.getItem('vetora_clients_v5') || '[]').map((c) => (c.pets || []).map((x) => x.name + ':' + (x.place || 'none'))));
 check('flipping back to home visits is saved too', JSON.stringify(back).indexOf('لوسي:home') >= 0, back);
 
-const visitsOk = await nav('الزيارات المنزلية');
-await sleep(2400);
-check('the home visits screen opens', visitsOk, visitsOk);
-const form = await p.evaluate(() => ({
-  labels: [...document.querySelectorAll('label')].map((l) => l.innerText.trim()),
-  petInputs: [...document.querySelectorAll('input')].filter((i) => /الحيوان/.test((i.getAttribute('placeholder') || '') + (i.getAttribute('aria-label') || ''))).length,
-  sels: [...document.querySelectorAll('select')].length,
-}));
-check('the free-text animal field is gone from the visit form', form.labels.indexOf('اسم الحيوان (اختياري)') < 0, form.labels);
-check('the visit form asks for the animal from the client file', form.labels.indexOf('الحيوان (من ملف العميل)') >= 0, form.labels);
-const picked = await p.evaluate(() => {
-  /* قائمة العميل هي اللي فيها اسم العميل، مش قائمة الحيوان */
-  const sel = [...document.querySelectorAll('select')].find((s) => [...s.options].some((o) => /منى/.test(o.textContent || '')));
-  if (!sel) return null;
+/* الشاشة القديمة «الزيارات المنزلية» اتشالت بقرار من عصام (تسجيل الحالة بقى من العميل).
+   الفحوص اللي تحت بتقيس نفس السلوك في المسار الجديد، مش الشاشة الملغية.
+   اللي اتشال بقصد: اقتراح «حيوانات عندها زيارات ومسجلة عيادة» وزرار «حوّله لزيارة منزلية» —
+   دول كانوا جزء من الشاشة القديمة، والنوع بقى بيتختار لكل حالة. */
+await p.evaluate(() => { const b = [...document.querySelectorAll('button,a,div')].find((x) => (x.textContent || '').trim() === 'العيادة والعملاء'); if (b) b.click() }); await sleep(2400);
+await p.evaluate(() => { try { window.__vetoraCaseFlow.mount() } catch (e) {} }); await sleep(500);
+const flow = await p.evaluate(() => {
+  const h = document.getElementById('vt-case-flow');
+  if (!h) return null;
+  const sel = h.querySelector('select');
   const set = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set;
-  set.call(sel, 'cl-1');
-  sel.dispatchEvent(new Event('input', { bubbles: true }));
-  sel.dispatchEvent(new Event('change', { bubbles: true }));
-  return true;
+  set.call(sel, 'cl-1'); sel.dispatchEvent(new Event('change', { bubbles: true }));
+  return { kinds: [...h.querySelectorAll('[data-case-kind]')].map((b) => b.getAttribute('data-case-kind')) };
 });
-await sleep(900);
+check('the case flow asks for the type at the client', !!flow && flow.kinds.join(',') === 'clinic,home', flow);
+await sleep(700);
+await p.evaluate(() => { const b = document.querySelector('[data-case-kind="home"]'); if (b) b.click() }); await sleep(700);
+const newForm = await p.evaluate(() => {
+  const h = document.getElementById('vt-case-flow');
+  const btn = h && h.querySelector('[data-case-new="home"]');
+  if (btn) btn.click();
+  return !!btn;
+});
+await sleep(700);
 const petOpts = await p.evaluate(() => {
-  const sel = [...document.querySelectorAll('select')].find((s) => [...s.options].some((o) => /لوسي/.test(o.textContent || '')));
+  const h = document.getElementById('vt-case-flow');
+  const sels = [...(h ? h.querySelectorAll('select') : [])];
+  const sel = sels.find((s) => [...s.options].some((o) => /لوسي/.test(o.textContent || '')));
   return sel ? [...sel.options].map((o) => o.textContent.trim()) : null;
 });
-check('choosing the client fills the animal list from his file', !!petOpts && petOpts.some((t) => /لوسي/.test(t)) && petOpts.some((t) => /ريكس/.test(t)), petOpts);
-check('a home animal is marked in the list', !!petOpts && petOpts.some((t) => /لوسي/.test(t) && /زيارة منزلية/.test(t)), petOpts);
-/* قايمة الاقتراحات: ريكس عنده زيارة ومسجل «عيادة» */
-const panel = await p.evaluate(() => {
-  const el = [...document.querySelectorAll('div')].find((d) => /حيوانات عندها زيارات ومسجلة/.test(d.innerText || ''));
-  return el ? el.innerText.replace(/\n+/g, ' | ') : null;
+check('the new home-visit form lists the client\'s animals from his file', !!petOpts && petOpts.some((t) => /لوسي/.test(t)) && petOpts.some((t) => /ريكس/.test(t)), petOpts);
+check('an animal marked home is still marked in the new list', !!petOpts && petOpts.some((t) => /لوسي/.test(t) && /زيارة منزلية/.test(t)), petOpts);
+
+/* النوع بقى لكل حالة: حيوان مسجّل «عيادة» يقدر ياخد زيارة منزلية من المسار الجديد */
+const perCase = await p.evaluate(async () => {
+  const h = document.getElementById('vt-case-flow');
+  const fee = [...h.querySelectorAll('input')].find((i) => i.type === 'number');
+  const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+  set.call(fee, '250'); fee.dispatchEvent(new Event('input', { bubbles: true }));
+  const pets = [...h.querySelectorAll('select')].find((s) => [...s.options].some((o) => /ريكس/.test(o.textContent || '')));
+  if (pets) { const ps = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set; const rex = [...pets.options].find((o) => /ريكس/.test(o.textContent || '')); ps.call(pets, rex.value); pets.dispatchEvent(new Event('change', { bubbles: true })) }
+  const btn = [...h.querySelectorAll('button')].find((b) => /سجّل الزيارة/.test(b.textContent || ''));
+  btn.click();
+  await new Promise((r) => setTimeout(r, 900));
+  const hv = JSON.parse(localStorage.getItem('vetora_home_visits_v1') || '[]');
+  const row = hv[0] || {};
+  const cl = JSON.parse(localStorage.getItem('vetora_clients_v5') || '[]');
+  const rex = ((cl.find((c) => c.id === 'cl-1') || {}).pets || []).find((x) => /ريكس/.test(x.name || '')) || {};
+  return { fee: row.fee, petName: row.petName, place: row.place, petFlag: rex.place || 'none' };
 });
-check('a pet with old visits but marked clinic is suggested', !!panel && /ريكس/.test(panel), panel);
-const flipped = await p.evaluate(() => {
-  const b = [...document.querySelectorAll('button')].find((x) => (x.innerText || '').trim() === 'حوّله لزيارة منزلية');
-  if (!b) return false; b.click(); return true;
-});
-await sleep(1200);
-const afterSugg = await p.evaluate(() => JSON.parse(localStorage.getItem('vetora_clients_v5') || '[]').map((c) => (c.pets || []).map((x) => x.name + ':' + (x.place || 'none'))));
-check('the suggestion turns the pet into a home visit when he presses it', flipped && JSON.stringify(afterSugg).indexOf('ريكس:home') >= 0, afterSugg);
+check('a pet marked clinic still gets a home visit (type is per case now)', perCase.fee === 250 && /ريكس/.test(String(perCase.petName)) && perCase.place === 'home' && perCase.petFlag !== 'home', perCase);
 check('no page errors', errs.length === 0, errs.slice(0, 3));
 
 R.pageErrors = errs.slice(0, 5);
