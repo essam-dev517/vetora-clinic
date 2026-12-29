@@ -132,8 +132,20 @@ const retry = await p.evaluate(async () => {
 check('إعادة المحاولة بعد رد ضايع (RLS 403) بتتحسب نجاح: صورة واحدة زيادة ومش في الطابور', retry.res && retry.res.ok === true && retry.res.uploaded === true && retry.count === 2 && retry.pending[1] === false && retry.newStillQueued === false, retry);
 check('الصورة اللي الرد بتاعها رجع 503 لسه في الطابور وشارتها «قيد الرفع»', retry.pending[0] === true, retry.pending);
 
-/* ---------- الزيارة المنزلية: نفس الزر ونفس السلوك، والسجل بتاعها ---------- */
-await p.evaluate(() => { const b = [...document.querySelectorAll('button,a,div')].find((x) => (x.textContent || '').trim() === 'الزيارات المنزلية'); if (b) b.click() }); await sleep(2500);
+/* ---------- الزيارة المنزلية: نفس الزر ونفس السلوك، والسجل بتاعها ----------
+   الشاشة القديمة «الزيارات المنزلية» اتشالت؛ السجل المنزلي بقى بيتفتح من العميل:
+   العميل → «زيارة منزلية» → الزيارة الموجودة (وفيها نقطة تركيب الصور). */
+await p.evaluate(() => { const b = [...document.querySelectorAll('button,a,div')].find((x) => (x.textContent || '').trim() === 'العيادة والعملاء'); if (b) b.click() }); await sleep(2200);
+await p.evaluate(() => { try { window.__vetoraCaseFlow.mount() } catch (e) {} }); await sleep(400);
+await p.evaluate(() => {
+  const h = document.getElementById('vt-case-flow');
+  if (!h) return;
+  const sel = h.querySelector('select');
+  const set = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set;
+  set.call(sel, 'c-1'); sel.dispatchEvent(new Event('change', { bubbles: true }));
+});
+await sleep(600);
+await p.evaluate(() => { const b = document.querySelector('[data-case-kind="home"]'); if (b) b.click() }); await sleep(900);
 const home = await p.evaluate(() => {
   const nodes = [...document.querySelectorAll('[data-vt-kind="home"]')];
   return { nodes: nodes.length, withBtn: nodes.filter((n) => n.querySelector('button[data-vt-add]')).length, label: nodes[0] && nodes[0].querySelector('button[data-vt-add]') ? nodes[0].querySelector('button[data-vt-add]').textContent : null };
