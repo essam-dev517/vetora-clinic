@@ -208,6 +208,21 @@
           cp.images = fn((x.images || []).slice());
           return cp;
         });
+      }, markUploaded2 = function(visitId, imageId, kind) {
+        var patch = function(arr) {
+          return arr.map(function(x) {
+            return String(x && x.id) === String(imageId) ? Object.assign({}, x, { pending: false }) : x;
+          });
+        };
+        if (String(kind || "") === "home") {
+          setHome2(function(list) {
+            return withHomeVisit2(list, visitId, patch);
+          });
+          return;
+        }
+        setClients2(function(list) {
+          return withVisit2(list, visitId, patch);
+        });
       }, addImageToVisit2 = function(visitId, img, kind) {
         if (String(kind || "") === "home") return setHome2(function(list) {
           return withHomeVisit2(list, visitId, function(arr) {
@@ -356,7 +371,7 @@
         }
         scan();
       };
-      var rd = rd2, cfg = cfg2, clinic = clinic2, token = token2, who = who2, db = db2, idbPut = idbPut2, idbGet = idbGet2, idbDel = idbDel2, loadImage = loadImage2, drawTo = drawTo2, pathFor = pathFor2, queue = queue2, saveQueue = saveQueue2, enqueue = enqueue2, dequeue = dequeue2, setClients = setClients2, withVisit = withVisit2, setHome = setHome2, withHomeVisit = withHomeVisit2, addImageToVisit = addImageToVisit2, dropImageFromVisit = dropImageFromVisit2, visitById = visitById2, mount = mount2, remount = remount2, watch = watch2;
+      var rd = rd2, cfg = cfg2, clinic = clinic2, token = token2, who = who2, db = db2, idbPut = idbPut2, idbGet = idbGet2, idbDel = idbDel2, loadImage = loadImage2, drawTo = drawTo2, pathFor = pathFor2, queue = queue2, saveQueue = saveQueue2, enqueue = enqueue2, dequeue = dequeue2, setClients = setClients2, withVisit = withVisit2, setHome = setHome2, withHomeVisit = withHomeVisit2, markUploaded = markUploaded2, addImageToVisit = addImageToVisit2, dropImageFromVisit = dropImageFromVisit2, visitById = visitById2, mount = mount2, remount = remount2, watch = watch2;
       var BUCKET = "vetora-visits";
       var DB = "vetora-visit-images", STORE = "blobs";
       var QKEY = "vetora_visit_images_queue_v1";
@@ -406,9 +421,19 @@
           return { ok: false, why: "network" };
         }
         clearTimeout(tm);
-        if (!res.ok) return { ok: false, why: "http_" + res.status };
+        var already = false;
+        if (!res.ok) {
+          var txt = "";
+          try {
+            txt = await res.text();
+          } catch (e) {
+          }
+          already = res.status === 409 || /already exists|duplicate|resource already exists/i.test(txt);
+          if (!already) return { ok: false, why: "http_" + res.status };
+        }
         dequeue2(item.imageId);
-        return { ok: true };
+        markUploaded2(item.visitId, item.imageId, item.kind);
+        return { ok: true, already };
       }
       async function flush() {
         var q = queue2(), done = 0, failed = 0;
@@ -464,7 +489,7 @@
         var me = who2();
         var img = { id: imageId, path, name: String(file.name || "صورة").slice(0, 80), size: blob.size, at: (/* @__PURE__ */ new Date()).toISOString(), by: me.name, pending: true };
         addImageToVisit2(visitId, img, kind);
-        enqueue2({ imageId, path, visitId, clinicId: cid });
+        enqueue2({ imageId, path, visitId, clinicId: cid, kind: String(kind || "") });
         setTimeout(function() {
           remount2(visitId, kind);
         }, 350);

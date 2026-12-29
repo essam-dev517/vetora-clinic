@@ -358,3 +358,23 @@ drawer: ٤٠٠ ج.م — «بعد خصم مصاريف وسداد الدرج (١�
 **القاعدة من دلوقتي:** أنواع الأعمدة تتأكد من السيرفر أو من تعريف الجداول في `sql/` — مش من الذاكرة.
 `clinics.id` و`clinic_members.clinic_id` = `text` (مثبتين في `sql/04-backup-table.sql`). و`user_id`
 بيتقارن بـ`::text` على الناحيتين عشان الملف ما يعتمدش على نوعه أصلًا.
+
+## Storage delete is any clinic member via the API
+
+**Found:** Dec 29, while adding visit images (`src/visit-images`, bucket `vetora-visits`).
+
+The delete policy on `storage.objects` is "member of the clinic", the same predicate as select and
+insert. The admin password that gates the «حذف الصورة» button is enforced **in the screen only**: a
+member who calls the Storage REST endpoint directly can delete any image of their clinic without it.
+
+Harmless today because every device signs in with the same shared clinic account, so there is one
+member and that member is the owner. It stops being harmless the day real staff accounts exist
+(the per-employee account work in `docs/per-user-accounts.md`), exactly like the `sql/03` branch/role
+precedent: the policy was written for the single-account world and would silently widen when accounts
+multiply.
+
+**Decision needed:** either move delete behind a server path that checks the admin role (an Edge
+Function with the service key, like `client-page`), or add an owner-only policy once `clinic_members`
+carries a role that distinguishes owner from staff.
+
+**Do not change the policy before that decision** — it would break the current single-account device.

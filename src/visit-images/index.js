@@ -91,9 +91,18 @@
         });
       } catch (e) { clearTimeout(tm); return { ok: false, why: 'network' } }
       clearTimeout(tm);
-      if (!res.ok) return { ok: false, why: 'http_' + res.status };
+      var already = false;
+      if (!res.ok) {
+        var txt = '';
+        try { txt = await res.text() } catch (e) {}
+        /* الرد ممكن يضيع والملف يكون اترفع فعلاً: 409 أو «already exists» معناه إنه موجود
+           بنفس المسار — يعني نجح. من غير كده الصورة بتفضل في الطابور للأبد والشاشة بتقول فشل. */
+        already = res.status === 409 || /already exists|duplicate|resource already exists/i.test(txt);
+        if (!already) return { ok: false, why: 'http_' + res.status };
+      }
       dequeue(item.imageId);
-      return { ok: true };
+      markUploaded(item.visitId, item.imageId, item.kind);
+      return { ok: true, already: already };
     }
     async function flush() {
       var q = queue(), done = 0, failed = 0;
@@ -165,6 +174,14 @@
         return cp;
       });
     }
+    /* بعد ما الصورة توصل: الشارة «قيد الرفع» تتشال من المرجع نفسه */
+    function markUploaded(visitId, imageId, kind) {
+      var patch = function (arr) {
+        return arr.map(function (x) { return String(x && x.id) === String(imageId) ? Object.assign({}, x, { pending: false }) : x });
+      };
+      if (String(kind || '') === 'home') { setHome(function (list) { return withHomeVisit(list, visitId, patch) }); return }
+      setClients(function (list) { return withVisit(list, visitId, patch) });
+    }
     function addImageToVisit(visitId, img, kind) {
       if (String(kind || '') === 'home') return setHome(function (list) { return withHomeVisit(list, visitId, function (arr) { arr.push(img); return arr }) });
       return setClients(function (list) { return withVisit(list, visitId, function (arr) { arr.push(img); return arr }) });
@@ -187,7 +204,7 @@
       var me = who();
       var img = { id: imageId, path: path, name: String(file.name || 'صورة').slice(0, 80), size: blob.size, at: new Date().toISOString(), by: me.name, pending: true };
       addImageToVisit(visitId, img, kind);
-      enqueue({ imageId: imageId, path: path, visitId: visitId, clinicId: cid });
+      enqueue({ imageId: imageId, path: path, visitId: visitId, clinicId: cid, kind: String(kind || '') });
       /* الستيت بيوصل للتخزين بعد الرسم، فبنعيد التركيب على مرحلتين */
       setTimeout(function () { remount(visitId, kind) }, 350);
       setTimeout(function () { remount(visitId, kind) }, 1200);

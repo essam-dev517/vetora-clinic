@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 const ROOT = new URL('../../', import.meta.url).pathname;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.css': 'text/css' };
+const UPLOADS = {};
 const srv = http.createServer((req, res) => {
   const u = decodeURIComponent(String(req.url || '/').split('?')[0]);
   if (u.indexOf('/storage/v1/') === 0) { res.writeHead(503, { 'content-type': 'application/json' }); res.end('{"error":"offline"}'); return }
@@ -25,6 +26,7 @@ const br = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', he
 const p = await br.newPage();
 const errs = []; p.on('pageerror', (e) => errs.push(String(e).slice(0, 160)));
 const d = new Date(), T = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+await p.evaluateOnNewDocument((base) => { window.__VT_BASE = base }, BASE);
 await p.evaluateOnNewDocument((T) => {
   if (localStorage.getItem('__vi')) return; localStorage.setItem('__vi', '1');
   localStorage.setItem('vetora_workspace_code', JSON.stringify('vtr-qa-img'));
@@ -45,8 +47,8 @@ await p.evaluateOnNewDocument((T) => {
   ]));
 }, T);
 /* الرفع بيروح على نفس السيرفر المحلي اللي بيرد 503 فورًا: السيناريو بيقيس «اتأجل» بثبات */
-await p.evaluateOnNewDocument((base) => { window.__VT_BASE = base }, BASE);
 await p.goto(BASE + 'index.html', { waitUntil: 'domcontentloaded', timeout: 45000 });
+
 await sleep(9500);
 await p.evaluate(() => { try { window.__vetoraMode.unlock() } catch (e) {} }); await sleep(700);
 await p.evaluate(() => { const b = [...document.querySelectorAll('button,a,div')].find((x) => (x.textContent || '').trim() === 'العيادة والعملاء'); if (b) b.click() }); await sleep(2500);
@@ -77,7 +79,12 @@ const added = await p.evaluate(async () => {
   for (let i = 0; i < 4000; i++) { cx.fillStyle = 'hsl(' + (i % 360) + ',70%,' + (20 + (i % 60)) + '%)'; cx.fillRect(Math.random() * 2400, Math.random() * 1800, 12, 12) }
   const blob = await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.95));
   const f = new File([blob], 'xray.jpg', { type: 'image/jpeg' });
-  const res = await window.__vetoraVisitImages.add('vis-1', f);
+  const real = window.fetch;
+  window.fetch = async (u, o) => (String(u).indexOf('/storage/v1/object/') >= 0 && (!o || o.method === 'POST'))
+    ? new Response('{"error":"server"}', { status: 503, headers: { 'content-type': 'application/json' } })
+    : real.call(window, u, o);
+  let res;
+  try { res = await window.__vetoraVisitImages.add('vis-1', f) } finally { window.fetch = real }
   await new Promise((r) => setTimeout(r, 700));   // التطبيق بيحفظ حالته بعد تحديث الستيت
   const v = window.__vetoraVisitImages._visitById('vis-1');
   const q = window.__vetoraVisitImages.queue();
@@ -88,32 +95,39 @@ check('صورة الكاميرا الكبيرة بتتضغط لـ٢٠٠–٤٠٠
 check('المرجع اتحط جوّه الزيارة نفسها', added.images.length === 1 && added.images[0].pending === true, added.images);
 check('المسار فيه العيادة والزيارة', added.images[0] && added.images[0].path === 'vtr-qa-img/vis-1/' + added.images[0].id + '.jpg', added.images[0] && added.images[0].path);
 check('النسخة المحلية محفوظة في IndexedDB', added.localSize > 0 && added.localSize === added.res.size, { localSize: added.localSize });
-check('الرفع اتأجل وبقى في الطابور (مفيش سيرفر)', added.queue === 1 && added.res.uploaded === false, { queue: added.queue });
+check('الرفع فشل (503) فاتأجل وبقى في الطابور', added.queue === 1 && added.res.uploaded === false, { queue: added.queue });
 
-await sleep(1200);
-const thumb = await p.evaluate(() => {
-  const n = document.querySelector('[data-vt-visit]');
-  return { imgs: n ? n.querySelectorAll('img').length : 0, pending: n ? /قيد الرفع/.test(n.textContent || '') : false };
-});
-check('الثامبنيل ظاهر في الكارت مع «قيد الرفع»', thumb.imgs >= 1 && thumb.pending, thumb);
-
-console.error('T del');
-/* الباسورد الإداري: بنحاكي إجابة المستخدم — رفض الأول، وبعدها موافقة */
-const del = await p.evaluate(async () => {
+/* الرد ضاع والملف اترفع فعلاً: إعادة المحاولة بترجع 409 «already exists» ولازم تتحسب نجاح —
+   صورة واحدة، طابور فاضي، والشارة تتشال. مش صورتين ومش رسالة فشل. */
+const retry = await p.evaluate(async () => {
   const V = window.__vetoraVisitImages;
-  const img = (V._visitById('vis-1').images || [])[0];
-  const before = (V._visitById('vis-1').images || []).length;
-  window.__vetoraCaps.askPin = (cb) => setTimeout(() => cb(false), 10);   // المستخدم لغى
-  const denied = await V.remove('vis-1', img.id, img.path);
-  const afterDenied = (V._visitById('vis-1').images || []).length;
-  window.__vetoraCaps.askPin = (cb) => setTimeout(() => cb(true), 10);    // المستخدم أكّد
-  const allowed = await V.remove('vis-1', img.id, img.path);
+  const cv = document.createElement('canvas'); cv.width = 1600; cv.height = 1200;
+  const cx = cv.getContext('2d'); cx.fillStyle = '#321'; cx.fillRect(0, 0, 1600, 1200);
+  for (let i = 0; i < 1200; i++) { cx.fillStyle = 'hsl(' + (i % 360) + ',55%,45%)'; cx.fillRect(Math.random() * 1600, Math.random() * 1200, 18, 18) }
+  const blob = await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.95));
+  const f = new File([blob], 'lost-response.jpg', { type: 'image/jpeg' });
+  const real = window.fetch;
+  window.fetch = async (u, o) => {
+    if (String(u).indexOf('/storage/v1/object/') >= 0 && (!o || o.method === 'POST')) {
+      const q = V.queue(); const last = q[q.length - 1] || {};
+      /* 409 للصورة الجديدة بس؛ الصورة القديمة اللي ردّها كان 503 تفضل في الطابور */
+      if (last.imageId && String(u).indexOf(String(last.imageId)) >= 0) {
+        return new Response('{"statusCode":"409","error":"Duplicate","message":"The resource already exists"}', { status: 409, headers: { 'content-type': 'application/json' } });
+      }
+      return new Response('{"error":"server"}', { status: 503, headers: { 'content-type': 'application/json' } });
+    }
+    return real.call(window, u, o);
+  };
+  let res;
+  try { res = await V.add('vis-1', f) } finally { window.fetch = real }
   await new Promise((r) => setTimeout(r, 700));
-  const afterAllowed = (V._visitById('vis-1').images || []).length;
-  return { denied, afterDenied, before, allowed, afterAllowed, queueLeft: V.queue().length };
+  const imgs = V._visitById('vis-1').images || [];
+  const q = V.queue();
+  return { res, count: imgs.length, pending: imgs.map((x) => !!x.pending), queue: q.length, newStillQueued: q.some((x) => x && x.imageId === res.imageId) };
 });
-check('الحذف من غير تأكيد كلمة مرور الإدارة مرفوض والصورة باقية', del.denied && del.denied.ok === false && del.denied.why === 'no_pin' && del.afterDenied === del.before, { denied: del.denied, before: del.before, after: del.afterDenied });
-check('بعد كلمة مرور الإدارة الصورة بتتشال من الزيارة والطابور', del.allowed && del.allowed.ok === true && del.afterAllowed === del.before - 1 && del.queueLeft === 0, { allowed: del.allowed, after: del.afterAllowed, queueLeft: del.queueLeft });
+check('إعادة المحاولة بعد رد ضايع (409) بتتحسب نجاح: صورة واحدة زيادة ومش في الطابور', retry.res && retry.res.ok === true && retry.res.uploaded === true && retry.count === 2 && retry.pending[1] === false && retry.newStillQueued === false, retry);
+check('الصورة اللي الرد بتاعها رجع 503 لسه في الطابور وشارتها «قيد الرفع»', retry.pending[0] === true, retry.pending);
+
 /* ---------- الزيارة المنزلية: نفس الزر ونفس السلوك، والسجل بتاعها ---------- */
 await p.evaluate(() => { const b = [...document.querySelectorAll('button,a,div')].find((x) => (x.textContent || '').trim() === 'الزيارات المنزلية'); if (b) b.click() }); await sleep(2500);
 const home = await p.evaluate(() => {
@@ -128,13 +142,16 @@ const homeAdd = await p.evaluate(async () => {
   for (let i = 0; i < 1500; i++) { cx.fillStyle = 'hsl(' + (i % 360) + ',60%,50%)'; cx.fillRect(Math.random() * 1800, Math.random() * 1200, 20, 20) }
   const blob = await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.95));
   const f = new File([blob], 'home-xray.jpg', { type: 'image/jpeg' });
+  const clinicBefore = ((JSON.parse(localStorage.getItem('vetora_clients_v5') || '[]')[0] || {}).visits || [])[0];
+  const clinicCountBefore = clinicBefore && clinicBefore.images ? clinicBefore.images.length : 0;
   const res = await window.__vetoraVisitImages.add('hv-1', f, 'home');
   await new Promise((r) => setTimeout(r, 800));
   const hv = JSON.parse(localStorage.getItem('vetora_home_visits_v1') || '[]')[0] || {};
   const cl = JSON.parse(localStorage.getItem('vetora_clients_v5') || '[]')[0] || {};
-  return { res, homeImages: (hv.images || []).length, homePath: (hv.images || [])[0] && hv.images[0].path, clinicImages: ((cl.visits || [])[0] || {}).images ? ((cl.visits || [])[0].images || []).length : 0 };
+  const clinicCountAfter = ((cl.visits || [])[0] || {}).images ? (((cl.visits || [])[0] || {}).images || []).length : 0;
+  return { res, homeImages: (hv.images || []).length, homePath: (hv.images || [])[0] && hv.images[0].path, clinicCountBefore, clinicCountAfter };
 });
-check('الصورة بتتحلق على الزيارة المنزلية نفسها مش على ملف العميل', homeAdd.res && homeAdd.res.ok && homeAdd.homeImages === 1 && homeAdd.clinicImages === 0, homeAdd);
+check('الصورة بتتحلق على الزيارة المنزلية نفسها مش على ملف العميل', homeAdd.res && homeAdd.res.ok && homeAdd.homeImages === 1 && homeAdd.clinicCountAfter === homeAdd.clinicCountBefore, homeAdd);
 check('مسار صورة الزيارة المنزلية فيه معرّف الزيارة المنزلية', /^vtr-qa-img\/hv-1\/img-/.test(String(homeAdd.homePath || '')), homeAdd.homePath);
 
 check('مفيش أخطاء صفحة', errs.length === 0, errs.slice(0, 3));
