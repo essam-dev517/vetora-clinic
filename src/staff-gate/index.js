@@ -17,7 +17,7 @@ function show(html,mount){
   ov=document.createElement("div");
   ov.id="vm-gate";
   ov.setAttribute("dir","rtl");
-  ov.style.cssText="position:fixed;inset:0;z-index:99998;background:#020814;display:flex;align-items:center;justify-content:center;font-family:system-ui,-apple-system,sans-serif;padding:20px";
+  ov.style.cssText="position:fixed;inset:0;z-index:200030;background:#020814;display:flex;align-items:center;justify-content:center;font-family:system-ui,-apple-system,sans-serif;padding:20px";
   ov.innerHTML='<div style="max-width:440px;width:100%;background:#061838;border:1px solid rgba(0,163,255,.4);border-radius:18px;padding:24px;color:#fff;box-shadow:0 0 50px rgba(0,119,255,.25)">'+html+'</div>';
   document.body.appendChild(ov);
   try{mount&&mount()}catch(e){}
@@ -177,7 +177,7 @@ function pinDialog(){
   var old=document.getElementById("vm-pin");if(old){try{old.remove()}catch(e){}}
   var d=document.createElement("div");
   d.id="vm-pin";d.setAttribute("dir","rtl");
-  d.style.cssText="position:fixed;inset:0;z-index:100002;background:rgba(2,8,20,.86);display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,-apple-system,sans-serif";
+  d.style.cssText="position:fixed;inset:0;z-index:200040;background:rgba(2,8,20,.86);display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,-apple-system,sans-serif";
   d.innerHTML='<div style="max-width:400px;width:100%;background:#061838;border:1px solid rgba(0,163,255,.4);border-radius:18px;padding:22px;color:#fff;box-shadow:0 0 50px rgba(0,119,255,.25)">'+
     '<h3 style="margin:0 0 6px;font-size:16px;font-weight:900;text-align:center">وضع المالك</h3>'+
     '<p style="margin:0 0 12px;font-size:12px;color:#94B8E8;line-height:1.8;text-align:center">اكتب كلمة مرور الإدارة عشان تفتح المخزن والمبيعات والفلوس والموظفين والمراجعة.</p>'+

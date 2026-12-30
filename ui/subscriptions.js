@@ -1,6 +1,8 @@
 /* دفاتر عصام: العيادات المشتركة، دافعة لحد إمتى، ومين قرب يخلص.
    مش بيانات عيادة: القائمة دي بتاعة صاحب البرنامج، بتتخزن في صفّه هو (main) ومابتتنزلش لصف العيادة. */
 (function () {
+  /* سلّم الطبقات: الأزرار والشرايط العايمة تحت 100010 · أي شاشة/مودال كامل الشاشة 200000+ · التوستات 300000 فوق الكل. أي طبقة جديدة تتاخد من السلّم ده، مش رقم من الدماغ. */
+
   "use strict";
   var KEY = "vetora_subscriptions_v1";
   function read() { try { var v = JSON.parse(localStorage.getItem(KEY) || "[]"); return Array.isArray(v) ? v : [] } catch (e) { return [] } }
@@ -39,7 +41,7 @@
     ov = document.createElement("div");
     ov.id = "vt-subs";
     ov.setAttribute("dir", "rtl");
-    ov.style.cssText = "position:fixed;inset:0;z-index:99994;background:#020814;overflow:auto;font-family:system-ui,-apple-system,sans-serif;color:#fff;padding:16px 14px 90px";
+    ov.style.cssText = "position:fixed;inset:0;z-index:200010;background:#020814;overflow:auto;font-family:system-ui,-apple-system,sans-serif;color:#fff;padding:16px 14px 90px";
     /* شريط «وضع المالك مقفول» ثابت فوق — الشاشة تبدأ تحته */
     /* تحت شريط وضع المالك ومؤشر الرفع، ومش فوقهم */
     ov.style.paddingTop = document.getElementById("vm-owner-bar") ? "124px" : "52px";
@@ -103,7 +105,7 @@
     var w = document.createElement("div");
     w.id = "vt-subs-form";
     w.setAttribute("dir", "rtl");
-    w.style.cssText = "position:fixed;inset:0;z-index:99995;background:rgba(2,8,20,.92);display:flex;align-items:center;justify-content:center;padding:16px;font-family:system-ui,sans-serif";
+    w.style.cssText = "position:fixed;inset:0;z-index:200020;background:rgba(2,8,20,.92);display:flex;align-items:center;justify-content:center;padding:16px;font-family:system-ui,sans-serif";
     var L = "display:block;font-size:11px;color:#94B8E8;margin:10px 0 5px;font-weight:800";
     var I = "width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid #1E498A;background:#041129;color:#fff;font-size:14px;text-align:right;outline:none";
     w.innerHTML = '<div style="max-width:420px;width:100%;background:#061838;border:1px solid rgba(0,163,255,.4);border-radius:16px;padding:18px">' +
