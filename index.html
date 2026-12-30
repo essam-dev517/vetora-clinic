@@ -30636,6 +30636,8 @@ function _b({
       typePrice: "200",
       vacc: [],
     }),
+    [edC, setEdC] = E.useState(!1),
+    [edF, setEdF] = E.useState({ name: "", phone: "" }),
     [ce, setCe] = E.useState({}),
     [ceOpen, setCeOpen] = E.useState(!1),
     [p, f] = E.useState(null),
@@ -30653,6 +30655,37 @@ function _b({
           (C.pets || []).some((B) => B.name && B.name.includes(P)),
       );
     }, [t, u]),
+    __saveClientEdit = (P) => {
+      if (P && P.preventDefault) P.preventDefault();
+      if (!T) return;
+      const nm = String(edF.name || "").trim();
+      if (!nm) {
+        a("اكتب اسم العميل", "error");
+        return;
+      }
+      const ph = String(edF.phone || "").trim(),
+        norm = ph.replace(/[^0-9]/g, "");
+      if (norm) {
+        const dup = (t || []).filter(
+          (c2) =>
+            c2 &&
+            c2.id !== T.id &&
+            String(c2.phone || "").replace(/[^0-9]/g, "") === norm,
+        );
+        if (dup.length) {
+          a(`الرقم ده مسجل بالفعل للعميل: ${dup[0].name}`, "error");
+          return;
+        }
+      }
+      e((prev) =>
+        (prev || []).map((c2) =>
+          c2 && c2.id === T.id ? { ...c2, name: nm, phone: ph } : c2,
+        ),
+      );
+      setEdC(!1);
+      i("تعديل بيانات عميل", nm, `الهاتف: ${ph || "—"}`, "info");
+      a("تم تعديل بيانات العميل — نفس الملف وكل الزيارات زي ما هي");
+    },
     H = (P) => {
       if ((P.preventDefault(), !y.name.trim() || !y.petName.trim())) return;
       const __ph = String(y.phone || "").replace(/[^0-9]/g, "");
@@ -31656,6 +31689,18 @@ function _b({
                                   children: R(T.balanceDue || 0),
                                 }),
                               ],
+                            }),
+                            o.jsx("button", {
+                              onClick: () => {
+                                (setEdF({
+                                  name: T.name || "",
+                                  phone: T.phone || "",
+                                }),
+                                  setEdC(!0));
+                              },
+                              className:
+                                "px-3.5 py-2 rounded-xl bg-[#1E498A] hover:bg-[#2A5CA8] text-white text-xs font-bold",
+                              children: "تعديل بيانات العميل",
                             }),
                             Number(T.balanceDue || 0) > 0 &&
                               o.jsx("button", {
@@ -33559,6 +33604,60 @@ function _b({
                 className:
                   "w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm",
                 children: "تأكيد التحصيل",
+              }),
+            ],
+          }),
+        }),
+      edC &&
+        o.jsx(Ct, {
+          title: "تعديل بيانات العميل",
+          onClose: () => setEdC(!1),
+          children: o.jsxs("form", {
+            onSubmit: __saveClientEdit,
+            className: "space-y-3.5",
+            children: [
+              o.jsxs("div", {
+                children: [
+                  o.jsx("label", {
+                    className: "block text-xs font-bold text-[#94B8E8] mb-1",
+                    children: "اسم العميل *",
+                  }),
+                  o.jsx("input", {
+                    type: "text",
+                    required: !0,
+                    value: edF.name,
+                    onChange: (P) => setEdF({ ...edF, name: P.target.value }),
+                    className:
+                      "w-full px-3 py-2 rounded-xl vetora-input text-sm",
+                  }),
+                ],
+              }),
+              o.jsxs("div", {
+                children: [
+                  o.jsx("label", {
+                    className: "block text-xs font-bold text-[#94B8E8] mb-1",
+                    children: "رقم الهاتف",
+                  }),
+                  o.jsx("input", {
+                    type: "text",
+                    value: edF.phone,
+                    onChange: (P) => setEdF({ ...edF, phone: P.target.value }),
+                    className:
+                      "w-full px-3 py-2 rounded-xl vetora-input text-sm",
+                    dir: "ltr",
+                  }),
+                ],
+              }),
+              o.jsx("p", {
+                className: "text-[11px] text-[#94B8E8]",
+                children:
+                  "التعديل بيتحفظ على نفس ملف العميل — كل الزيارات والفواتير والمتبقي زي ما هي.",
+              }),
+              o.jsx("button", {
+                type: "submit",
+                className:
+                  "w-full py-3 rounded-xl vetora-btn-primary text-white font-bold text-sm",
+                children: "حفظ التعديل",
               }),
             ],
           }),
