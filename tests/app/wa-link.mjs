@@ -84,6 +84,9 @@ await p.evaluate(() => {
   window.__opened = [];
   const click = HTMLAnchorElement.prototype.click;
   HTMLAnchorElement.prototype.click = function () { if (this.href) window.__opened.push(this.href); };
+  /* الإرسال بقى بيفتح بـ window.open (بعد ما الألفا كانت بتتلغي في متصفحات بتمنع التنقّل)،
+     فبنلتقط الرابط من الاتنين: window.open والمتصفح اللي بيرفض (بيرجّع null) */
+  window.open = function (u) { if (u) window.__opened.push(String(u)); return { opener: null } };
   window.__restoreClick = click;
 });
 const withPhone = await p.evaluate(() => {
