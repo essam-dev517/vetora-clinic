@@ -24210,16 +24210,8 @@ function vb({
       const __nm =
         String(__sn || "").trim() || String((__staffWho() || {}).name || "");
       if (e && e.isOpen) {
-        /* وردية قديمة لسه مفتوحة: بدل ما نرفض ونطلّع رسالة حمراء، بنفتح بوابة التقفيل نفسها —
-           يعدّ الدرج، القديمة تتقفل بفرقها، والجديدة تتفتح في خطوة واحدة. مفيش طريق
-           يفتح وردية جديدة والقديمة مفتوحة. */
-        try {
-          if (window.__vetoraStaffGate && window.__vetoraStaffGate.cashGate) {
-            b(!0);
-            window.__vetoraStaffGate.cashGate(e);
-            return;
-          }
-        } catch (__g) {}
+        /* an older shift is still open: closing it with its counted cash comes first, otherwise
+           its day would be overwritten and its cash swallowed into the new one */
         a(
           "الوردية اللي فتحت من يوم " +
             String(e.date || "") +
@@ -24272,14 +24264,6 @@ function vb({
         ));
       };
       const __blocked = (__date) => {
-        /* نفس الحكاية لو الصف السحابي فيه وردية قديمة مفتوحة: بوابة التقفيل، مش رسالة */
-        try {
-          if (window.__vetoraStaffGate && window.__vetoraStaffGate.cashGate) {
-            b(!0);
-            window.__vetoraStaffGate.cashGate(e && e.isOpen ? e : { isOpen: !0, date: __date });
-            return;
-          }
-        } catch (__g) {}
         a(
           "الوردية اللي فتحت من يوم " +
             String(__date || "") +
@@ -27151,14 +27135,11 @@ function __PeriodReport({
             fmt(data.unkRev) +
             " مبيعات من أصناف تكلفتها غير معروفة: محسوبة في الإيراد ومش محسوبة في الربح.",
         }),
-      o.jsxs("details", {
+      o.jsxs("div", {
         className: "pt-2 border-t border-[#1E498A]/50",
-        "data-testid": "doc-report",
         children: [
-          o.jsxs("summary", {
-            className:
-              "flex items-center justify-between pb-2 pt-3 cursor-pointer select-none",
-            "data-testid": "doc-report-summary",
+          o.jsxs("div", {
+            className: "flex items-center justify-between pb-2 pt-3",
             children: [
               o.jsx("h4", {
                 className: "text-sm font-black text-white",
@@ -28845,15 +28826,11 @@ function wb({
                 }),
               ],
             }),
-            o.jsxs("details", {
-              "data-testid": "sales-dist",
+            o.jsxs("div", {
               children: [
-                o.jsx("summary", {
-                  className:
-                    "cursor-pointer select-none text-xs font-extrabold text-[#94B8E8] mb-2.5",
-                  "data-testid": "sales-dist-summary",
-                  children:
-                    "عرض توزيع مبيعات " + n.periodWord + " على الأقسام (11 قسم)",
+                o.jsx("h4", {
+                  className: "text-xs font-extrabold text-[#94B8E8] mb-2.5",
+                  children: "توزيع مبيعات " + n.periodWord + " على الأقسام",
                 }),
                 o.jsx("div", {
                   className: "grid grid-cols-2 sm:grid-cols-4 gap-3",
@@ -28882,6 +28859,19 @@ function wb({
             }),
           ],
         }),
+      k === "all" &&
+        o.jsxs("div", {
+          className: "py-1 flex items-center gap-3",
+          children: [
+            o.jsx("div", {
+              className:
+                "h-px flex-1 bg-gradient-to-r from-transparent via-[#00A3FF]/40 to-transparent",
+            }),
+            o.jsx("span", {
+              className:
+                "text-[11px] font-extrabold text-[#66B8FF] px-3 py-1 rounded-full bg-[#041129] border border-[#1E498A]/60",
+              children: "فاصل • تقرير الدرج",
+            }),
             o.jsx("div", {
               className:
                 "h-px flex-1 bg-gradient-to-r from-transparent via-[#00A3FF]/40 to-transparent",
@@ -29000,6 +28990,19 @@ function wb({
             }),
           ],
         }),
+      k === "all" &&
+        o.jsxs("div", {
+          className: "py-1 flex items-center gap-3",
+          children: [
+            o.jsx("div", {
+              className:
+                "h-px flex-1 bg-gradient-to-r from-transparent via-purple-400/40 to-transparent",
+            }),
+            o.jsx("span", {
+              className:
+                "text-[11px] font-extrabold text-purple-300 px-3 py-1 rounded-full bg-[#041129] border border-purple-500/40",
+              children: "فاصل • بضاعة إنستاباي",
+            }),
             o.jsx("div", {
               className:
                 "h-px flex-1 bg-gradient-to-r from-transparent via-purple-400/40 to-transparent",
@@ -29303,6 +29306,19 @@ function wb({
                 }),
           ],
         }),
+      k === "all" &&
+        o.jsxs("div", {
+          className: "py-1 flex items-center gap-3",
+          children: [
+            o.jsx("div", {
+              className:
+                "h-px flex-1 bg-gradient-to-r from-transparent via-[#00A3FF]/40 to-transparent",
+            }),
+            o.jsx("span", {
+              className:
+                "text-[11px] font-extrabold text-[#66B8FF] px-3 py-1 rounded-full bg-[#041129] border border-[#1E498A]/60",
+              children: "فاصل • الفواتير والمرتجعات",
+            }),
             o.jsx("div", {
               className:
                 "h-px flex-1 bg-gradient-to-r from-transparent via-[#00A3FF]/40 to-transparent",
@@ -29611,24 +29627,9 @@ function wb({
                 }),
           ],
         }),
-      (k === "all" || k === "services") && __svcSection,
-      (k === "all" || k === "overview") &&
-        o.jsxs("details", {
-          className: "vetora-card rounded-3xl p-4",
-          "data-testid": "staff-details",
-          children: [
-            o.jsx("summary", {
-              className:
-                "cursor-pointer select-none text-sm font-extrabold text-white",
-              "data-testid": "staff-details-summary",
-              children: "تفاصيل الموظفين والحضور",
-            }),
-            o.jsxs("div", {
-              className: "space-y-4 pt-3",
-              children: [__attSection, __cashierSection],
-            }),
-          ],
-        }),
+      __svcSection,
+      __attSection,
+      __cashierSection,
       __ed &&
         o.jsx("div", {
           className: "fixed inset-0 z-50 flex items-center justify-center bg-[#020814]/90 backdrop-blur-md p-4",
