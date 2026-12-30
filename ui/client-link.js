@@ -36,6 +36,14 @@
         wr(PROFILE, p);
       } catch (e) {
       }
+      try {
+        if (window.__vetoraSetProfile) window.__vetoraSetProfile({ clientLinks: m || {} });
+      } catch (e) {
+      }
+      try {
+        if (window.__vetoraOffline && window.__vetoraOffline.setDirty) window.__vetoraOffline.setDirty();
+      } catch (e) {
+      }
       return ok;
     }
     function versionOf(clientId) {

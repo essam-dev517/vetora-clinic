@@ -18,7 +18,7 @@
       if(r.type==='refund')f.refunds+=n(r.amount);
       else if(r.type==='supplier_payment')f.purchases+=n(r.amount);}
     for(var e=0;e<ex.length;e++){var x=ex[e];if(!x||monthOf(x.date)!==m)continue;f.expenses+=n(x.amount||x.total);}
-    for(var w=0;w<wl.length;w++){var z=wl[w];if(!z||monthOf(z.date)!==m)continue;f.waste+=n(z.cost||z.amount||z.value);}
+    for(var w=0;w<wl.length;w++){var z=wl[w];if(!z||monthOf(z.date)!==m)continue;f.waste+=n(z.totalLoss||z.cost||z.amount||z.value);}
     f.net=f.sales-f.refunds-f.expenses-f.waste;
     return f;
   }

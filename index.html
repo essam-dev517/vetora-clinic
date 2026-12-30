@@ -23861,7 +23861,7 @@ function yb() {
                   o.jsx("p", {
                     className: "text-xs text-[#94B8E8] mt-1 leading-relaxed",
                     children:
-                      "اكتب الكود بتاعك (٤ أرقام). الاسم بيتسجل على كل فاتورة وحركة فلوس ومرتجع.",
+                      "اكتب الكود بتاعك (٤ أرقام) — أو كلمة مرور الإدارة. الاسم بيتسجل على كل فاتورة وحركة فلوس ومرتجع.",
                   }),
                 ],
               }),
@@ -23869,13 +23869,13 @@ function yb() {
                 autoFocus: !0,
                 type: "text",
                 inputMode: "numeric",
-                maxLength: 4,
+                maxLength: 16,
                 value: __siCode,
                 onChange: (A) => {
                   (__setSiCode(
                     String(A.target.value || "")
                       .replace(/[^0-9]/g, "")
-                      .slice(0, 4),
+                      .slice(0, 16),
                   ),
                     __setSiErr(""));
                 },
@@ -25327,7 +25327,7 @@ function bb({
                 unitLabel: z,
                 deductKgOrUnits: 1,
                 unitCost: Number(S.buyPrice || 0),
-                price: S.sellPrice,
+                price: Number(S.sellPrice) || (S.unitName === "كيلو" ? Number(S.pricePerKg) || 0 : 0),
               },
             ];
       });
@@ -25603,6 +25603,8 @@ function bb({
         __hvSaved && __hvSaved(le),
         e([]),
         n(""),
+        __setP2(""),
+        __setA2(""),
         m(`تم إصدار الفاتورة ${le.invoiceNum} وتحديث المخزن تلقائياً`),
         h && h(le));
     },
@@ -27599,6 +27601,8 @@ function wb({
       ],
     });
   const T = window.__vetoraCaps.wrap("refund", (C) => {
+    /* مرتجع كاش والوردية مقفولة: مفيش درج مفتوح يخرج منه، فالحركة بتتسجل على صفر */
+    if (__paySum([C], "كاش") > 0 && !(s && s.isOpen)) { y("افتح الوردية الأول قبل عمل مرتجع كاش", "error"); return }
       C.status !== "مرتجع" &&
         h(
           `مرتجع الفاتورة ${C.invoiceNum}`,
@@ -36005,6 +36009,8 @@ function jb({
     x = t.filter((v) => Number(v.totalAmount) - Number(v.paidAmount) <= 0),
     p = window.__vetoraCaps.wrap("payables", (v) => {
       if ((v.preventDefault(), !a)) return;
+      /* مبلغ فاضي أو صفر ما يسجّلش دفعة: قبل كده كان بيتحول لـ ١ جنيه */
+      if (!(Number(u) > 0)) { s("اكتب مبلغ أكبر من صفر", "error"); return }
       const j = Number(a.totalAmount) - Number(a.paidAmount),
         k = Math.min(j, Math.max(1, Number(u) || 0));
       (e((N) =>

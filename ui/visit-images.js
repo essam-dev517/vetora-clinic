@@ -318,12 +318,12 @@
           })();
           el.appendChild(box);
         });
-        var add2 = document.createElement("button");
-        add2.type = "button";
-        add2.setAttribute("data-vt-add", visitId);
-        add2.style.cssText = "padding:6px 10px;border-radius:8px;border:1px dashed #1E498A;background:#0A224A;color:#7CC7FF;font:800 11px system-ui;cursor:pointer";
-        add2.textContent = imgs.length ? "أضف صورة" : "أضف صورة / أشعة";
-        add2.onclick = function() {
+        var addBtn = document.createElement("button");
+        addBtn.type = "button";
+        addBtn.setAttribute("data-vt-add", visitId);
+        addBtn.style.cssText = "padding:6px 10px;border-radius:8px;border:1px dashed #1E498A;background:#0A224A;color:#7CC7FF;font:800 11px system-ui;cursor:pointer";
+        addBtn.textContent = imgs.length ? "أضف صورة" : "أضف صورة / أشعة";
+        addBtn.onclick = function() {
           var inp = document.createElement("input");
           inp.type = "file";
           inp.accept = "image/*";
@@ -332,11 +332,11 @@
           inp.onchange = async function() {
             var f = inp.files && inp.files[0];
             if (!f) return;
-            add2.disabled = true;
-            add2.textContent = "بنضغط الصورة…";
-            var r = await add2(visitId, f, kind);
-            add2.disabled = false;
-            add2.textContent = r.ok ? r.uploaded ? "تم الرفع" : "اتحفظت — هتترفع لما النت يرجع" : "مش قدرت أضيف الصورة";
+            addBtn.disabled = true;
+            addBtn.textContent = "بنضغط الصورة…";
+            var r = await add(visitId, f, kind);
+            addBtn.disabled = false;
+            addBtn.textContent = r.ok ? r.uploaded ? "تم الرفع" : "اتحفظت — هتترفع لما النت يرجع" : "مش قدرت أضيف الصورة";
             el.setAttribute("data-vt-ready", "0");
             setTimeout(function() {
               mount2(el);
@@ -345,7 +345,7 @@
           document.body.appendChild(inp);
           inp.click();
         };
-        el.appendChild(add2);
+        el.appendChild(addBtn);
       }, remount2 = function(visitId, kind) {
         try {
           var sel = '[data-vt-visit="' + String(visitId) + '"]' + (String(kind || "") === "home" ? '[data-vt-kind="home"]' : "");

@@ -37,8 +37,8 @@ function codeGate(){
   var names=(function(){try{return S.roster().map(function(x){return x.name}).join(" • ")}catch(e){return ""}})();
   show('<div style="font-size:22px;font-weight:900;text-align:center">Vet<span style="color:#00A3FF">ora</span></div>'+
     '<h3 style="margin:14px 0 6px;font-size:17px;font-weight:900;text-align:center">مين اللي شغال دلوقتي؟</h3>'+
-    '<p style="margin:0 0 14px;font-size:12px;color:#94B8E8;line-height:1.8;text-align:center">اكتب الكود بتاعك (٤ أرقام). مفيش بيع ولا مرتجع ولا حركة مخزن ولا عميل قبل كده.</p>'+
-    '<input id="vm-code" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="off" style="width:100%;box-sizing:border-box;padding:13px;border-radius:12px;border:1px solid #1E498A;background:#041129;color:#fff;font-size:24px;font-weight:900;letter-spacing:.6em;text-align:center;outline:none">'+
+    '<p style="margin:0 0 14px;font-size:12px;color:#94B8E8;line-height:1.8;text-align:center">اكتب الكود بتاعك (٤ أرقام) — أو كلمة مرور الإدارة. مفيش بيع ولا مرتجع ولا حركة مخزن ولا عميل قبل كده.</p>'+
+    '<input id="vm-code" inputmode="numeric" maxlength="16" placeholder="••••" autocomplete="off" style="width:100%;box-sizing:border-box;padding:13px;border-radius:12px;border:1px solid #1E498A;background:#041129;color:#fff;font-size:24px;font-weight:900;letter-spacing:.6em;text-align:center;outline:none">'+
     '<div id="vm-err" style="color:#fb7185;font-size:12px;min-height:18px;margin-top:8px;text-align:center"></div>'+
     '<button id="vm-go" style="width:100%;padding:13px;border-radius:12px;border:0;background:#0077FF;color:#fff;font-weight:800;font-size:15px;cursor:pointer">دخول</button>'+
     '<div style="font-size:11px;color:#5b7ba6;margin-top:12px;line-height:1.8;text-align:center">الشغالين هنا: '+(names||"مفيش حد ليه كود — المالك يظبط الأكواد من «الأطباء والجرومرز»")+'</div>',
@@ -46,9 +46,10 @@ function codeGate(){
     var inp=document.getElementById("vm-code"),err=document.getElementById("vm-err"),go=document.getElementById("vm-go");
     function fail(m){err.textContent=m}
     function run(){
-      var c=String(inp.value||"").replace(/[^0-9]/g,"").slice(0,4);
-      if(c.length!==4){fail("الكود ٤ أرقام");return}
-      var st=null;try{st=S.byCode(c)}catch(e){st=null}
+      var c=String(inp.value||"").replace(/[^0-9]/g,"").slice(0,16);
+      if(!c){fail("اكتب الكود");return}
+      /* ٤ أرقام = كود موظف الأول؛ أي طول تاني (كلمة مرور الإدارة ٦+) بيمشي على VetoraPin */
+      var st=null;if(c.length===4){try{st=S.byCode(c)}catch(e){st=null}}
       if(st){try{window.__vetoraRestoreHold=Date.now()+120000}catch(e){}
         /* الدور على الشخص: الكود بيجيب صف الموظف ودوره. الافتراضي «موظف» زي كل الأكواد الحالية. */
         try{if(window.__vetoraRoles)window.__vetoraRoles.set(st.access||"employee")}catch(e){}
@@ -68,7 +69,7 @@ function codeGate(){
     }
     go.onclick=run;
     inp.addEventListener("keydown",function(e){if(e.key==="Enter")run()});
-    inp.addEventListener("input",function(){inp.value=String(inp.value||"").replace(/[^0-9]/g,"").slice(0,4);err.textContent=""});
+    inp.addEventListener("input",function(){inp.value=String(inp.value||"").replace(/[^0-9]/g,"").slice(0,16);err.textContent=""});
     try{inp.focus()}catch(e){}
   });
   stopTab();

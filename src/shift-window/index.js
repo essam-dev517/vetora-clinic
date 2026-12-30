@@ -26,6 +26,8 @@
       return dayStart((shift && shift.date) || todayStr || '');
     }
     function inWin(row, shift, todayStr) {
+      /* نفس فحص __inWin في index.html: لو الحركة متسجّلة على وردية معيّنة، تخص الوردية دي بس */
+      if (row && row.shiftId && shift && Number(shift.openedAtMs) > 0) return String(row.shiftId) === String(shift.openedAtMs);
       var from = fromMs(shift, todayStr), ts = rowTs(row);
       if (isFinite(ts) && ts > 0) return from > 0 ? ts >= from : true;
       var d = String((row && row.date) || '');

@@ -1062,6 +1062,24 @@
           }
           var useRemote = rowTs(rit) > rowTs(lrow);
           var pick = Object.assign({}, useRemote ? rit : lrow);
+          if (c === 'clients') {
+            /* تعديلين متزامنين على نفس العميل من جهازين: الزيارات والحيوانات بتتدمج بالـ id،
+               والفايز بيفضل للنسخة الأحدث — بدل ما صف واحد يمسح زيارة كتبها الجهاز التاني */
+            var __unionRows = function (first, second) {
+              var out2 = [], seen2 = {}, src2 = [].concat(Array.isArray(first) ? first : [], Array.isArray(second) ? second : []);
+              for (var u2 = 0; u2 < src2.length; u2++) {
+                var row2 = src2[u2];
+                if (!row2 || row2.id == null) { out2.push(row2); continue }
+                var key2 = String(row2.id);
+                if (seen2[key2]) continue;
+                seen2[key2] = 1; out2.push(row2);
+              }
+              return out2;
+            };
+            var __firstC = useRemote ? rit : lrow, __secondC = useRemote ? lrow : rit;
+            pick.visits = __unionRows(__firstC && __firstC.visits, __secondC && __secondC.visits);
+            pick.pets = __unionRows(__firstC && __firstC.pets, __secondC && __secondC.pets);
+          }
           var __resolved = useRemote ? 'kept-remote' : 'kept-local';
           if (nf && b[rit.id] && b[rit.id] !== hash(rit) && bq[c] && bq[c][rit.id] !== undefined &&
               isFinite(Number(rit[nf])) && isFinite(Number(lrow[nf])) && isFinite(Number(bq[c][rit.id]))) {
@@ -3156,6 +3174,10 @@
    * stamp every 20s and, when it moved under us, tells the page. It never writes. */
   var watchBusy = false;
   async function watchRemote() {
+    /* نفس الطابور بتاع الحفظ: المراقب ما يقراش ويكتب فوق حفظ شغّال في نفس اللحظة */
+    return serial(function () { return watchRemoteInner(); });
+  }
+  async function watchRemoteInner() {
     // one at a time: a slow network must never stack these up
     if (watchBusy) return;
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
@@ -3199,6 +3221,16 @@
                    * holds IS the row's number, and measuring the next sale from the old base
                    * subtracted the employee's deduction a second time (V-09) */
                   try { meta.baseS = baseOf(srow.payload); } catch (e4) {}
+                  /* الكمية اللي الجهاز استلمها بقت هي اللي في الصف المطوي، وإلا أول حفظ بعد كده
+                     بيحسب فرقها كأن المستخدم خصمها تاني (خصم مخزون مزدوج) */
+                  try {
+                    var __gq = {}, __invF = Array.isArray(__folded.inventory) ? __folded.inventory : [];
+                    for (var __gi2 = 0; __gi2 < __invF.length; __gi2++) {
+                      var __itF = __invF[__gi2];
+                      if (__itF && __itF.id != null && __itF.quantity !== undefined) __gq[String(__itF.id)] = Number(__itF.quantity);
+                    }
+                    meta.qtyGiven = Object.assign({}, meta.qtyGiven || {}, __gq);
+                  } catch (e5) {}
                   saveMeta();
                 }
               } catch (e3) {}

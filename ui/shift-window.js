@@ -24,6 +24,7 @@
         if (v > 0) return v;
         return dayStart2(shift && shift.date || todayStr || "");
       }, inWin2 = function(row, shift, todayStr) {
+        if (row && row.shiftId && shift && Number(shift.openedAtMs) > 0) return String(row.shiftId) === String(shift.openedAtMs);
         var from = fromMs2(shift, todayStr), ts = rowTs2(row);
         if (isFinite(ts) && ts > 0) return from > 0 ? ts >= from : true;
         var d = String(row && row.date || "");

@@ -70,7 +70,7 @@ function sb(path: string, key: string) {
 /** يقرا صف العيادة (المشترك) بالسيرفر، ويرجّع الـpayload بس. */
 async function clinicPayload(clinicId: string): Promise<any | null> {
   const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-  const q = `vetora_state?clinic_id=eq.${encodeURIComponent(clinicId)}&branch_id=eq.shared&select=payload`;
+  const q = `vetora_state?workspace_id=eq.${encodeURIComponent(clinicId)}&branch_id=eq.shared&select=payload`;
   const r = await sb(q, key);
   if (!r.ok) return null;
   const rows = await r.json();
@@ -127,15 +127,19 @@ Deno.serve(async (req) => {
     const token = url.searchParams.get("t") || "";
     const p = await verify(token, secret);
     if (!p || !p.c || !p.k) return json({ error: "bad_link" }, 400);
-    if (Number(p.e || 0) && Date.now() > Number(p.e)) return json({ error: "expired" }, 410);
+    /* لينك من غير صلاحية مرفوض: التوكن لازم يكون فيه e > 0 */
+    if (!(Number(p.e || 0) > 0)) return json({ error: "bad_link" }, 400);
+    if (Date.now() > Number(p.e)) return json({ error: "expired" }, 410);
     const payload = await clinicPayload(String(p.c));
     if (!payload) return json({ error: "not_found" }, 404);
     const clients = Array.isArray(payload.clients) ? payload.clients : [];
     const client = clients.find((c: any) => String(c?.id) === String(p.k));
     if (!client) return json({ error: "not_found" }, 404);
     // النسخة: لو العيادة عملت لينك جديد، النسخة القديمة بتموت فوراً
-    const links = payload.clientLinks && typeof payload.clientLinks === "object" ? payload.clientLinks : {};
-    if (String(links[String(p.k)] || "0") !== String(p.v || "0")) return json({ error: "revoked" }, 410);
+    const links = (payload.clinicProfile && payload.clinicProfile.clientLinks) || payload.clientLinks || {};
+    const linksMap = links && typeof links === "object" ? links : {};
+    /* النسخة الافتراضية "1" — نفس versionOf في ui/client-link.js */
+    if (String(linksMap[String(p.k)] || "1") !== String(p.v || "1")) return json({ error: "revoked" }, 410);
     const clinicName = String((payload.clinicProfile && (payload.clinicProfile.branchName || payload.clinicProfile.name)) || "");
     return json(slice(client, clinicName));
   }
@@ -158,8 +162,9 @@ Deno.serve(async (req) => {
     if (!clinicId || !clientId) return json({ error: "bad_request" }, 400);
 
     // الجلسة لازم تكون مستخدم حقيقي، وعضو في نفس العيادة
+    const projectKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || Deno.env.get("SUPABASE_ANON_KEY") || "";
     const userRes = await fetch(`${Deno.env.get("SUPABASE_URL")}/auth/v1/user`, {
-      headers: { apikey: jwt, authorization: `Bearer ${jwt}` },
+      headers: { apikey: projectKey, authorization: `Bearer ${jwt}` },
     });
     if (!userRes.ok) return json({ error: "bad_session" }, 401);
     const user = await userRes.json();

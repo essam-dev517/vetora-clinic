@@ -23,6 +23,9 @@
   function saveLinks(m) {
     var ok = wr(KEY, m || {});
     try { var p = rd(PROFILE, null) || {}; p.clientLinks = m || {}; wr(PROFILE, p) } catch (e) {}
+    /* خريطة النسخ لازم توصل السحابة، وإلا أول حفظ من React بيمسح الإلغاء */
+    try { if (window.__vetoraSetProfile) window.__vetoraSetProfile({ clientLinks: m || {} }) } catch (e) {}
+    try { if (window.__vetoraOffline && window.__vetoraOffline.setDirty) window.__vetoraOffline.setDirty() } catch (e) {}
     return ok;
   }
   function versionOf(clientId) {

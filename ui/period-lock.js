@@ -60,7 +60,7 @@
       for (var w = 0; w < wl.length; w++) {
         var z = wl[w];
         if (!z || monthOf(z.date) !== m) continue;
-        f.waste += n(z.cost || z.amount || z.value);
+        f.waste += n(z.totalLoss || z.cost || z.amount || z.value);
       }
       f.net = f.sales - f.refunds - f.expenses - f.waste;
       return f;

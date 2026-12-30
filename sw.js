@@ -1,5 +1,5 @@
 /* Vetora service worker: keeps the app openable with no internet */
-const CACHE = 'vetora-shell-v153';
+const CACHE = 'vetora-shell-v154';
 const SCOPE = self.registration.scope;
 const SHELL = ['', 'index.html', 'offline.js', 'ui/bottom-stack.js', 'ui/credit-footer.js', 'ui/type-scale.js', 'ui/clinic-device.js', 'ui/pin-recovery.js', 'ui/staff-signin.js', 'ui/workspace-gate.js', 'ui/cloud-session.js', 'ui/clinic-binding.js', 'ui/staff-gate.js', 'ui/wa-templates.js', 'ui/visit-owner.js', 'ui/barcode.js', 'ui/shift-window.js', 'ui/client-link.js', 'ui/clients-core.js', 'ui/visit-images.js', 'ui/case-flow.js', 'ui/client-view.js', 'ui/client-page-config.js', 'client.html', 'ui/first-run.js',
     'ui/expiry-panel.js', 'ui/wa-link.js', 'ui/accounts.js', 'ui/roles.js', 'ui/audit-export.js', 'ui/due-reminders.js', 'ui/period-lock.js', 'ui/report-export.js', 'ui/readonly-mode.js', 'ui/role-chip.js', 'ui/payments-migration.js', 'ui/restore.js', 'ui/pet-species.js', 'ui/subscriptions.js', 'ui/support.js', 'ui/backup-status.js', 'ui/theme.css', 'favicon.svg', 'favicon-32.png', 'apple-touch-icon.png'].map(p => new URL(p, SCOPE).href);

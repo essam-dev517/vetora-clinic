@@ -302,12 +302,12 @@
         })();
         el.appendChild(box);
       });
-      var add = document.createElement('button');
-      add.type = 'button';
-      add.setAttribute('data-vt-add', visitId);
-      add.style.cssText = 'padding:6px 10px;border-radius:8px;border:1px dashed #1E498A;background:#0A224A;color:#7CC7FF;font:800 11px system-ui;cursor:pointer';
-      add.textContent = imgs.length ? 'أضف صورة' : 'أضف صورة / أشعة';
-      add.onclick = function () {
+      var addBtn = document.createElement('button');
+      addBtn.type = 'button';
+      addBtn.setAttribute('data-vt-add', visitId);
+      addBtn.style.cssText = 'padding:6px 10px;border-radius:8px;border:1px dashed #1E498A;background:#0A224A;color:#7CC7FF;font:800 11px system-ui;cursor:pointer';
+      addBtn.textContent = imgs.length ? 'أضف صورة' : 'أضف صورة / أشعة';
+      addBtn.onclick = function () {
         var inp = document.createElement('input');
         inp.type = 'file';
         inp.accept = 'image/*';
@@ -316,16 +316,16 @@
         inp.onchange = async function () {
           var f = inp.files && inp.files[0];
           if (!f) return;
-          add.disabled = true; add.textContent = 'بنضغط الصورة…';
+          addBtn.disabled = true; addBtn.textContent = 'بنضغط الصورة…';
           var r = await add(visitId, f, kind);
-          add.disabled = false; add.textContent = r.ok ? (r.uploaded ? 'تم الرفع' : 'اتحفظت — هتترفع لما النت يرجع') : 'مش قدرت أضيف الصورة';
+          addBtn.disabled = false; addBtn.textContent = r.ok ? (r.uploaded ? 'تم الرفع' : 'اتحفظت — هتترفع لما النت يرجع') : 'مش قدرت أضيف الصورة';
           el.setAttribute('data-vt-ready', '0');
           setTimeout(function () { mount(el) }, 900);
         };
         document.body.appendChild(inp);
         inp.click();
       };
-      el.appendChild(add);
+      el.appendChild(addBtn);
     }
     /* الكارت بيترسم من React مرة واحدة؛ بعد أي إضافة أو حذف بنعيد تركيبه عشان الثامبنيل يظهر */
     function remount(visitId, kind) {
