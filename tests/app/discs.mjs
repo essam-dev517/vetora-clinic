@@ -75,7 +75,11 @@ const report=async(p)=>p.evaluate(()=>{
   return {profit, hv, dbg, body:body.slice(0,120),
     noteCost:/ديسكات التحاليل: تكلفة/.test(body),
     noteUnknown:/من غير ديسك مسجّل/.test(body),
-    noteHvCost:/ديسكات التحاليل في الزيارات المنزلية/.test(body)};
+    noteHvCost:(function(){const toL=(x)=>x.replace(/[\u0660-\u0669]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+      const m=body.match(/تكلفة الزيارات المنزلية اللي اتخصمت من أرباحها[\s\S]{0,140}?تطعيمات من المخزن\s+[^\s]+/);
+      if(!m)return null; const tx=toL(m[0]);
+      const g=tx.match(/تحاليل \(ديسكات\)\s+([\d.]+)[\s\S]*?تطعيمات من المخزن\s+([\d.]+)/);
+      return {text:tx, tests:g?Number(g[1]):null, vacc:g?Number(g[2]):null};})()};
 });
 
 /* ١) فيه ديسك: الربح = ٨٠ − (٣٢٠÷١٠) = ٤٨ */
@@ -109,6 +113,7 @@ const report=async(p)=>p.evaluate(()=>{
   const hv=firstNum(r.hv);
   const hvDbg=await p.evaluate(()=>({raw:(localStorage.getItem('vetora_home_visits_v1')||'').slice(0,120), vc:window.__vetoraDiscs?window.__vetoraDiscs.visitCost((JSON.parse(localStorage.getItem('vetora_home_visits_v1')||'[]')[0])||{}):null}));
   check('زيارة منزلية فيها تحاليل: الكارت نزل بتكلفة الديسك (٢٠٠ − ٣٢ = ١٦٨)', hv===168, JSON.stringify({hvText:r.hv, value:hv, hvDbg}));
+  check('زيارة منزلية فيها تحاليل: سطر التكلفة ظاهر (تحاليل ٣٢، تطعيمات ٠)', !!r.noteHvCost && r.noteHvCost.tests===32 && r.noteHvCost.vacc===0, JSON.stringify({note:r.noteHvCost}));
   await p.screenshot({path:SHOTS+'/discs-home.png'});
   await p.close();
 }
@@ -118,7 +123,7 @@ const report=async(p)=>p.evaluate(()=>{
   const r=await report(p);
   const hv=firstNum(r.hv);
   check('زيارة منزلية قديمة (من غير تحاليل): الكارت ٢٠٠ زي ما هو', hv===200, JSON.stringify({hvText:r.hv, value:hv}));
-  check('زيارة منزلية قديمة: مفيش سطر خصم', r.noteHvCost===false, r.body);
+  check('زيارة منزلية قديمة: مفيش سطر خصم', r.noteHvCost===null, JSON.stringify({note:r.noteHvCost}));
   await p.close();
 }
 /* ٥) زيارة منزلية كاملة: تشخيص + علاج + تطعيم من المخزن + تحاليل بديسك */
@@ -130,6 +135,7 @@ const report=async(p)=>p.evaluate(()=>{
   const hv=firstNum(r.hv);
   check('زيارة منزلية كاملة: الكارت = ٣٠٠ − ٣٢ (ديسك) − ٢٠٠ (تطعيمين) = ٦٨', hv===68, JSON.stringify({hvText:r.hv, value:hv}));
   const row=await p.evaluate(()=>{const a=JSON.parse(localStorage.getItem('vetora_home_visits_v1')||'[]')[0]||{};return {d:a.diagnosis,t:a.treatment,v:(a.vaccines||[]).length,svc:a.services&&a.services.labs}});
+  check('سطر التكلفة بيوضح التحاليل والتطعيمات (٣٢ + ٢٠٠)', !!r.noteHvCost && r.noteHvCost.tests===32 && r.noteHvCost.vacc===200, JSON.stringify({note:r.noteHvCost}));
   check('الزيارة المنزلية بتحمل التشخيص والعلاج والتطعيمات والتحاليل', row.d==='التهاب أذن'&&row.t==='مضاد حيوي'&&row.v===1&&row.svc===true, JSON.stringify(row));
   await p.screenshot({path:SHOTS+'/discs-home-full.png'});
   await p.close();
