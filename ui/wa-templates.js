@@ -168,11 +168,21 @@
         say(phone ? "رقم واتساب العميل مش صالح — صحّحه من ملف العميل" : "مفيش رقم واتساب للعميل ده");
         return { ok: false, why: "phone", text: r.text };
       }
+      var opened = false;
       try {
-        if (window.__vetoraWa && window.__vetoraWa.open) window.__vetoraWa.open(url);
+        if (window.__vetoraWa && window.__vetoraWa.open) opened = !!window.__vetoraWa.open(url);
       } catch (e) {
+        opened = false;
       }
-      return { ok: true, text: r.text, url };
+      if (!opened) {
+        try {
+          if (window.__vetoraWa && window.__vetoraWa.showLink) window.__vetoraWa.showLink(url, r.text);
+          else say("المتصفح منع فتح واتساب — اللينك: " + url);
+        } catch (e) {
+          say("المتصفح منع فتح واتساب — اللينك: " + url);
+        }
+      }
+      return { ok: true, text: r.text, url, opened };
     }
     function closePicker() {
       var old = document.getElementById("vt-wa-pick");

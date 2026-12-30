@@ -64,13 +64,96 @@
     }
     function open(url) {
       try {
+        var w = window.open(url, "_blank", "noopener");
+        if (w) {
+          try {
+            w.opener = null;
+          } catch (e) {
+          }
+          return true;
+        }
+      } catch (e) {
+      }
+      return false;
+    }
+    function showLink(url, text) {
+      try {
+        var old = document.getElementById("vt-wa-open");
+        if (old && old.parentNode) old.parentNode.removeChild(old);
+        var ov = document.createElement("div");
+        ov.id = "vt-wa-open";
+        ov.setAttribute("dir", "rtl");
+        ov.style.cssText = "position:fixed;inset:0;z-index:100006;background:rgba(2,8,20,.72);display:flex;align-items:center;justify-content:center;padding:18px";
+        var box = document.createElement("div");
+        box.style.cssText = "width:min(520px,94vw);background:#061838;border:1px solid rgba(37,211,102,.55);border-radius:16px;padding:18px;color:#fff;box-shadow:0 20px 50px rgba(0,0,0,.5)";
+        var h = document.createElement("div");
+        h.style.cssText = "font:900 15px system-ui;margin-bottom:6px";
+        h.textContent = "الرسالة جاهزة — افتح واتساب من اللينك";
+        box.appendChild(h);
+        var p1 = document.createElement("div");
+        p1.style.cssText = "font:700 11px/1.8 system-ui;color:#94B8E8;margin-bottom:10px";
+        p1.textContent = "المتصفح منع فتح واتساب لوحده — اللينك جاهز، دوس عليه.";
+        box.appendChild(p1);
         var a = document.createElement("a");
         a.href = url;
         a.target = "_blank";
         a.rel = "noopener";
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
+        a.id = "vt-wa-open-link";
+        a.style.cssText = "display:block;padding:12px;border-radius:12px;background:#25D366;color:#04220F;font:900 13px system-ui;text-align:center;text-decoration:none;margin-bottom:8px";
+        a.textContent = "افتح واتساب بالرسالة";
+        box.appendChild(a);
+        var cp = document.createElement("button");
+        cp.type = "button";
+        cp.id = "vt-wa-open-copy";
+        cp.style.cssText = "display:block;width:100%;padding:10px;border-radius:12px;border:1px solid #1E498A;background:#0A224A;color:#94B8E8;font:800 12px system-ui;cursor:pointer;margin-bottom:8px";
+        cp.textContent = "انسخ نص الرسالة";
+        cp.onclick = function() {
+          var done = function() {
+            cp.textContent = "اتنسخ ✓";
+          };
+          try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(String(text || "")).then(done, done);
+              return;
+            }
+          } catch (e) {
+          }
+          try {
+            var ta = document.createElement("textarea");
+            ta.value = String(text || "");
+            document.body.appendChild(ta);
+            ta.select();
+            try {
+              document.execCommand("copy");
+            } catch (e) {
+            }
+            ta.remove();
+            done();
+          } catch (e) {
+          }
+        };
+        box.appendChild(cp);
+        var x = document.createElement("button");
+        x.type = "button";
+        x.style.cssText = "display:block;width:100%;padding:10px;border-radius:12px;border:1px solid #1E498A;background:transparent;color:#94B8E8;font:800 12px system-ui;cursor:pointer";
+        x.textContent = "إغلاق";
+        x.onclick = function() {
+          try {
+            ov.remove();
+          } catch (e) {
+          }
+        };
+        box.appendChild(x);
+        ov.appendChild(box);
+        ov.onclick = function(e) {
+          if (e.target === ov) {
+            try {
+              ov.remove();
+            } catch (e2) {
+            }
+          }
+        };
+        document.body.appendChild(ov);
         return true;
       } catch (e) {
         return false;
@@ -84,9 +167,11 @@
         say(ph ? "رقم واتساب العميل مش صالح — صحّحه من ملف العميل" : "مفيش رقم واتساب للعميل — ضيفه من ملف العميل");
         return false;
       }
-      return open(url);
+      if (open(url)) return true;
+      showLink(url, remindText(c, clinic));
+      return true;
     }
-    window.__vetoraWa = { norm, link, remindText, remind, say, open };
+    window.__vetoraWa = { norm, link, remindText, remind, say, open, showLink };
     window.__vetoraWaRemind = function(client, clinic) {
       return remind(client, clinic);
     };
