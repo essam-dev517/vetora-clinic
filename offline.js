@@ -3584,6 +3584,8 @@
     canon: auditCanon
   };
   window.__vetoraOffline = {
+    /* الرابط والمفتاح المحلولين للسحابة (المحفوظ وإلا الافتراضي) — مصدر واحد لكل الوحدات */
+    cloud: cloudCfg,
     /* switching the device role: employee drops the owner sections from this phone and
        only ever syncs the shared row; owner claims the role and pulls the full row again */
     setRole: async function (r) {

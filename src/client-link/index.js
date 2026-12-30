@@ -46,8 +46,16 @@
     try { var s = rd(SESSION, null) || {}; return String(s.access_token || '') } catch (e) { return '' }
   }
   function fnUrl() {
-    var cfg = rd('vetora_cloud_cfg_v5', {}) || {};
-    var base = String(cfg.url || '').trim().replace(/\/+$/, '');
+    /* نفس حل محرّك المزامنة بالظبط (offline.js:cloudCfg): الرابط المحفوظ وإلا الافتراضي.
+       قبل كده كان بيقرا الإعداد المحفوظ بس، فجهاز بيزامن عادي (بفضل الافتراضي) كان يقول
+       «مش متوصل بالسحابة» ويمنع اللينك. */
+    var base = '';
+    try {
+      var off = window.__vetoraOffline;
+      if (off && typeof off.cloud === 'function') { var c = off.cloud(); base = String((c && c.url) || '') }
+    } catch (e) {}
+    if (!base) { var cfg = rd('vetora_cloud_cfg_v5', {}) || {}; base = String(cfg.url || '') }
+    base = String(base || '').trim().replace(/\/+$/, '');
     if (!base) return '';
     return base + '/functions/v1/client-page';
   }
@@ -94,7 +102,7 @@
   }
 
   var REASONS = {
-    no_cloud: 'الجهاز ده مش متوصل بالسحابة — اللينك بيتولد من السيرفر.',
+    no_cloud: 'مفيش رابط سحابة متظبط على الجهاز — اللينك بيتولد من السيرفر.',
     no_session: 'الجلسة انتهت. اقفل وافتح البرنامج تاني.',
     no_clinic: 'كود العيادة مش موجود على الجهاز ده.',
     not_member: 'الحساب ده مش عضو في العيادة، فمش قادر يعمل لينك.',
@@ -140,7 +148,7 @@
     var out = el('div', 'margin-top:8px;font:800 11px system-ui;color:#34d399;min-height:16px;word-break:break-all');
     list.slice(0, 100).forEach(function (c) {
       var row = el('div', 'display:flex;align-items:center;gap:8px;margin-bottom:6px');
-      row.appendChild(el('div', 'flex:1;font:800 12px system-ui;color:#CFE3FF;white-space:nowrap;overflow:hidden;text-overflow:ellipsis', String(c.name || c.id)));
+      row.appendChild(el('div', 'flex:1;min-width:0;font:800 12px system-ui;color:#CFE3FF;white-space:nowrap;overflow:hidden;text-overflow:ellipsis', String(c.name || c.id)));
       row.appendChild(el('span', 'font:800 10px system-ui;color:#94B8E8', 'نسخة ' + versionOf(c.id)));
       var b = el('button', 'padding:8px 12px;border-radius:10px;border:0;background:#0077FF;color:#fff;font:800 11px system-ui;cursor:pointer', 'لينك');
       b.setAttribute('data-link-client', String(c.id));
