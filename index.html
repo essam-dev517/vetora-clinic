@@ -30048,6 +30048,39 @@ function __animalsIndex({
                         ),
                       ],
                     }),
+                    cur.last && cur.last.clinicalExam
+                      ? o.jsx("div", {
+                          "data-testid": "ce-card",
+                          className: "flex flex-wrap gap-1 mt-1.5",
+                          children: (function (ce) {
+                            var out = [];
+                            var T = { Normal: "حرارة طبيعي", Fever: "سخونية", Subnormal: "انخفاض حرارة" };
+                            var F = { Mild: "جفاف بسيط", Moderate: "جفاف متوسط", Severe: "جفاف عالي" };
+                            var G = { eye: "عين", oral: "فم", mm: "أغشية", skin: "جلد", abd: "بطن", ear: "أذن" };
+                            var D = { "Skin scraping": "كشط جلدي", Ultrasonography: "سونار", "X-ray": "أشعة", "Chemical examination (Liver & Kidney)": "تحاليل كلى وكبد" };
+                            if (ce.tempState && T[ce.tempState]) out.push(T[ce.tempState]);
+                            if (ce.skinFold && F[ce.skinFold]) out.push(F[ce.skinFold]);
+                            ["eye", "oral", "mm", "skin", "abd", "ear"].forEach(function (k) {
+                              (Array.isArray(ce[k]) ? ce[k] : []).forEach(function (v) { out.push(G[k] + ": " + v) });
+                              if (ce[k + "Other"]) out.push(G[k] + ": " + ce[k + "Other"]);
+                            });
+                            (Array.isArray(ce.diag) ? ce.diag : []).forEach(function (v) { out.push(D[v] || v) });
+                            if (ce.panel) out.push(ce.panel);
+                            if (ce.diagOther) out.push(ce.diagOther);
+                            return out.map(function (t, i) {
+                              return o.jsx(
+                                "span",
+                                {
+                                  className:
+                                    "px-2 py-0.5 rounded-lg bg-[#0077FF]/20 border border-[#1E498A]/60 text-[10px] font-bold text-[#94B8E8]",
+                                  children: t,
+                                },
+                                i,
+                              );
+                            });
+                          })(cur.last.clinicalExam),
+                        })
+                      : null,
                     o.jsxs("div", {
                       className: "grid grid-cols-3 gap-2",
                       children: [
@@ -30495,6 +30528,8 @@ function _b({
       typePrice: "200",
       vacc: [],
     }),
+    [ce, setCe] = E.useState({}),
+    [ceOpen, setCeOpen] = E.useState(!1),
     [p, f] = E.useState(null),
     [v, j] = E.useState(""),
     [k, N] = E.useState("كاش"),
@@ -30646,6 +30681,31 @@ function _b({
         };
       O.invoiceNum = r ? window.VetoraInvoice.next("CLN") : "";
       {
+        /* الفحص الإكلينيكي اختياري بالكامل: بيتحفظ ككائن واحد على صف الزيارة،
+           ولو الدكتور ما اختارش ولا كتب حاجة ما بيتضافش المفتاح أصلاً. */
+        var __ceOut = (function (d) {
+          if (!d) return null;
+          var out = {},
+            S = function (k) {
+              return String(d[k] || "").trim();
+            };
+          if (S("tempState")) out.tempState = S("tempState");
+          if (S("skinFold")) out.skinFold = S("skinFold");
+          ["eye", "oral", "mm", "skin", "abd", "ear"].forEach(function (k) {
+            var a = Array.isArray(d[k]) ? d[k].filter(Boolean) : [];
+            if (a.length) out[k] = a;
+            if (S(k + "Other")) out[k + "Other"] = S(k + "Other");
+          });
+          var dg = Array.isArray(d.diag) ? d.diag.filter(Boolean) : [];
+          if (dg.length) out.diag = dg;
+          if (S("diagOther")) out.diagOther = S("diagOther");
+          if (dg.indexOf("Chemical examination (Liver & Kidney)") >= 0 && S("panel"))
+            out.panel = S("panel");
+          return Object.keys(out).length ? out : null;
+        })(ce);
+        if (__ceOut) O.clinicalExam = __ceOut;
+      }
+      {
         const need = {};
         (O.vaccines || []).forEach((q) => {
           if (q.productId) need[q.productId] = (need[q.productId] || 0) + q.qty;
@@ -30790,6 +30850,8 @@ function _b({
           typePrice: "200",
           vacc: [],
         }),
+        setCe({}),
+        setCeOpen(!1),
         a("تم حفظ الزيارة الطبية وتحديث الحساب والفواتير"));
     },
     ve = (P) => {
@@ -31728,6 +31790,39 @@ function _b({
                                                       ],
                                                     })
                                                   : null,
+                                                V.clinicalExam
+                                                  ? o.jsx("div", {
+                                                      "data-testid": "ce-log",
+                                                      className: "flex flex-wrap gap-1 mt-1.5",
+                                                      children: (function (ce) {
+                                                        var out = [];
+                                                        var T = { Normal: "حرارة طبيعي", Fever: "سخونية", Subnormal: "انخفاض حرارة" };
+                                                        var F = { Mild: "جفاف بسيط", Moderate: "جفاف متوسط", Severe: "جفاف عالي" };
+                                                        var G = { eye: "عين", oral: "فم", mm: "أغشية", skin: "جلد", abd: "بطن", ear: "أذن" };
+                                                        var D = { "Skin scraping": "كشط جلدي", Ultrasonography: "سونار", "X-ray": "أشعة", "Chemical examination (Liver & Kidney)": "تحاليل كلى وكبد" };
+                                                        if (ce.tempState && T[ce.tempState]) out.push(T[ce.tempState]);
+                                                        if (ce.skinFold && F[ce.skinFold]) out.push(F[ce.skinFold]);
+                                                        ["eye", "oral", "mm", "skin", "abd", "ear"].forEach(function (k) {
+                                                          (Array.isArray(ce[k]) ? ce[k] : []).forEach(function (v) { out.push(G[k] + ": " + v) });
+                                                          if (ce[k + "Other"]) out.push(G[k] + ": " + ce[k + "Other"]);
+                                                        });
+                                                        (Array.isArray(ce.diag) ? ce.diag : []).forEach(function (v) { out.push(D[v] || v) });
+                                                        if (ce.panel) out.push(ce.panel);
+                                                        if (ce.diagOther) out.push(ce.diagOther);
+                                                        return out.map(function (t, i) {
+                                                          return o.jsx(
+                                                            "span",
+                                                            {
+                                                              className:
+                                                                "px-2 py-0.5 rounded-lg bg-[#0077FF]/20 border border-[#1E498A]/60 text-[10px] font-bold text-[#94B8E8]",
+                                                              children: t,
+                                                            },
+                                                            i,
+                                                          );
+                                                        });
+                                                      })(V.clinicalExam),
+                                                    })
+                                                  : null,
                                                 V.notes
                                                   ? o.jsx("p", {
                                                       className:
@@ -32179,6 +32274,198 @@ function _b({
                                     }),
                                   ],
                                 }),
+                              ],
+                            }),
+                            o.jsxs("div", {
+                              className: "bg-[#030D21] p-3.5 rounded-xl border border-[#1E498A]/60",
+                              children: [
+                                o.jsxs("button", {
+                                  type: "button",
+                                  "data-testid": "ce-toggle",
+                                  onClick: () => setCeOpen((v) => !v),
+                                  className: "w-full flex items-center justify-between gap-2 text-[11px] font-bold text-[#94B8E8]",
+                                  children: [
+                                    o.jsx("span", { children: "الفحص الإكلينيكي (اختياري)" }),
+                                    o.jsx("span", { children: ceOpen ? "إخفاء" : "فتح" }),
+                                  ],
+                                }),
+                                ceOpen
+                                  ? o.jsxs("div", {
+                                      "data-testid": "ce-body",
+                                      className: "mt-3 space-y-3",
+                                      children: [
+                                        o.jsxs("div", {
+                                          children: [
+                                            o.jsx("span", { className: "block text-[11px] font-bold text-[#94B8E8] mb-1", children: "حالة درجة الحرارة" }),
+                                            o.jsx("div", {
+                                              className: "flex flex-wrap gap-2",
+                                              children: [["Normal", "طبيعي"], ["Fever", "سخونية"], ["Subnormal", "انخفاض حرارة"]].map(function (it) {
+                                                var on = ce.tempState === it[0];
+                                                return o.jsx(
+                                                  "button",
+                                                  {
+                                                    type: "button",
+                                                    "data-testid": "ce-temp-" + it[0],
+                                                    onClick: function () { setCe(function (c) { var n = Object.assign({}, c); n.tempState = on ? "" : it[0]; return n }) },
+                                                    className: "px-2.5 py-1 rounded-lg text-xs font-bold border " + (on ? "bg-[#0077FF]/30 border-[#00A3FF]/60 text-white" : "bg-[#030D21] border-[#1E498A]/60 text-[#94B8E8]"),
+                                                    children: it[1],
+                                                  },
+                                                  it[0],
+                                                );
+                                              }),
+                                            }),
+                                          ],
+                                        }),
+                                        o.jsxs("div", {
+                                          children: [
+                                            o.jsx("span", { className: "block text-[11px] font-bold text-[#94B8E8] mb-1", children: "اختبار نسبة الجفاف (Skin Fold)" }),
+                                            o.jsx("div", {
+                                              className: "flex flex-wrap gap-2",
+                                              children: [["Mild", "بسيط"], ["Moderate", "متوسط"], ["Severe", "عالي"]].map(function (it) {
+                                                var on = ce.skinFold === it[0];
+                                                return o.jsx(
+                                                  "button",
+                                                  {
+                                                    type: "button",
+                                                    "data-testid": "ce-fold-" + it[0],
+                                                    onClick: function () { setCe(function (c) { var n = Object.assign({}, c); n.skinFold = on ? "" : it[0]; return n }) },
+                                                    className: "px-2.5 py-1 rounded-lg text-xs font-bold border " + (on ? "bg-[#0077FF]/30 border-[#00A3FF]/60 text-white" : "bg-[#030D21] border-[#1E498A]/60 text-[#94B8E8]"),
+                                                    children: it[1],
+                                                  },
+                                                  it[0],
+                                                );
+                                              }),
+                                            }),
+                                          ],
+                                        }),
+                                        [
+                                          ["eye", "فحص العين (Eye)", ["Redness", "Opacity", "Ulcer"]],
+                                          ["oral", "فحص الفم (Oral)", ["Gingivitis", "Tartar", "Foreign body"]],
+                                          ["mm", "الأغشية المخاطية (Mucous Membrane)", ["Pale", "Yellow", "Bluish"]],
+                                          ["skin", "فحص الجلد (Skin)", ["Fleas", "Ticks", "Allergies"]],
+                                          ["abd", "فحص البطن (Abdominal Palpation)", ["Constipation", "Enteritis", "Enlarged kidneys", "Enlarged liver"]],
+                                          ["ear", "فحص الأذن (Ear)", ["Wax", "Ear mites", "Bacterial infection"]],
+                                        ].map(function (g) {
+                                          var arr = Array.isArray(ce[g[0]]) ? ce[g[0]] : [];
+                                          return o.jsxs(
+                                            "div",
+                                            {
+                                              "data-testid": "ce-group-" + g[0],
+                                              children: [
+                                                o.jsx("span", { className: "block text-[11px] font-bold text-[#94B8E8] mb-1", children: g[1] }),
+                                                o.jsx("div", {
+                                                  className: "flex flex-wrap gap-2",
+                                                  children: g[2].map(function (opt) {
+                                                    var on = arr.indexOf(opt) >= 0;
+                                                    return o.jsx(
+                                                      "button",
+                                                      {
+                                                        type: "button",
+                                                        "data-testid": "ce-" + g[0] + "-" + opt,
+                                                        onClick: function () {
+                                                          setCe(function (c) {
+                                                            var a = (Array.isArray(c[g[0]]) ? c[g[0]] : []).slice();
+                                                            var idx = a.indexOf(opt);
+                                                            if (idx >= 0) a.splice(idx, 1);
+                                                            else a.push(opt);
+                                                            var n = Object.assign({}, c);
+                                                            n[g[0]] = a;
+                                                            return n;
+                                                          });
+                                                        },
+                                                        className: "px-2.5 py-1 rounded-lg text-xs font-bold border " + (on ? "bg-[#0077FF]/30 border-[#00A3FF]/60 text-white" : "bg-[#030D21] border-[#1E498A]/60 text-[#94B8E8]"),
+                                                        children: opt,
+                                                      },
+                                                      opt,
+                                                    );
+                                                  }),
+                                                }),
+                                                o.jsx("input", {
+                                                  type: "text",
+                                                  "data-testid": "ce-" + g[0] + "-other",
+                                                  placeholder: "أخرى / ملاحظة",
+                                                  value: ce[g[0] + "Other"] || "",
+                                                  onChange: function (P) {
+                                                    setCe(function (c) { var n = Object.assign({}, c); n[g[0] + "Other"] = P.target.value; return n });
+                                                  },
+                                                  className: "w-full mt-1.5 px-3 py-1.5 rounded-lg vetora-input text-xs",
+                                                }),
+                                              ],
+                                            },
+                                            g[0],
+                                          );
+                                        }),
+                                        o.jsxs("div", {
+                                          "data-testid": "ce-diagnostics",
+                                          children: [
+                                            o.jsx("span", { className: "block text-[11px] font-bold text-[#94B8E8] mb-1", children: "الوسيلة التشخيصية / نوع الاختبار (توثيق فقط — مش بتغيّر الحساب)" }),
+                                            o.jsx("div", {
+                                              className: "flex flex-wrap gap-2",
+                                              children: [["Skin scraping", "كشط جلدي"], ["Ultrasonography", "سونار"], ["X-ray", "أشعة"], ["Chemical examination (Liver & Kidney)", "تحاليل كلى وكبد"]].map(function (it) {
+                                                var arr = Array.isArray(ce.diag) ? ce.diag : [];
+                                                var on = arr.indexOf(it[0]) >= 0;
+                                                return o.jsx(
+                                                  "button",
+                                                  {
+                                                    type: "button",
+                                                    "data-testid": "ce-diag-" + it[0],
+                                                    onClick: function () {
+                                                      setCe(function (c) {
+                                                        var a = (Array.isArray(c.diag) ? c.diag : []).slice();
+                                                        var idx = a.indexOf(it[0]);
+                                                        if (idx >= 0) a.splice(idx, 1);
+                                                        else a.push(it[0]);
+                                                        var n = Object.assign({}, c);
+                                                        n.diag = a;
+                                                        if (a.indexOf("Chemical examination (Liver & Kidney)") < 0) n.panel = "";
+                                                        return n;
+                                                      });
+                                                    },
+                                                    className: "px-2.5 py-1 rounded-lg text-xs font-bold border " + (on ? "bg-[#0077FF]/30 border-[#00A3FF]/60 text-white" : "bg-[#030D21] border-[#1E498A]/60 text-[#94B8E8]"),
+                                                    children: it[1],
+                                                  },
+                                                  it[0],
+                                                );
+                                              }),
+                                            }),
+                                            (Array.isArray(ce.diag) ? ce.diag : []).indexOf("Chemical examination (Liver & Kidney)") >= 0
+                                              ? o.jsxs("div", {
+                                                  className: "mt-2",
+                                                  children: [
+                                                    o.jsx("span", { className: "block text-[11px] font-bold text-[#94B8E8] mb-1", children: "نوع التحليل (Panel)" }),
+                                                    o.jsx("div", {
+                                                      className: "flex flex-wrap gap-2",
+                                                      children: ["10 Panel", "14 Panel", "24 Panel"].map(function (opt) {
+                                                        var on = ce.panel === opt;
+                                                        return o.jsx(
+                                                          "button",
+                                                          {
+                                                            type: "button",
+                                                            "data-testid": "ce-panel-" + opt,
+                                                            onClick: function () { setCe(function (c) { var n = Object.assign({}, c); n.panel = on ? "" : opt; return n }) },
+                                                            className: "px-2.5 py-1 rounded-lg text-xs font-bold border " + (on ? "bg-[#0077FF]/30 border-[#00A3FF]/60 text-white" : "bg-[#030D21] border-[#1E498A]/60 text-[#94B8E8]"),
+                                                            children: opt,
+                                                          },
+                                                          opt,
+                                                        );
+                                                      }),
+                                                    }),
+                                                  ],
+                                                })
+                                              : null,
+                                            o.jsx("input", {
+                                              type: "text",
+                                              "data-testid": "ce-diag-other",
+                                              placeholder: "أخرى / ملاحظة",
+                                              value: ce.diagOther || "",
+                                              onChange: function (P) { setCe(function (c) { var n = Object.assign({}, c); n.diagOther = P.target.value; return n }) },
+                                              className: "w-full mt-2 px-3 py-1.5 rounded-lg vetora-input text-xs",
+                                            }),
+                                          ],
+                                        }),
+                                      ],
+                                    })
+                                  : null,
                               ],
                             }),
                             o.jsxs("div", {
