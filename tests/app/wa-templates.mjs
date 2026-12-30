@@ -29,6 +29,8 @@ await p.evaluateOnNewDocument((TODAY) => {
     return undefined; // بنمنع فتح تاب حقيقي في التيست
   };
   window.__realAnchorClick = realClick;
+  /* الفتح بقى بـ window.open (بعد ما الألفا كانت بتتلغي في متصفحات بتمنع التنقّل) */
+  window.open = function (u) { try { if (u && /wa\.me/.test(String(u))) window.__opened.push(String(u)) } catch (e) {} return { opener: null } };
 }, todayLocal());
 await p.goto(new URL('../../index.html', import.meta.url).href, { waitUntil: 'domcontentloaded', timeout: 45000 });
 await fixtureCheck(p, R, 'wa-templates');
