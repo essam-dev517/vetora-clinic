@@ -310,6 +310,15 @@
      credit-footer suite measures. The chips themselves are untouched. */
   #vt-credit-footer { margin-bottom: 152px !important; }
 
+  /* ---- 7c. the page reserves the bottom chip stack ---------------
+     The fixed chips at the bottom measured 136px tall at 1280 and 141px
+     at 430. The page's scroll container (main) reserves 152px so the last
+     row of any form - including the clinical examination's diagnostic row
+     - ends above them instead of under them. Space only: nothing is
+     moved, and the save buttons stay reachable because the page just
+     scrolls further. ------------------------------------------------- */
+  main { padding-bottom: 152px !important; }
+
   /* ---- 8. deliberately not themed --------------------------------
      #25D366 (WhatsApp brand green, 7 class tokens) keeps its colour so
      the share buttons stay recognisable.
