@@ -12,6 +12,19 @@ const srv=http.createServer((q,r)=>{let u=decodeURIComponent((q.url||'/').split(
 await new Promise(r=>srv.listen(PORT,'127.0.0.1',r));
 const br=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:'new',args:['--no-sandbox'],defaultViewport:{width:1400,height:1000}});
 const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
+/* استنى لحد ما التطبيق يرسم فعلًا — التحميل تحت حمل الـfull run بياخد أطول من أي رقم ثابت */
+const ready=async()=>{try{await p.waitForFunction(()=>{const r=document.getElementById('root');return !!(r&&r.children.length>0)}, {timeout:60000})}catch(e){} await sleep(1500)};
+const unlockOwner=async()=>{
+  for(let i=0;i<3;i++){
+    const isOwner=await p.evaluate(()=>{try{return !!(window.__vetoraMode&&window.__vetoraMode.isOwner())}catch(e){return false}});
+    if(isOwner) return true;
+    await p.evaluate(()=>{const b=[...document.querySelectorAll('button')].filter(x=>/افتح بكلمة المرور/.test(x.innerText||''))[0];if(b)b.click()}); await sleep(1500);
+    await p.evaluate(()=>{const inp=[...document.querySelectorAll('input[type=password]')].filter(i=>i.getBoundingClientRect().width>0)[0];if(!inp)return;const set=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set;set.call(inp,'123456');inp.dispatchEvent(new Event('input',{bubbles:true}))}); await sleep(400);
+    await p.evaluate(()=>{const b=[...document.querySelectorAll('button')].filter(x=>/تأكيد ودخول/.test(x.innerText||''))[0];if(b)b.click()}); await sleep(3000);
+  }
+  return await p.evaluate(()=>{try{return !!(window.__vetoraMode&&window.__vetoraMode.isOwner())}catch(e){return false}});
+};
+
 const TODAY=todayLocal();
 const p=await br.newPage(); await p.setViewport({width:1400,height:1000});
 p.on('pageerror',e=>{R.errors=(R.errors||[]).concat(String(e&&e.message||e))});
@@ -42,14 +55,13 @@ await p.evaluateOnNewDocument((TODAY)=>{
   localStorage.setItem('vetora_clients_v5',JSON.stringify([{id:'c1',name:'عميل الاختبار',phone:'01000000000',balanceDue:0,visits:[visitA,visitB]}]));
   const n=window.fetch;window.fetch=function(u){if(String(u).indexOf('/rest/v1/vetora_state')>=0)return Promise.resolve(new Response('[]',{status:200,headers:{'Content-Type':'application/json'}}));return n.apply(this,arguments)};
 },TODAY);
-await p.goto('http://127.0.0.1:'+PORT+'/index.html',{waitUntil:'domcontentloaded'}); await sleep(4500);
+await p.goto('http://127.0.0.1:'+PORT+'/index.html',{waitUntil:'domcontentloaded'}); await ready();
 await fixtureCheck(p, R, 'doc-row');
 await p.evaluate(async()=>{try{const rec=await window.VetoraPin.make('123456');window.VetoraPin.write(rec)}catch(e){}});
-await p.reload({waitUntil:'domcontentloaded'}); await sleep(4500);
+await p.reload({waitUntil:'domcontentloaded'}); await ready();
 /* وضع المالك */
-await p.evaluate(()=>{const b=[...document.querySelectorAll('button')].filter(x=>/افتح بكلمة المرور/.test(x.innerText||''))[0];if(b)b.click()}); await sleep(1500);
-await p.evaluate(()=>{const inp=[...document.querySelectorAll('input[type=password]')].filter(i=>i.getBoundingClientRect().width>0)[0];if(!inp)return;const set=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set;set.call(inp,'123456');inp.dispatchEvent(new Event('input',{bubbles:true}))}); await sleep(300);
-await p.evaluate(()=>{const b=[...document.querySelectorAll('button')].filter(x=>/تأكيد ودخول/.test(x.innerText||''))[0];if(b)b.click()}); await sleep(2500);
+const ownerOK=await unlockOwner();
+check('وضع المالك مفتوح قبل قراءة التقرير', ownerOK===true, String(ownerOK));
 /* المبيعات والتقارير */
 const nav=await p.evaluate(()=>{const t=(el)=>(el.innerText||'').replace(/\s+/g,' ').trim();
   const el=[...document.querySelectorAll('button,a')].filter(x=>t(x).indexOf('المبيعات والتقارير')===0&&x.getBoundingClientRect().width>0)[0];
@@ -84,6 +96,8 @@ check('زيارة بتطعيم: التكلفة = اللي اتحصّل (١٦٧٩
 const remOf=(s)=>{const t=String(s||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^\d.\-]/g,'');return t===''?null:Number(t)};
 check('زيارة بتطعيم: مدفوع ١٦٧٩ ومتبقي ٠ من غير أي «زيادة»', A.paid===1679 && remOf(A.remCell)===0 && A.over===false, JSON.stringify(A));
 check('زيادة مدفوعة: المتبقي بتبيّن «زيادة ٤٠٠» مش صفر مخفي', B.cost===1000 && B.paid===1400 && B.over===true, JSON.stringify(B));
+const shot=await p.evaluate(()=>{const tb=[...document.querySelectorAll('table')].filter(t=>((t.querySelector('thead')||{}).innerText||'').indexOf('الدكتور')>=0)[0];if(!tb)return false;tb.scrollIntoView({block:'center'});return true});
+await sleep(700);
 await p.screenshot({path:SHOTS+'/doc-row.png'});
 check('no page errors', !(R.errors&&R.errors.length), R.errors||[]);
 await br.close(); srv.close();

@@ -11,6 +11,19 @@ const srv=http.createServer((q,r)=>{let u=decodeURIComponent((q.url||'/').split(
 await new Promise(r=>srv.listen(PORT,'127.0.0.1',r));
 const br=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:'new',args:['--no-sandbox'],defaultViewport:{width:1280,height:1000}});
 const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
+/* استنى لحد ما التطبيق يرسم فعلًا — التحميل تحت حمل الـfull run بياخد أطول من أي رقم ثابت */
+const ready=async()=>{try{await p.waitForFunction(()=>{const r=document.getElementById('root');return !!(r&&r.children.length>0)}, {timeout:60000})}catch(e){} await sleep(1500)};
+const unlockOwner=async()=>{
+  for(let i=0;i<3;i++){
+    const isOwner=await p.evaluate(()=>{try{return !!(window.__vetoraMode&&window.__vetoraMode.isOwner())}catch(e){return false}});
+    if(isOwner) return true;
+    await p.evaluate(()=>{const b=[...document.querySelectorAll('button')].filter(x=>/افتح بكلمة المرور/.test(x.innerText||''))[0];if(b)b.click()}); await sleep(1500);
+    await p.evaluate(()=>{const inp=[...document.querySelectorAll('input[type=password]')].filter(i=>i.getBoundingClientRect().width>0)[0];if(!inp)return;const set=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set;set.call(inp,'123456');inp.dispatchEvent(new Event('input',{bubbles:true}))}); await sleep(400);
+    await p.evaluate(()=>{const b=[...document.querySelectorAll('button')].filter(x=>/تأكيد ودخول/.test(x.innerText||''))[0];if(b)b.click()}); await sleep(3000);
+  }
+  return await p.evaluate(()=>{try{return !!(window.__vetoraMode&&window.__vetoraMode.isOwner())}catch(e){return false}});
+};
+
 const TODAY=todayLocal();
 const p=await br.newPage(); await p.setViewport({width:1280,height:1000});
 await p.evaluateOnNewDocument((TODAY)=>{
@@ -31,13 +44,12 @@ await p.evaluateOnNewDocument((TODAY)=>{
   localStorage.setItem('vetora_movements_v1','[]');localStorage.setItem('vetora_expenses_v5','[]');localStorage.setItem('vetora_payables_v5','[]');localStorage.setItem('vetora_home_visits_v1','[]');
   const n=window.fetch;window.fetch=function(u){if(String(u).indexOf('/rest/v1/vetora_state')>=0)return Promise.resolve(new Response(JSON.stringify([{payload:{}}]),{status:200,headers:{'Content-Type':'application/json'}}));return n.apply(this,arguments)};
 },TODAY);
-await p.goto('http://127.0.0.1:'+PORT+'/index.html',{waitUntil:'domcontentloaded'}); await sleep(4500);
+await p.goto('http://127.0.0.1:'+PORT+'/index.html',{waitUntil:'domcontentloaded'}); await ready();
 await fixtureCheck(p, R, 'home-clean');
 await p.evaluate(async()=>{try{const rec=await window.VetoraPin.make('123456');window.VetoraPin.write(rec)}catch(e){}});
-await p.reload({waitUntil:'domcontentloaded'}); await sleep(4500);
-await p.evaluate(()=>{const b=document.getElementById('vm-owner');if(b)b.click()}); await sleep(500);
-await p.evaluate(()=>{const el=document.querySelector('input[type=password]');if(!el)return;const s=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set;s.call(el,'123456');el.dispatchEvent(new Event('input',{bubbles:true}))}); await sleep(250);
-await p.evaluate(()=>{const b=[...document.querySelectorAll('button')].filter(x=>(x.innerText||'').trim()==='تأكيد ودخول'&&x.getBoundingClientRect().width>0)[0];if(b)b.click()}); await sleep(3000);
+await p.reload({waitUntil:'domcontentloaded'}); await ready();
+await p.evaluate(()=>{const b=document.getElementById('vm-owner');if(b)b.click()}); await sleep(600);
+await unlockOwner();
 
 /* الجهاز متسجّل من البذرة: نتأكد إن الشريط مش موجود، من غير أي ضغط على زرار
    (الزرار بيفتح window.confirm وده بيعلّق الصفحة في الهيدلس) */
