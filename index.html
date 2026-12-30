@@ -26934,7 +26934,7 @@ function __PeriodReport({
         const nm = String(v.doctor || "").trim() || "غير محدد";
         const b =
           m[nm] ||
-          (m[nm] = { name: nm, n: 0, cost: 0, paid: 0, rem: 0, by: {} });
+          (m[nm] = { name: nm, n: 0, cost: 0, paid: 0, rem: 0, over: 0, by: {} });
         b.n++;
         /* the visit's own value. serviceCost already includes the tests it was billed with
            (testsPaid / testsSaleId tell us when they were billed outside it), so the tests are
@@ -26952,9 +26952,11 @@ function __PeriodReport({
             0,
           );
         }
+        const paidV = Number(v.paidAmount || 0);
         b.cost += cost;
-        b.paid += Number(v.paidAmount || 0);
+        b.paid += paidV;
         b.rem += Number(v.remainingAmount || 0);
+        if (paidV > cost + 0.01) b.over += Number((paidV - cost).toFixed(2));
         const w = String(v.by || "").trim() || "غير مسجل";
         b.by[w] = (b.by[w] || 0) + 1;
       }),
@@ -27146,7 +27148,17 @@ function __PeriodReport({
                                 className:
                                   "py-2 px-2 font-extrabold " +
                                   (d.rem > 0 ? "text-rose-300" : "text-[#94B8E8]"),
-                                children: fmt(d.rem),
+                                children: [
+                                  fmt(d.rem),
+                                  d.over > 0.01
+                                    ? o.jsx("span", {
+                                        className:
+                                          "block text-[10px] font-bold text-amber-300 mt-0.5",
+                                        title: "المدفوع أكبر من التكلفة",
+                                        children: "زيادة " + fmt(d.over),
+                                      })
+                                    : null,
+                                ],
                               }),
                               o.jsx("td", {
                                 className: "py-2 px-2 text-[11px] text-[#94B8E8]",
