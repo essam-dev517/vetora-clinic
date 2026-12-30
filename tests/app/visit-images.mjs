@@ -140,10 +140,13 @@ check('الصورة اللي الرد بتاعها رجع 503 لسه في الط
 await p.evaluate(() => { const b = [...document.querySelectorAll('button,a,div')].find((x) => (x.textContent || '').trim() === 'العيادة والعملاء'); if (b) b.click() }); await sleep(2200);
 await p.evaluate(() => { const b = document.querySelector('[data-testid="animals-guide-toggle"]'); if (b) b.click() }); await sleep(1200);
 await p.evaluate(() => { try { window.__vetoraCaseFlow.mount() } catch (e) {} }); await sleep(400);
+/* بانل «تسجيل حالة» بقى مطوي افتراضيًا — بنفتحه بضغطة الزرار زي المستخدم */
+await p.evaluate(() => { const b = document.querySelector('[data-testid="case-flow-toggle"]'); if (b) b.click() }); await sleep(700);
 await p.evaluate(() => {
   const h = document.getElementById('vt-case-flow');
   if (!h) return;
   const sel = h.querySelector('select');
+  if (!sel) return;
   const set = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set;
   set.call(sel, 'c-1'); sel.dispatchEvent(new Event('change', { bubbles: true }));
 });

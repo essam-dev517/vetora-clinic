@@ -71,6 +71,11 @@ const cardClicked = await p.evaluate(() => {
   if (rows.length) { rows[rows.length - 1].click(); return 'by-phone' }
   return 'none';
 });
+await sleep(1200);
+/* نموذج الزيارة بقى مطوي افتراضيًا — بنفتحه بضغطة الزرار زي المستخدم (بيظهر بعد اختيار العميل) */
+await p.waitForFunction(()=>!!document.querySelector('[data-testid="visit-form-toggle"]'),{timeout:15000}).catch(()=>{});
+await p.evaluate(()=>{const b=document.querySelector('[data-testid="visit-form-toggle"]'); if(b) b.click()});
+await sleep(1000);
 await sleep(1500);
 const visitFormOpened = await p.evaluate(() => {
   const b = [...document.querySelectorAll('button')].find((x) => /تسجيل كشف/.test(x.textContent || ''));
