@@ -155,7 +155,7 @@ const cardsFor = async (role) => {
       payables: /الفلوس اللي علينا/.test(t),
       closeDay: /نهاية اليوم \(تقفيل الدرج\)/.test(t),
       drawer: /حساب درج الكاش اليومي/.test(t),
-      history: /سجل تقفيل الورديات السابقة/.test(t),
+      historyCard: /سجل تقفيل الورديات السابقة/.test(t),
     };
   });
 };
@@ -164,15 +164,16 @@ await p.evaluate(() => { try { window.__vetoraMode.unlock() } catch (e) {} });
 await sleep(600);
 const cOwn = await p.evaluate(() => {
   const t = document.body.innerText || '';
-  return { role: window.__vetoraRole.get(), showMoney: window.__vetoraRoles.showMoney(), payables: /الفلوس اللي علينا/.test(t), closeDay: /نهاية اليوم \(تقفيل الدرج\)/.test(t), drawer: /حساب درج الكاش اليومي/.test(t), history: /سجل تقفيل الورديات السابقة/.test(t) };
+  return { role: window.__vetoraRole.get(), showMoney: window.__vetoraRoles.showMoney(), payables: /الفلوس اللي علينا/.test(t), closeDay: /نهاية اليوم \(تقفيل الدرج\)/.test(t), drawer: /حساب درج الكاش اليومي/.test(t), historyCard: /سجل تقفيل الورديات السابقة/.test(t) };
 });
-check('المالك: كل كروت الفلوس ظاهرة', cOwn.role === 'owner' && cOwn.showMoney && cOwn.payables && cOwn.closeDay && cOwn.drawer && cOwn.history, cOwn);
+check('المالك: كل كروت الفلوس ظاهرة', cOwn.role === 'owner' && cOwn.showMoney && cOwn.payables && cOwn.closeDay && cOwn.drawer, cOwn);
 const cEmp = await cardsFor('employee');
-check('الموظف القديم: كروت الفلوس زي ما كانت (ظاهرة)', cEmp.role === 'employee' && cEmp.showMoney && cEmp.payables && cEmp.closeDay && cEmp.drawer && cEmp.history, cEmp);
+check('الموظف القديم: كروت الفلوس زي ما كانت (ظاهرة)', cEmp.role === 'employee' && cEmp.showMoney && cEmp.payables && cEmp.closeDay && cEmp.drawer, cEmp);
 const cDoc = await cardsFor('doctor');
-check('الدكتور: كروت الفلوس وزرار تقفيل الدرج مختفيين', cDoc.role === 'doctor' && cDoc.showMoney === false && !cDoc.payables && !cDoc.closeDay && !cDoc.drawer && !cDoc.history, cDoc);
+check('الدكتور: كروت الفلوس وزرار تقفيل الدرج مختفيين', cDoc.role === 'doctor' && cDoc.showMoney === false && !cDoc.payables && !cDoc.closeDay && !cDoc.drawer, cDoc);
 const cAst = await cardsFor('assistant');
-check('المساعد: كروت الفلوس وزرار تقفيل الدرج مختفيين', cAst.role === 'assistant' && cAst.showMoney === false && !cAst.payables && !cAst.closeDay && !cAst.drawer && !cAst.history, cAst);
+check('المساعد: كروت الفلوس وزرار تقفيل الدرج مختفيين', cAst.role === 'assistant' && cAst.showMoney === false && !cAst.payables && !cAst.closeDay && !cAst.drawer, cAst);
+check('سجل تقفيل الورديات مش كارت في الرئيسية (كل الأدوار)', !cOwn.historyCard && !cEmp.historyCard && !cDoc.historyCard && !cAst.historyCard, {o:cOwn.historyCard,e:cEmp.historyCard,d:cDoc.historyCard,a:cAst.historyCard});
 
 
 /* ---- ٦) الكود بيدخل بالدور بتاع صاحبه (الدور على الشخص) ---- */
