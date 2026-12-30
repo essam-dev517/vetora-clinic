@@ -96,6 +96,47 @@
   .vt-ic { display: inline-block; vertical-align: -2px; margin-inline-start: 3px; flex: none; }
   .vt-ic-sm { vertical-align: -1px; margin-inline-start: 2px; }
 
+  /* ---- 3d. type scale ---------------------------------------------
+     One chosen ladder instead of seven sizes inside 6px of each other.
+     Measured before: 9/10/10.5/11/12/13/14 all in play, 72% of on-screen
+     text under 13px. After: three steps below the headings -
+       12  micro (meta, chips, connection state, phone numbers)
+       14  body and table cells
+       16+ card values, section titles, page titles (untouched)
+     Remove this block alone to go back to the old sizes. ------------- */
+  [class~="text-[9px]"],
+  [class~="text-[10px]"],
+  [class~="text-[10.5px]"],
+  [class~="text-[11px]"] { font-size: 12px !important; }
+  [class~="text-xs"],
+  [class~="text-[12px]"],
+  [class~="text-[13px]"] { font-size: 14px !important; }
+  /* the same ladder for the inline sizes the ui/ modules set themselves
+     (React serialises inline styles with a space after the colon, hand
+     written style attributes often have none: both forms are listed) */
+  [style*="font-size:9px"], [style*="font-size: 9px"],
+  [style*="font-size:10px"], [style*="font-size: 10px"],
+  [style*="font-size:10.5px"], [style*="font-size: 10.5px"],
+  [style*="font-size:11px"], [style*="font-size: 11px"],
+  [style*="font-size:11.5px"], [style*="font-size: 11.5px"] { font-size: 12px !important; }
+  [style*="font-size:12px"], [style*="font-size: 12px"],
+  [style*="font-size:12.5px"], [style*="font-size: 12.5px"],
+  [style*="font-size:13px"], [style*="font-size: 13px"] { font-size: 14px !important; }
+  /* the small sizes that live inside the ui/ modules' own style blocks */
+  .vt-credit-label, .vt-credit-line,
+  [class~="vetora-hi-t"] { font-size: 12px !important; }
+
+  /* money and quantities line up: every digit gets the same width */
+  body { font-variant-numeric: tabular-nums; }
+
+  /* ---- 3e. two weights only ---------------------------------------
+     The screen carried 800 and 900 as well as 500. Everything folds into
+     regular (400) and bold (700); 600 stays, it reads as semibold. ----- */
+  .font-black, .font-extrabold { font-weight: 700 !important; }
+  .font-medium, .font-light { font-weight: 400 !important; }
+  [style*="font-weight:900"], [style*="font-weight:800"] { font-weight: 700 !important; }
+  [style*="font-weight:500"], [style*="font-weight:300"] { font-weight: 400 !important; }
+
   /* ---- 4. calmer corners ------------------------------------------ */
   .rounded-3xl { border-radius: var(--vt-radius-lg) !important; }
   .rounded-2xl { border-radius: var(--vt-radius-md) !important; }
