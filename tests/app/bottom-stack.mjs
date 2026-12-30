@@ -50,7 +50,8 @@ const measure=async(page)=>page.evaluate(()=>{
   put('أزرار التصدير', document.getElementById('vt-export-bar'));
   put('توست التصدير', document.getElementById('vt-exp-toast'));
   put('شيب جهاز الموظف', document.getElementById('role-chip'));
-  const toast=[...document.querySelectorAll('div')].filter(d=>d.style&&String(d.style.zIndex)==='100020')[0];
+  /* بالمعرّف مش برقم الطبقة: الرقم اتغيّر مع سلّم الطبقات (التوست بقى 300000) */
+  const toast=document.getElementById('vt-app-toast');
   put('توست التطبيق', toast);
   const above=(window.__vetoraBottom&&window.__vetoraBottom.above)?Math.round(window.__vetoraBottom.above()):null;
   return {items:out, above:above, vw:window.innerWidth, vh:window.innerHeight};
