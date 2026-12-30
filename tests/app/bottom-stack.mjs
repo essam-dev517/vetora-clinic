@@ -91,6 +91,9 @@ await fixtureCheck(page, R, 'bottom-stack');
   /* توست التصدير: زرار نسخ */
   const hasBar=await page.evaluate(()=>{ const b=document.getElementById('vt-exp-copy'); if(!b) return false; b.click(); return true });
   await sleep(400);
+  /* الأثاث بيطوى لوحده بعد سكون — بنتأكد إنه مفتوح قبل القياس، وإلا هنقيس حاجة مخفية */
+  const openNow=async()=>page.evaluate(()=>{ const el=document.getElementById('vt-export-bar'); if(!el) return false; const r=el.getBoundingClientRect(); const st=getComputedStyle(el); return r.width>1&&r.height>1&&st.display!=='none'&&st.visibility!=='hidden' });
+  if(!(await openNow())){ await page.evaluate(()=>{ const b=document.getElementById('vt-bottom-toggle'); if(b) b.click() }); await sleep(700) }
   const m=await measure(page);
   const names=m.items.map(x=>x.name).join(' • ');
   check(label+': الأزرار والشيب موجودين فعلًا', m.items.length>=3, names);

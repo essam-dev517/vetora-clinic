@@ -44,16 +44,31 @@ const covered=(st)=>{ /* أعلى نقطة بيوصلها الأثاث الثا�
 };
 const overlaps=(a,b)=>!(a.right<=b.left||b.right<=a.left||a.bottom<=b.top||b.bottom<=a.top);
 
-/* ===== 430: أيقونة واحدة ===== */
+/* نص الأيقونة: لازم يقول الوضع (مالك/عرض) عشان الطي ما يضيّعش المعلومة */
+const modeOf=(page)=>page.evaluate(()=>{ const t=document.getElementById('vt-bottom-toggle'); if(!t) return ''; return ((t.textContent||'')+' | '+(t.getAttribute('aria-label')||'')).trim() });
+const docH=(page)=>page.evaluate(()=>document.documentElement.scrollHeight);
+/* الحجز اللي الأب طلبه ثابت 152px: مساحة تحت main + هامش الفوتر */
+const reserve=(page)=>page.evaluate(()=>{
+  const m=document.querySelector('main'); const f=document.getElementById('vt-credit-footer');
+  return {mainPb:m?parseFloat(getComputedStyle(m).paddingBottom)||0:null,
+          footMb:f?parseFloat(getComputedStyle(f).marginBottom)||0:null,
+          footTop:f?Math.round(f.getBoundingClientRect().top):null};
+});
+
+/* ===== 430: أيقونة واحدة، والشيبس بتطوى لوحدها بعد سكون ===== */
 const p1=await br.newPage(); await p1.setViewport({width:430,height:900}); await seed(p1);
 await p1.goto('http://127.0.0.1:'+PORT+'/index.html',{waitUntil:'domcontentloaded'});
 await fixtureCheck(p1, R, 'mobile-chips');
 await sleep(4000);
 const closed=await state(p1);
 check('430: أيقونة واحدة ظاهرة', !!closed.toggle, JSON.stringify(closed.toggle));
-check('430: الشيبس مخفية ورا الأيقونة', closed.chips.length===0, JSON.stringify(closed.chips.map(c=>c.name)));
+check('430: الشيبس مخفية بعد السكون ورا الأيقونة', closed.chips.length===0, JSON.stringify(closed.chips.map(c=>c.name)));
+const modeClosed=await modeOf(p1);
+check('430: الأيقونة وهي مطوية بتقول الوضع (مالك/عرض)', /وضع المالك|عرض فقط/.test(modeClosed), modeClosed);
 const coveredClosed=covered(closed);
 check('430: المساحة المغطاة صغيرة (أقل من 80px)', coveredClosed<=80, 'covered='+coveredClosed+'px من '+closed.vh);
+const rClosed=await reserve(p1);
+check('430: الحجز تحت الصفحة 152px على الأقل وهو مطوي', rClosed.footMb>=152, JSON.stringify(rClosed));
 await p1.screenshot({path:SHOTS+'/chips-430-collapsed.png'});
 
 /* الضغط بيفتحها */
@@ -62,25 +77,50 @@ await sleep(700);
 const open=await state(p1);
 check('430: الضغط بيفتح الشيبس', open.chips.length>=3, JSON.stringify(open.chips.map(c=>c.name)));
 check('430: مفيش تراكب بينها وبين الأيقونة', open.chips.every(c=>!overlaps(c.box,open.toggle)), open.chips.filter(c=>overlaps(c.box,open.toggle)).map(c=>c.name).join(' • ')||'كله منفصل');
-await p1.screenshot({path:SHOTS+'/chips-430-open.png'});
+await p1.screenshot({path:SHOTS+'/chips-430-open.png'});   /* قبل أي سكون: لازم تتصوّر وهي مفتوحة */
+await sleep(1500);
+const rOpen=await reserve(p1);
+check('430: الحجز تحت الصفحة 152px على الأقل وهو مفتوح', rOpen.footMb>=152, JSON.stringify(rOpen));
+check('430: الفتح ما بيزحلقش المحتوى', Math.abs(rOpen.footTop-rClosed.footTop)<=1, 'مطوي='+rClosed.footTop+' مفتوح='+rOpen.footTop);
 
-/* والضغط تاني بيقفلها */
+/* سكون ٢.٦ ثانية → تطوى لوحدها */
+await sleep(2600);
+const auto=await state(p1);
+check('430: الشيبس بتطوى لوحدها بعد سكون', auto.chips.length===0, JSON.stringify(auto.chips.map(c=>c.name)));
+await p1.screenshot({path:SHOTS+'/chips-430-refolded.png'});
+
+/* والضغط تاني بيفتح تاني */
 await p1.evaluate(()=>{ const b=document.getElementById('vt-bottom-toggle'); b&&b.click() });
 await sleep(700);
 const again=await state(p1);
-check('430: الضغط التاني بيقفلها', again.chips.length===0, JSON.stringify(again.chips.map(c=>c.name)));
+check('430: الضغط بعد الطي بيفتح تاني', again.chips.length>=3, JSON.stringify(again.chips.map(c=>c.name)));
 await p1.close();
 
-/* ===== 1280: زي ما هي، مفيش أيقونة ===== */
+/* ===== 1280: نفس السلوك — بتطوى لوحدها، والأيقونة بتفضل تقول الوضع ===== */
 const p2=await br.newPage(); await p2.setViewport({width:1280,height:1000}); await seed(p2);
 await p2.goto('http://127.0.0.1:'+PORT+'/index.html',{waitUntil:'domcontentloaded'});
+await fixtureCheck(p2, R, 'mobile-chips');
 await sleep(4000);
 const wide=await state(p2);
-check('1280: مفيش أيقونة', !wide.toggle, JSON.stringify(wide.toggle));
-check('1280: الشيبس ظاهرة زي الأول', wide.chips.length>=3, JSON.stringify(wide.chips.map(c=>c.name)));
-const bad=[]; for(let i=0;i<wide.chips.length;i++) for(let j=i+1;j<wide.chips.length;j++) if(overlaps(wide.chips[i].box,wide.chips[j].box)) bad.push(wide.chips[i].name+' × '+wide.chips[j].name);
-check('1280: مفيش تراكب بين الشيبس', bad.length===0, bad.join(' • ')||'منفصلين');
+check('1280: فيه أيقونة واحدة للطوي', !!wide.toggle, JSON.stringify(wide.toggle));
+check('1280: الشيبس مطوية بعد السكون', wide.chips.length===0, JSON.stringify(wide.chips.map(c=>c.name)));
+const modeWide=await modeOf(p2);
+check('1280: الأيقونة وهي مطوية بتقول الوضع (مالك/عرض)', /وضع المالك|عرض فقط/.test(modeWide), modeWide);
+const rWideFolded=await reserve(p2);
+check('1280: الحجز تحت الصفحة 152px على الأقل وهو مطوي', rWideFolded.footMb>=152, JSON.stringify(rWideFolded));
 await p2.screenshot({path:SHOTS+'/chips-1280.png'});
+
+await p2.evaluate(()=>{ const b=document.getElementById('vt-bottom-toggle'); b&&b.click() });
+await sleep(700);
+const wideOpen=await state(p2);
+check('1280: الضغط بيفتح الشيبس', wideOpen.chips.length>=3, JSON.stringify(wideOpen.chips.map(c=>c.name)));
+const bad=[]; for(let i=0;i<wideOpen.chips.length;i++) for(let j=i+1;j<wideOpen.chips.length;j++) if(overlaps(wideOpen.chips[i].box,wideOpen.chips[j].box)) bad.push(wideOpen.chips[i].name+' × '+wideOpen.chips[j].name);
+check('1280: مفيش تراكب بين الشيبس', bad.length===0, bad.join(' • ')||'منفصلين');
+await p2.screenshot({path:SHOTS+'/chips-1280-open.png'});   /* قبل أي سكون */
+await sleep(1500);
+const rWideOpen=await reserve(p2);
+check('1280: الحجز تحت الصفحة 152px على الأقل وهو مفتوح', rWideOpen.footMb>=152, JSON.stringify(rWideOpen));
+check('1280: الفتح ما بيزحلقش المحتوى', Math.abs(rWideOpen.footTop-rWideFolded.footTop)<=1, 'مطوي='+rWideFolded.footTop+' مفتوح='+rWideOpen.footTop);
 await p2.close();
 
 R.measure={coveredClosed430:coveredClosed};

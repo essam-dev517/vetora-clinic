@@ -7,6 +7,8 @@
     var items = [];
     var NARROW = 600;
     var compactOpen = false, toggle = null;
+    var FOLD_MS = 2e3;
+    var folded = false, foldTimer = null, lastTouch = 0;
     function narrow() {
       try {
         return window.innerWidth <= NARROW;
@@ -22,6 +24,44 @@
       var r = el.getBoundingClientRect();
       return r.width > 1 && r.height > 1;
     }
+    function modeNow() {
+      try {
+        var owner = !!(window.__vetoraMode && window.__vetoraMode.isOwner && window.__vetoraMode.isOwner());
+        var viewOnly = !!document.getElementById("ro-on");
+        return { owner, viewOnly };
+      } catch (e) {
+        return { owner: false, viewOnly: false };
+      }
+    }
+    function paintToggle() {
+      if (!toggle) return;
+      var m = modeNow();
+      var txt = m.owner ? "مالك" : m.viewOnly ? "عرض" : "⋯";
+      var label = "أدوات الشاشة — " + (m.owner ? "وضع المالك مفعّل" : m.viewOnly ? "عرض فقط" : "وضع عادي");
+      if (toggle.textContent !== txt) toggle.textContent = txt;
+      if (toggle.getAttribute("aria-label") !== label) toggle.setAttribute("aria-label", label);
+      if (toggle.title !== label) toggle.title = label;
+      var bg = m.owner ? "#123a6b" : m.viewOnly ? "#4a2f10" : "#0b2447";
+      var fg = m.owner ? "#93c5fd" : m.viewOnly ? "#fbbf24" : "#7CC7FF";
+      toggle.style.background = bg;
+      toggle.style.color = fg;
+      toggle.style.font = "900 " + (m.owner || m.viewOnly ? "11px" : "18px") + " system-ui";
+    }
+    function scheduleFold() {
+      clearTimeout(foldTimer);
+      foldTimer = setTimeout(function() {
+        if (Date.now() - lastTouch < 500) {
+          scheduleFold();
+          return;
+        }
+        if (!items.length) return;
+        if (folded) return;
+        folded = true;
+        compactOpen = false;
+        if (toggle) toggle.setAttribute("aria-expanded", "false");
+        reflow();
+      }, FOLD_MS);
+    }
     function makeToggle() {
       if (toggle) return toggle;
       var b = document.createElement("button");
@@ -32,10 +72,16 @@
       b.style.cssText = "position:fixed;left:14px;bottom:14px;z-index:99999;width:44px;height:44px;border-radius:50%;border:1px solid #1E498A;background:#0b2447;color:#7CC7FF;font:900 18px system-ui;line-height:1;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;padding:0";
       b.textContent = "⋯";
       b.onclick = function() {
-        compactOpen = !compactOpen;
-        b.setAttribute("aria-expanded", compactOpen ? "true" : "false");
+        lastTouch = Date.now();
+        folded = !folded;
+        compactOpen = !folded;
+        b.setAttribute("aria-expanded", folded ? "false" : "true");
         reflow();
+        scheduleFold();
       };
+      b.addEventListener("pointerdown", function() {
+        lastTouch = Date.now();
+      });
       document.body.appendChild(b);
       toggle = b;
       return b;
@@ -68,20 +114,16 @@
       var reg = items.filter(function(it) {
         return it.el && it.el.isConnected && it.el !== toggle;
       });
-      if (!narrow()) {
-        dropToggle();
-        compactOpen = false;
-        for (var k = 0; k < reg.length; k++) restore(reg[k].el);
-        return live;
-      }
       if (!reg.length) {
         dropToggle();
         return live;
       }
       makeToggle();
+      paintToggle();
       var out = [{ el: toggle, order: 0, seq: -1 }];
+      var open = narrow() ? compactOpen : !folded;
       for (var i = 0; i < reg.length; i++) {
-        if (compactOpen) {
+        if (open) {
           restore(reg[i].el);
           out.push(reg[i]);
         } else hideIt(reg[i].el);
@@ -121,6 +163,21 @@
       var top = reflow();
       setTimeout(reflow, 300);
       setTimeout(reflow, 1200);
+      if (narrow()) {
+        compactOpen = false;
+        folded = true;
+      } else {
+        folded = false;
+      }
+      if (toggle) toggle.setAttribute("aria-expanded", folded ? "false" : "true");
+      if (folded) {
+        folded = false;
+        reflow();
+        folded = true;
+        if (toggle) toggle.setAttribute("aria-expanded", "false");
+      }
+      reflow();
+      scheduleFold();
       return top;
     }
     function above() {
@@ -142,6 +199,7 @@
       }
     }
     var reserved = [];
+    var reserveBase = 0;
     function reserve(el) {
       if (!el) return;
       if (reserved.indexOf(el) < 0) reserved.push(el);
@@ -184,12 +242,14 @@
         }
         used += (fh || 0) + 8;
       }
+      if (!folded && top > reserveBase) reserveBase = top;
+      var reserveTop = Math.max(top, reserveBase, 152 - GAP);
       reserved = reserved.filter(function(r) {
         return r && r.isConnected;
       });
       for (var k = 0; k < reserved.length; k++) {
         try {
-          reserved[k].style.marginBottom = top + GAP + "px";
+          reserved[k].style.marginBottom = reserveTop + GAP + "px";
         } catch (e) {
         }
       }
