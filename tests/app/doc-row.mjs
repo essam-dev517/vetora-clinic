@@ -71,6 +71,11 @@ await sleep(3000);
 await p.evaluate(()=>{const b=[...document.querySelectorAll('button')].filter(x=>/افتح بكلمة المرور/.test(x.innerText||''))[0];if(b)b.click()}); await sleep(1200);
 await p.evaluate(()=>{const inp=[...document.querySelectorAll('input[type=password]')].filter(i=>i.getBoundingClientRect().width>0)[0];if(!inp)return;const set=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set;set.call(inp,'123456');inp.dispatchEvent(new Event('input',{bubbles:true}))}); await sleep(300);
 await p.evaluate(()=>{const b=[...document.querySelectorAll('button')].filter(x=>/تأكيد ودخول/.test(x.innerText||''))[0];if(b)b.click()}); await sleep(3000);
+/* جدول الدكتور بقى جوه <details> مقفول افتراضيًا — بنفتحه بضغطة الزرار زي المستخدم */
+await p.waitForFunction(()=>!!document.querySelector('[data-testid="doc-report-summary"]'),{timeout:20000}).catch(()=>{});
+const docOpen=await p.evaluate(()=>{const b=document.querySelector('[data-testid="doc-report-summary"]'); if(!b) return false; b.click(); return true});
+await sleep(900);
+check('شريط «تقرير لكل دكتور» مطوي واتفتح بضغطة', docOpen===true, String(docOpen));
 await p.evaluate(()=>{try{window.scrollTo(0,document.body.scrollHeight)}catch(e){} const m=[...document.querySelectorAll('div')].filter(d=>d.scrollHeight>d.clientHeight+50); m.forEach(d=>{try{d.scrollTop=d.scrollHeight}catch(e){}}) }); await sleep(1200);
 const rows=await p.evaluate(()=>{
   const num=(s)=>{const m=String(s||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^\d.\-]/g,'');return m===''?null:Number(m)};

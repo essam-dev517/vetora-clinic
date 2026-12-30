@@ -299,5 +299,8 @@ try{window.addEventListener("vetora-staff-changed",function(){try{
     boot();
   }catch(e){}},400)
 }catch(e){}})}catch(e){}
+/* بوابة عدّ الدرج بتتفتح من بره كمان: زرار «فتح وردية» في الداشبورد بينادي عليها
+   بدل ما يرفض ويطلّع رسالة حمراء — نفس المسار اللي بيقفل القديمة ويفتح جديدة. */
+window.__vetoraStaffGate={cashGate:cashGate,boot:boot};
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",boot);else boot();
 }catch(e){}})();

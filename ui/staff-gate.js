@@ -623,6 +623,7 @@
         });
       } catch (e) {
       }
+      window.__vetoraStaffGate = { cashGate: cashGate2, boot: boot2 };
       if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot2);
       else boot2();
     } catch (e) {
