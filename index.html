@@ -26904,6 +26904,19 @@ function __PeriodReport({
     );
     /* ديسكات التحاليل: تكلفة التحليل بتتخصم من الربح وقت إدخاله في الزيارة (مش وقت الشراء).
        ولو مفيش ديسك مسجّل للنوع ده، التكلفة «غير معروفة» — بنعدّها ونقولها، ومش بنحسبها صفر. */
+    /* الزيارات المنزلية: نفس محرّك الديسكات، ونفس المعدل — تكلفة التحليل بتتخصم من أرباح الزيارات */
+    let hvTestsCost = 0,
+      hvTestsUnknown = 0;
+    hvIn.forEach((v) => {
+      const r =
+        window.__vetoraDiscs && window.__vetoraDiscs.visitCost
+          ? window.__vetoraDiscs.visitCost(v)
+          : null;
+      if (!r) return;
+      hvTestsCost += Number(r.cost || 0);
+      hvTestsUnknown += Number(r.unknown || 0);
+    });
+    hvTestsCost = Number(hvTestsCost.toFixed(2));
     let testsCost = 0,
       testsUnknown = 0;
     (cl || []).forEach((c) =>
@@ -26935,6 +26948,8 @@ function __PeriodReport({
       unkRev: Number(unkRev.toFixed(2)),
       testsCost: Number(testsCost.toFixed(2)),
       testsUnknown,
+      hvTestsCost,
+      hvTestsUnknown,
       net: Number((gp - expTotal - waste).toFixed(2)),
       hvCount: hvIn.length,
       hvFee: Number(hvFee.toFixed(2)),
@@ -26942,7 +26957,7 @@ function __PeriodReport({
       hvVisa: Number(hvVisa.toFixed(2)),
       hvInsta: Number(hvInsta.toFixed(2)),
       hvMargin: Number(hvMargin.toFixed(2)),
-      netAll: Number((gp - expTotal - waste + hvFee).toFixed(2)),
+      netAll: Number((gp - expTotal - waste + hvFee - hvTestsCost).toFixed(2)),
       drawerNet: Number((cash - expDrawer - drawerSup).toFixed(2)),
     };
   }, [t, hvs, ex, pb, wl, ip, cl, mode, win.from, win.to, td, sh]);
@@ -27056,7 +27071,7 @@ function __PeriodReport({
             fmt(data.net),
             "text-emerald-400",
           ),
-          card("أرباح الزيارات المنزلية (خارج الدرج)", fmt(data.hvFee) + (data.hvCount ? " (" + data.hvCount + ")" : ""), "text-emerald-400"),
+          card("أرباح الزيارات المنزلية (خارج الدرج)", fmt(data.hvFee - (data.hvTestsCost || 0)) + (data.hvCount ? " (" + data.hvCount + ")" : "") + ((data.hvTestsCost || 0) > 0 ? " بعد خصم تحاليل " + fmt(data.hvTestsCost) : ""), "text-emerald-400"),
           card("صافي الربح شامل الزيارات", fmt(data.netAll), "text-emerald-400"),
           card("كاش", fmt(data.cash), "text-white"),
           card("فيزا", fmt(data.visa), "text-white"),
@@ -27083,12 +27098,20 @@ function __PeriodReport({
             fmt(data.testsCost) +
             " اتخصمت من الربح (تحاليل اتقدمت في زيارات الفترة).",
         }),
-      data.testsUnknown > 0 &&
+      (data.hvTestsCost || 0) > 0 &&
+        o.jsx("p", {
+          className: "text-[11px] text-[#5D82B5]",
+          children:
+            "ديسكات التحاليل في الزيارات المنزلية: تكلفة " +
+            fmt(data.hvTestsCost) +
+            " اتخصمت من أرباح الزيارات المنزلية.",
+        }),
+      (data.testsUnknown + (data.hvTestsUnknown || 0)) > 0 &&
         o.jsx("p", {
           className: "text-[11px] text-amber-300",
           children:
             "فيه " +
-            data.testsUnknown +
+            data.testsUnknown + (data.hvTestsUnknown || 0) +
             " تحليل من غير ديسك مسجّل — تكلفته غير معروفة ومش محسوبة في الربح. سجّل الديسك في المخزن (عدد التحاليل + نوعه) عشان تتخصم.",
         }),
       data.unkRev > 0 &&
@@ -39387,8 +39410,10 @@ function HvLog({ visits: t, setVisits: e, clients: n, setClients: setCL, sales: 
     fee: "",
     method: "كاش",
     note: "",
+    services: { xray: false, sono: false, labs: false },
   });
   const set = (k, v) => F((x) => ({ ...x, [k]: v }));
+  const setSvc = (k, v) => F((x) => ({ ...x, services: Object.assign({}, x.services || {}, { [k]: !!v }) }));
   const rows = Array.isArray(t) ? t : [];
   const live = rows.filter((x) => x && x.status !== "cancelled");
   const total = live.reduce((s, x) => s + Number(x.fee || 0), 0);
@@ -39444,6 +39469,14 @@ function HvLog({ visits: t, setVisits: e, clients: n, setClients: setCL, sales: 
       kind: String(f.kind || "كشف منزلي"),
       fee: fee,
       method: String(f.method || "كاش"),
+      /* التحاليل اللي اتعملت في الزيارة المنزلية — نفس شكل زيارة العيادة عشان نفس محرّك الديسكات
+         يخصم تكلفتها. اللي مش مختار بيتخزن false، والزيارات القديمة مالهاش الحقل أصلًا ومش بتتغير. */
+      services: {
+        xray: !!(f.services && f.services.xray),
+        sono: !!(f.services && f.services.sono),
+        labs: !!(f.services && f.services.labs),
+      },
+      testPrices: { xray: 0, sono: 0, labs: 0 },
       note: String(f.note || "").trim(),
       saleIds: [],
       status: "paid",
@@ -39453,7 +39486,7 @@ function HvLog({ visits: t, setVisits: e, clients: n, setClients: setCL, sales: 
     e((prev) => [row, ...(Array.isArray(prev) ? prev : [])]);
     if (r) r("زيارة منزلية", "الزيارات المنزلية", `زيارة ${name} — ${row.kind} — ${money(fee)} ج.م (${row.method})`, "info");
     a("اتسجلت الزيارة");
-    F((x) => ({ ...x, clientId: "", clientName: "", petName: "", address: "", fee: "", note: "" }));
+    F((x) => ({ ...x, clientId: "", clientName: "", petName: "", address: "", fee: "", note: "", services: { xray: false, sono: false, labs: false } }));
   };
   const cancel = (row) => {
     /* a visit that already has invoices cannot just be cancelled: the sale moved stock and drawer
@@ -39531,6 +39564,21 @@ function HvLog({ visits: t, setVisits: e, clients: n, setClients: setCL, sales: 
           o.jsx("option", { value: "إجراء منزلي", children: "إجراء منزلي" }),
         ] })] }),
         o.jsxs("div", { children: [label("قيمة الزيارة (ج.م)"), o.jsx("input", { type: "number", min: "0", value: f.fee, onChange: (x) => set("fee", x.target.value), className: "w-full px-3 py-2 rounded-xl vetora-input font-bold" })] }),
+        /* تحاليل الزيارة المنزلية: نفس اختيارات زيارة العيادة، وتكلفة الديسك بتتخصم منها */
+        o.jsxs("div", { className: "sm:col-span-2", children: [
+          label("تحاليل اتعملت في الزيارة (اختياري)"),
+          o.jsxs("div", { className: "flex flex-wrap gap-2", children: [
+            [["labs", "تحاليل"], ["xray", "أشعة"], ["sono", "سونار"]].map((k) =>
+              o.jsx("button", {
+                type: "button",
+                "data-hv-test": k[0],
+                onClick: () => setSvc(k[0], !(f.services && f.services[k[0]])),
+                className: "px-3 py-2 rounded-xl text-xs font-extrabold border " + ((f.services && f.services[k[0]]) ? "bg-[#0077FF]/25 border-[#00A3FF] text-white" : "bg-[#030D21] border-[#1E498A]/60 text-[#94B8E8]"),
+                children: k[1],
+              }, k[0])
+            ),
+          ] }),
+        ] }),
         o.jsxs("div", { children: [label("طريقة الدفع"), o.jsxs("select", { value: f.method, onChange: (x) => set("method", x.target.value), className: "w-full px-3 py-2 rounded-xl vetora-input", children: [
           o.jsx("option", { value: "كاش", children: "كاش" }),
           o.jsx("option", { value: "فيزا", children: "فيزا" }),

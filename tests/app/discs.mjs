@@ -14,6 +14,8 @@ const br=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headles
 const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
 const TODAY=todayLocal();
 const readNum=(s)=>{const t=String(s||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^\d.\-]/g,'');return t===''?null:Number(t)};
+/* أول رقم في النص (كارت الزيارات المنزلية بيبقى فيه «(1)» و«بعد خصم تحاليل ٣٢» بعده) */
+const firstNum=(s)=>{const t=String(s||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));const m=t.match(/-?\d+(?:\.\d+)?/);return m?Number(m[0]):null};
 
 const openApp=async(disc)=>{
   const p=await br.newPage(); await p.setViewport({width:1400,height:1000});
@@ -31,11 +33,12 @@ const openApp=async(disc)=>{
     localStorage.setItem('vetora_clinic_profile_v5',JSON.stringify({name:'عيادة الاختبار',ownerName:'محمد',branchName:'عيادة الاختبار'}));
     localStorage.setItem('vetora_shift_v5',JSON.stringify({isOpen:true,date:TODAY,openedAtMs:Date.now()-3600000,openedAt:'10:00',openedBy:'محمد',openingCash:500,history:[]}));
     /* صنف بضاعة معروف التكلفة: تكلفة ٦٠ × ٢ = ١٢٠، إيراد ١٠٠ × ٢ = ٢٠٠ → ربح ٨٠ */
-    localStorage.setItem('vetora_inventory_v5',JSON.stringify([{id:'p1',name:'دراي فود',category:'أكل',packagingType:'unit',quantity:8,sellPrice:100,buyPrice:60,unitName:'كيس'}].concat(disc?[{id:'d1',name:'ديسك تحاليل ١٠',category:'تحاليل',packagingType:'unit',quantity:5,sellPrice:0,buyPrice:320,totalCost:1600,purchaseQty:5,unitName:'ديسك',testKind:'labs',testsPerDisc:10}]:[])));
+    localStorage.setItem('vetora_inventory_v5',JSON.stringify([{id:'p1',name:'دراي فود',category:'أكل',packagingType:'unit',quantity:8,sellPrice:100,buyPrice:60,unitName:'كيس'}].concat(disc&&disc.item?[{id:'d1',name:'ديسك تحاليل ١٠',category:'تحاليل',packagingType:'unit',quantity:5,sellPrice:0,buyPrice:320,totalCost:1600,purchaseQty:5,unitName:'ديسك',testKind:'labs',testsPerDisc:10}]:[])));
     localStorage.setItem('vetora_sales_v5',JSON.stringify([{id:'s1',invoiceNum:'V-1',date:TODAY,time:'10:00',total:200,paid:200,remaining:0,status:'مكتمل',clientName:'عميل نقدي مباشر',paymentMethod:'كاش',payments:[{method:'كاش',amount:200}],items:[{name:'دراي فود',productId:'p1',qty:2,price:100,unitCost:60}]}]));
     /* زيارة فيها تحاليل مختارة */
-    localStorage.setItem('vetora_clients_v5',JSON.stringify([{id:'c1',name:'عميل الاختبار',phone:'01000000000',balanceDue:0,visits:[{id:'v1',date:TODAY,time:'10:30',doctor:'د. سارة',by:'محمد',typePrice:500,serviceCost:500,paidAmount:500,remainingAmount:0,services:{xray:false,sono:false,labs:true},testPrices:{xray:0,sono:0,labs:0},vaccines:[]}]}]));
-    ['vetora_movements_v1','vetora_expenses_v5','vetora_payables_v5','vetora_home_visits_v1'].forEach(k=>localStorage.setItem(k,'[]'));
+    localStorage.setItem('vetora_clients_v5',JSON.stringify([{id:'c1',name:'عميل الاختبار',phone:'01000000000',balanceDue:0,visits:(disc&&disc.hvOnly)?[]:[{id:'v1',date:TODAY,time:'10:30',doctor:'د. سارة',by:'محمد',typePrice:500,serviceCost:500,paidAmount:500,remainingAmount:0,services:{xray:false,sono:false,labs:true},testPrices:{xray:0,sono:0,labs:0},vaccines:[]}]}]));
+    localStorage.setItem('vetora_home_visits_v1',JSON.stringify((disc&&disc.hv)?[disc.hv]:[]));
+    ['vetora_movements_v1','vetora_expenses_v5','vetora_payables_v5'].forEach(k=>localStorage.setItem(k,'[]'));
     const n=window.fetch;window.fetch=function(u){if(String(u).indexOf('/rest/v1/vetora_state')>=0)return Promise.resolve(new Response('[]',{status:200,headers:{'Content-Type':'application/json'}}));return n.apply(this,arguments)};
   },TODAY,disc);
   await p.goto('http://127.0.0.1:'+PORT+'/index.html',{waitUntil:'domcontentloaded'});
@@ -67,14 +70,17 @@ const report=async(p)=>p.evaluate(()=>{
   const profit=lab&&lab.parentElement?t(lab.parentElement):null;
   const body=document.body.innerText.replace(/\s+/g,' ');
   const dbg=(function(){try{const inv=JSON.parse(localStorage.getItem('vetora_inventory_v5')||'[]');const cl=JSON.parse(localStorage.getItem('vetora_clients_v5')||'[]');const v=(cl[0]&&cl[0].visits||[])[0];return {hasD:!!window.__vetoraDiscs, invN:inv.length, disc:inv.filter(x=>x.testKind), vc:window.__vetoraDiscs&&v?window.__vetoraDiscs.visitCost(v):null, note:(body.match(/ديسكات التحاليل[^.]{0,60}/)||[''])[0]}}catch(e){return {err:String(e)}}})();
-  return {profit, dbg, body:body.slice(0,120),
+  const hvLab=[...document.querySelectorAll('span,div')].filter(e=>t(e)==='أرباح الزيارات المنزلية (خارج الدرج)')[0];
+  const hv=hvLab&&hvLab.parentElement?t(hvLab.parentElement):null;
+  return {profit, hv, dbg, body:body.slice(0,120),
     noteCost:/ديسكات التحاليل: تكلفة/.test(body),
-    noteUnknown:/من غير ديسك مسجّل/.test(body)};
+    noteUnknown:/من غير ديسك مسجّل/.test(body),
+    noteHvCost:/ديسكات التحاليل في الزيارات المنزلية/.test(body)};
 });
 
 /* ١) فيه ديسك: الربح = ٨٠ − (٣٢٠÷١٠) = ٤٨ */
 {
-  const p=await openApp(true);
+  const p=await openApp({item:true});
   await fixtureCheck(p, R, 'discs');
   await sleep(4000);
   const r=await report(p);
@@ -87,13 +93,33 @@ const report=async(p)=>p.evaluate(()=>{
 }
 /* ٢) مفيش ديسك: الربح ٨٠ زي ما هو، وفيه تحذير إن التكلفة غير معروفة */
 {
-  const p=await openApp(false);
+  const p=await openApp({item:false});
   const r=await report(p);
   const pv=readNum(r.profit);
   check('بدون ديسك: الربح مش بيتغير (٨٠) — مفيش خصم وهمي', pv===80, JSON.stringify({profitText:r.profit, value:pv}));
   check('بدون ديسك: بيقول إن فيه تحليل تكلفته غير معروفة', r.noteUnknown===true, r.body);
   check('بدون ديسك: مفيش سطر خصم', r.noteCost===false, r.body);
   await p.screenshot({path:SHOTS+'/discs-none.png'});
+  await p.close();
+}
+/* ٣) زيارة منزلية فيها تحاليل: كارت أرباح الزيارات بينزل بتكلفة الديسك */
+{
+  const p=await openApp({item:true, hvOnly:true, hv:{id:'hv1',date:TODAY,clientId:'c1',clientName:'عميل الاختبار',petName:'قطة',address:'',doctor:'د. سارة',kind:'كشف منزلي',fee:200,method:'كاش',note:'',saleIds:[],status:'paid',services:{xray:false,sono:false,labs:true},testPrices:{xray:0,sono:0,labs:0}}});
+  const r=await report(p);
+  const hv=firstNum(r.hv);
+  const hvDbg=await p.evaluate(()=>({raw:(localStorage.getItem('vetora_home_visits_v1')||'').slice(0,120), vc:window.__vetoraDiscs?window.__vetoraDiscs.visitCost((JSON.parse(localStorage.getItem('vetora_home_visits_v1')||'[]')[0])||{}):null}));
+  check('زيارة منزلية فيها تحاليل: الكارت نزل بتكلفة الديسك (٢٠٠ − ٣٢ = ١٦٨)', hv===168, JSON.stringify({hvText:r.hv, value:hv, hvDbg}));
+  check('زيارة منزلية فيها تحاليل: سطر التكلفة ظاهر', r.noteHvCost===true, r.body);
+  await p.screenshot({path:SHOTS+'/discs-home.png'});
+  await p.close();
+}
+/* ٤) زيارة منزلية قديمة من غير حقل تحاليل: مفيش خصم ومفيش تغيير */
+{
+  const p=await openApp({item:true, hvOnly:true, hv:{id:'hv2',date:TODAY,clientId:'c1',clientName:'عميل الاختبار',petName:'قطة',address:'',doctor:'د. سارة',kind:'كشف منزلي',fee:200,method:'كاش',note:'',saleIds:[],status:'paid'}});
+  const r=await report(p);
+  const hv=firstNum(r.hv);
+  check('زيارة منزلية قديمة (من غير تحاليل): الكارت ٢٠٠ زي ما هو', hv===200, JSON.stringify({hvText:r.hv, value:hv}));
+  check('زيارة منزلية قديمة: مفيش سطر خصم', r.noteHvCost===false, r.body);
   await p.close();
 }
 check('no page errors', !(R.errors&&R.errors.length), R.errors||[]);
