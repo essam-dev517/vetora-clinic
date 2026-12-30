@@ -330,3 +330,33 @@ body { font-variant-numeric: tabular-nums; }
      #vetora-printable-receipt and @media print are excluded above.
      ---------------------------------------------------------------- */
 }
+
+/* ── شارات سجل الزيارات وكروت الحيوان في شاشة العيادة: لون واحد هادي (Slate) ──
+   الهدف: العين تلاقي المعلومة المالية فورًا بدل ٥–٦ ألوان في السطر الواحد.
+   الاستثناءات: «المتبقي» أحمر هادي و«المدفوع/خالص» أخضر هادي — وبس. */
+@media screen {
+  .vetora-card .flex.flex-wrap.gap-1 > span {
+    background: #1E293B !important;
+    border-color: #334155 !important;
+    color: #CBD5E1 !important;
+  }
+  .vetora-card .flex.flex-wrap.gap-1 > span[class*="bg-emerald"] {
+    background: rgba(16, 185, 129, .16) !important;
+    border-color: rgba(16, 185, 129, .45) !important;
+    color: #6EE7B7 !important;
+  }
+  .vetora-card .flex.flex-wrap.gap-1 > span[class*="bg-rose"] {
+    background: rgba(244, 63, 94, .16) !important;
+    border-color: rgba(244, 63, 94, .45) !important;
+    color: #FDA4AF !important;
+  }
+  /* الشارات الملوّنة اللي جوه سطور الزيارة نفسها (مش مجموعات الشارات) */
+  .vetora-card .rounded.bg-\[\#0077FF\]\/30,
+  .vetora-card .rounded.bg-emerald-500\/20,
+  .vetora-card .rounded.bg-rose-500\/20,
+  .vetora-card .rounded.bg-amber-500\/20 {
+    background: #1E293B !important;
+    border-color: #334155 !important;
+    color: #CBD5E1 !important;
+  }
+}
