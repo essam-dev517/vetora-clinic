@@ -195,8 +195,8 @@
     } else if (help) { try { help.remove() } catch (e) {} }
     var ph = document.getElementById("vt-support-btn");
     if (owner) {
-      if (!ph) mk("vt-support-btn", "رقم الدعم", (baseTop() + 68) + "px", "14px", "", askOwner);
-      else ph.style.top = (baseTop() + 68) + "px";
+      if (!ph) mk("vt-support-btn", "رقم الدعم", (baseTop() + 104) + "px", "14px", "", askOwner);
+      else ph.style.top = (baseTop() + 104) + "px";
     } else if (ph) { try { ph.remove() } catch (e) {} }
   }
   function url(text) { return 'https://wa.me/' + phone() + '?text=' + encodeURIComponent(message(text)) }

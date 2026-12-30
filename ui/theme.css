@@ -360,3 +360,9 @@ body { font-variant-numeric: tabular-nums; }
     color: #CBD5E1 !important;
   }
 }
+
+/* ── شاشة العيادة والعملاء: مساحة محجوزة فوق للعنوان ──
+   الأزرار العايمة (العيادات والاشتراكات / رقم الدعم / إضافة عميل) بتقعد في أعلى الشاشة،
+   فبنحجز مساحة للعنوان بدل ما يتركبوا عليه — خصوصًا على الموبايل ٤٣٠. */
+.vetora-clinic-screen { padding-top: 58px; }
+@media (max-width: 1023px) { .vetora-clinic-screen { padding-top: 112px; } }
