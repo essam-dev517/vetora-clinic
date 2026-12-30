@@ -169,7 +169,20 @@
         })[0];
         host.innerHTML = "";
         var card = el2("div", "background:#061838;border:1px solid rgba(0,163,255,.35);border-radius:16px;padding:14px;margin-top:12px");
-        card.appendChild(el2("div", "font:900 14px system-ui;color:#fff", "تسجيل حالة"));
+        var head = el2("div", "display:flex;align-items:center;justify-content:space-between;gap:8px");
+        head.appendChild(el2("div", "font:900 14px system-ui;color:#fff", "تسجيل حالة (عيادة / زيارة منزلية)"));
+        var tgl = el2("button", "padding:6px 12px;border-radius:10px;border:1px solid #1E498A;background:transparent;color:#94B8E8;font:800 11px system-ui;cursor:pointer", flowOpen ? "إخفاء" : "فتح");
+        tgl.setAttribute("data-testid", "case-flow-toggle");
+        tgl.onclick = function() {
+          flowOpen = !flowOpen;
+          render2();
+        };
+        head.appendChild(tgl);
+        card.appendChild(head);
+        if (!flowOpen) {
+          host.appendChild(card);
+          return;
+        }
         card.appendChild(el2("div", "font:700 11px system-ui;color:#94B8E8;margin:4px 0 8px", "اختار العميل الأول، وبعدها نوع الحالة: عيادة ولا زيارة منزلية."));
         var sel = el2("select", "width:100%;padding:9px;border-radius:10px;border:1px solid #1E498A;background:#041129;color:#fff;font:800 12px system-ui");
         var o0 = el2("option", "", "— اختار عميل —");
@@ -295,6 +308,7 @@
       var rd = rd2, clients = clients2, homeVisits = homeVisits2, today = today2, hhmm = hhmm2, who = who2, money = money2, el = el2, clinicVisits = clinicVisits2, homeFor = homeFor2, saveHome = saveHome2, newHomeForm = newHomeForm2, recordRow = recordRow2, render = render2, mount = mount2, watch = watch2;
       var PANEL = "vt-case-flow";
       var state = { clientId: "", kind: "" };
+      var flowOpen = false;
       var obs = null;
       window.__vetoraCaseFlow = { render: render2, state, mount: mount2, watch: watch2, saveHome: saveHome2 };
       if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watch2);

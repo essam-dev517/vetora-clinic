@@ -123,6 +123,8 @@ await fixtureCheck(p, RESULT, 'drawer-and-visits');
        (تسجيل حالة → زيارة منزلية)، والبيع المرتبط بيها من نفس المكان. */
     await click('العيادة والعملاء'); await sleep(2400);
     await p.evaluate(() => { try { window.__vetoraCaseFlow.mount() } catch (e) {} }); await sleep(500);
+/* بانل «تسجيل حالة» بقى مطوي افتراضيًا — بنفتحه بضغطة الزرار زي المستخدم */
+await p.evaluate(() => { const b = document.querySelector('[data-testid="case-flow-toggle"]'); if (b) b.click() }); await sleep(600);
     const picked = await p.evaluate(() => {
       const h = document.getElementById('vt-case-flow');
       if (!h) return null;
@@ -151,6 +153,8 @@ await fixtureCheck(p, RESULT, 'drawer-and-visits');
     check('the drawer took one sale movement', mv === 1, { saleMovements: mv });
     await click('العيادة والعملاء'); await sleep(2200);
     await p.evaluate(() => { try { window.__vetoraCaseFlow.mount() } catch (e) {} }); await sleep(400);
+/* بانل «تسجيل حالة» بقى مطوي افتراضيًا — بنفتحه بضغطة الزرار زي المستخدم */
+await p.evaluate(() => { const b = document.querySelector('[data-testid="case-flow-toggle"]'); if (b) b.click() }); await sleep(600);
     await p.evaluate(() => {
       const h = document.getElementById('vt-case-flow');
       if (!h) return;

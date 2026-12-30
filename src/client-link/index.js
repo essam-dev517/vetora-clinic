@@ -138,10 +138,18 @@
     var v = rd('vetora_clients_v5', []);
     return Array.isArray(v) ? v : [];
   }
+  var panelOpen = false; /* مطوي افتراضيًا: الشاشة أهدى، واللي محتاجه بيفتحه بضغطة */
   function render(host) {
     host.innerHTML = '';
     var box = el('div', 'background:#061838;border:1px solid rgba(0,163,255,.35);border-radius:16px;padding:16px;margin:12px 0;color:#fff;direction:rtl');
-    box.appendChild(el('div', 'font:900 15px system-ui;margin-bottom:4px', 'صفحة العميل (لينك خاص)'));
+    var head = el('div', 'display:flex;align-items:center;justify-content:space-between;gap:8px');
+    head.appendChild(el('div', 'font:900 15px system-ui', 'صفحة العميل (لينك خاص)'));
+    var tgl = el('button', 'padding:6px 12px;border-radius:10px;border:1px solid #1E498A;background:transparent;color:#94B8E8;font:800 11px system-ui;cursor:pointer', panelOpen ? 'إخفاء' : 'فتح');
+    tgl.setAttribute('data-testid', 'client-link-toggle');
+    tgl.onclick = function () { panelOpen = !panelOpen; render(host) };
+    head.appendChild(tgl);
+    box.appendChild(head);
+    if (!panelOpen) { host.appendChild(box); return }
     box.appendChild(el('div', 'font:700 11px/1.8 system-ui;color:#94B8E8;margin-bottom:10px', 'لينك لكل عميل يشوف بيه حيواناته وفواتيره هو بس. «لينك جديد» بيلغي القديم فوراً. الإرسال يدوي من الواتساب.'));
     var list = clients();
     if (!list.length) box.appendChild(el('div', 'font:800 12px system-ui;color:#fbbf24', 'مفيش عملاء لسه.'));

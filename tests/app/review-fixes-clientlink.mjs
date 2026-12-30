@@ -50,6 +50,8 @@ const openApp=async(w,h)=>{
   await p.evaluate(()=>{const b=[...document.querySelectorAll('button')].filter(x=>(x.innerText||'').trim()==='تأكيد ودخول'&&x.getBoundingClientRect().width>0)[0];if(b)b.click()}); await sleep(2500);
   /* شاشة العملاء */
   await p.evaluate(()=>{const b=[...document.querySelectorAll('button,a')].filter(x=>/العيادة والعملاء/.test(x.innerText||'')&&x.getBoundingClientRect().width>0)[0];if(b)b.click()}); await sleep(2500);
+/* بانل «صفحة العميل» بقى مطوي افتراضيًا — بنفتحه بضغطة الزرار زي المستخدم */
+await p.evaluate(() => { const b = document.querySelector('[data-testid="client-link-toggle"]'); if (b) b.click() }); await sleep(600);
   return p;
 };
 

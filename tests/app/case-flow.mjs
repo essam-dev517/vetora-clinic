@@ -60,6 +60,8 @@ check('«الزيارات المنزلية» مش موجودة في القائم
 await p.evaluate(() => { try { window.__vetoraMode.unlock() } catch (e) {} }); await sleep(600);
 await p.evaluate(() => { const b = [...document.querySelectorAll('button,a,div')].find((x) => (x.textContent || '').trim() === 'العيادة والعملاء'); if (b) b.click() }); await sleep(2500);
 await p.evaluate(() => { try { window.__vetoraCaseFlow.mount() } catch (e) {} }); await sleep(500);
+/* بانل «تسجيل حالة» بقى مطوي افتراضيًا — بنفتحه بضغطة الزرار زي المستخدم */
+await p.evaluate(() => { const b = document.querySelector('[data-testid="case-flow-toggle"]'); if (b) b.click() }); await sleep(600);
 const panel = await p.evaluate(() => {
   const h = document.getElementById('vt-case-flow');
   if (!h) return { host: false };
@@ -112,9 +114,13 @@ const created = await p.evaluate(async () => {
   const btn = [...h.querySelectorAll('button')].find((b) => /سجّل الزيارة/.test(b.textContent || ''));
   btn.click();
   await new Promise((r) => setTimeout(r, 900));
+  /* البانل مطوي افتراضيًا: لو الحفظ أعاد بناء الصفحة، بنفتحه تاني بضغطة الزرار زي المستخدم */
+  const tgl = document.querySelector('[data-testid="case-flow-toggle"]');
+  const box = document.getElementById('vt-case-flow');
+  if (tgl && box && !box.querySelector('select')) { tgl.click(); await new Promise((r) => setTimeout(r, 800)) }
   const hv = JSON.parse(localStorage.getItem('vetora_home_visits_v1') || '[]');
   const fresh = hv[0] || {};
-  return { count: hv.length, fresh, panel: (document.getElementById('vt-case-flow').innerText || '').replace(/\n+/g, ' | ').slice(0, 200) };
+  return { count: hv.length, fresh, panel: (document.getElementById('vt-case-flow').innerText || '').replace(/\n+/g, ' | ').slice(0, 400) };
 });
 check('«زيارة جديدة» بتسجل صف بنفس الشكل (رسوم/طريقة/حالة/place=home)', created.count === 2 && created.fresh.fee === 450 && created.fresh.method === 'كاش' && created.fresh.status === 'paid' && created.fresh.place === 'home' && created.fresh.clientId === 'c-1', created.fresh);
 const shiftAfter = await p.evaluate(() => localStorage.getItem('vetora_shift_v5'));

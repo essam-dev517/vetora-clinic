@@ -106,6 +106,8 @@ check('flipping back to home visits is saved too', JSON.stringify(back).indexOf(
    دول كانوا جزء من الشاشة القديمة، والنوع بقى بيتختار لكل حالة. */
 await p.evaluate(() => { const b = [...document.querySelectorAll('button,a,div')].find((x) => (x.textContent || '').trim() === 'العيادة والعملاء'); if (b) b.click() }); await sleep(2400);
 await p.evaluate(() => { try { window.__vetoraCaseFlow.mount() } catch (e) {} }); await sleep(500);
+/* بانل «تسجيل حالة» بقى مطوي افتراضيًا — بنفتحه بضغطة الزرار زي المستخدم */
+await p.evaluate(() => { const b = document.querySelector('[data-testid="case-flow-toggle"]'); if (b) b.click() }); await sleep(600);
 const flow = await p.evaluate(() => {
   const h = document.getElementById('vt-case-flow');
   if (!h) return null;

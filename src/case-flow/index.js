@@ -15,6 +15,7 @@
     function el(tag, css, txt) { var e = document.createElement(tag); if (css) e.style.cssText = css; if (txt != null) e.textContent = txt; return e }
 
     var state = { clientId: '', kind: '' };
+    var flowOpen = false; /* مطوي افتراضيًا */
 
     function clinicVisits(c) { return ((c && c.visits) || []).slice().sort(function (a, b) { return String(b.date || '').localeCompare(String(a.date || '')) }) }
     function homeFor(c) { return homeVisits().filter(function (h) { return String(h.clientId) === String(c.id) }) }
@@ -95,7 +96,14 @@
       var c = clients().filter(function (x) { return String(x.id) === String(state.clientId) })[0];
       host.innerHTML = '';
       var card = el('div', 'background:#061838;border:1px solid rgba(0,163,255,.35);border-radius:16px;padding:14px;margin-top:12px');
-      card.appendChild(el('div', 'font:900 14px system-ui;color:#fff', 'تسجيل حالة'));
+      var head = el('div', 'display:flex;align-items:center;justify-content:space-between;gap:8px');
+      head.appendChild(el('div', 'font:900 14px system-ui;color:#fff', 'تسجيل حالة (عيادة / زيارة منزلية)'));
+      var tgl = el('button', 'padding:6px 12px;border-radius:10px;border:1px solid #1E498A;background:transparent;color:#94B8E8;font:800 11px system-ui;cursor:pointer', flowOpen ? 'إخفاء' : 'فتح');
+      tgl.setAttribute('data-testid', 'case-flow-toggle');
+      tgl.onclick = function () { flowOpen = !flowOpen; render() };
+      head.appendChild(tgl);
+      card.appendChild(head);
+      if (!flowOpen) { host.appendChild(card); return }
       card.appendChild(el('div', 'font:700 11px system-ui;color:#94B8E8;margin:4px 0 8px', 'اختار العميل الأول، وبعدها نوع الحالة: عيادة ولا زيارة منزلية.'));
 
       var sel = el('select', 'width:100%;padding:9px;border-radius:10px;border:1px solid #1E498A;background:#041129;color:#fff;font:800 12px system-ui');

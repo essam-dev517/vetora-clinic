@@ -156,6 +156,8 @@ await app.evaluate(() => { const b = [...document.querySelectorAll('button,a,div
 await sleep(1800);
 await app.evaluate(() => { try { window.__vetoraClientLink.tick() } catch (e) {} });
 await sleep(700);
+/* بانل «صفحة العميل» بقى مطوي افتراضيًا — بنفتحه بضغطة الزرار زي المستخدم */
+await app.evaluate(() => { const b = document.querySelector('[data-testid="client-link-toggle"]'); if (b) b.click() }); await sleep(900);
 const card = await app.evaluate(() => {
   const h = document.getElementById('vt-client-link-mount');
   if (!h) return { host: false };
