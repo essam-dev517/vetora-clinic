@@ -24005,6 +24005,9 @@ function yb() {
             staffList: Y,
             instapayPurchases: N,
             clinicProfile: $,
+            /* الزيارات المنزلية كانت بره ملف النسخة: تتحفظ مع باقي البيانات عشان الاستعادة
+               ما ترميهاش، والملفات القديمة اللي مش فيها المفتاح ده تفضل مقبولة زي ما هي */
+            homeVisits: __hv,
           },
           onClose: () => x(!1),
           onSavePin: (A) =>
@@ -26927,11 +26930,22 @@ function __PeriodReport({
           m[nm] ||
           (m[nm] = { name: nm, n: 0, cost: 0, paid: 0, rem: 0, by: {} });
         b.n++;
+        /* the visit's own value. serviceCost already includes the tests it was billed with
+           (testsPaid / testsSaleId tell us when they were billed outside it), so the tests are
+           only added when there is no serviceCost to carry them - the same rule __aCost uses. */
         let cost = Number(v.serviceCost || 0);
-        if (v.services && v.testPrices)
-          ["xray", "sono", "labs"].forEach((k) => {
-            if (v.services[k]) cost += Number(v.testPrices[k] || 0);
-          });
+        if (!(cost > 0)) {
+          const TP = v.testPrices || {};
+          cost = Number(v.typePrice || 0);
+          if (v.services)
+            ["xray", "sono", "labs"].forEach((k) => {
+              if (v.services[k]) cost += Number(TP[k] || 0);
+            });
+          cost += ((v.vaccines || [])).reduce(
+            (s, q) => s + (Number(q.price) || 0) * (Number(q.qty || 1) || 1),
+            0,
+          );
+        }
         b.cost += cost;
         b.paid += Number(v.paidAmount || 0);
         b.rem += Number(v.remainingAmount || 0);
@@ -37395,6 +37409,7 @@ function Eb({
         try {
           const C = JSON.parse(P.target.result);
           if (window.__mvRestoreOpt) window.__mvRestoreOpt(C);
+          if (window.__hvRestoreOpt) window.__hvRestoreOpt(C);
           m(C);
         } catch (C) {
           console.error("Invalid backup file", C);

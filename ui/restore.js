@@ -99,6 +99,12 @@ function readJSON(k,d){try{var v=localStorage.getItem(k);return v==null?d:JSON.p
 function mvInject(p){try{if(p&&typeof p==="object"&&!Object.prototype.hasOwnProperty.call(p,"movements")){var a=JSON.parse(localStorage.getItem("vetora_movements_v1")||"[]");p.movements=Array.isArray(a)?a:[]}}catch(e){}return p}
 function mvApply(p){try{if(!p||typeof p!=="object")return;if(!Object.prototype.hasOwnProperty.call(p,"movements"))return;var a=p.movements;if(!Array.isArray(a))return;localStorage.setItem("vetora_movements_v1",JSON.stringify(a))}catch(e){}}
 try{window.__mvRestoreOpt=mvApply}catch(e){}
+/* home visits are optional in a backup, exactly like the ledger: a file that carries them gets
+   them restored, a file made before this change keeps the device's copy instead of clearing it */
+function hvApply(p){try{if(!p||typeof p!=="object")return;if(!Object.prototype.hasOwnProperty.call(p,"homeVisits"))return;var a=p.homeVisits;if(!Array.isArray(a))return;
+  var ok=true;for(var i=0;i<a.length;i++){var r=a[i];if(!r||typeof r!=="object"||Array.isArray(r)||r.id==null||String(r.id).trim()===""){ok=false;break}}
+  if(!ok)return;localStorage.setItem("vetora_home_visits_v1",JSON.stringify(a))}catch(e){}}
+try{window.__hvRestoreOpt=hvApply}catch(e){}
 /* daily backup: one snapshot per day, kept on this device AND in the cloud so a wiped
    device can still be recovered from a device that synced that day */
 function cloudBackupsRead(){try{var a=JSON.parse(localStorage.getItem("vetora_backups_v1")||"[]");return Array.isArray(a)?a:[]}catch(e){return[]}}
