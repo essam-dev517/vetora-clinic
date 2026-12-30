@@ -301,6 +301,15 @@
     -webkit-backdrop-filter: none !important;
   }
 
+  /* ---- 7b. the signature footer reserves the bottom stack ---------
+     The fixed chips at the bottom (owner/display chips, backup chip,
+     export bar, tools toggle) measured 136px tall at 1280 and 141px at
+     430. The footer reserves 152px (the taller stack + an 11px gap) so
+     its box ends above them at every width. Margin, not padding: the
+     space has to sit outside the footer's own box, which is what the
+     credit-footer suite measures. The chips themselves are untouched. */
+  #vt-credit-footer { margin-bottom: 152px !important; }
+
   /* ---- 8. deliberately not themed --------------------------------
      #25D366 (WhatsApp brand green, 7 class tokens) keeps its colour so
      the share buttons stay recognisable.
