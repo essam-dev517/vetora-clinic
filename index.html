@@ -30163,13 +30163,13 @@ function __animalsIndex({
                           children: (function (ce) {
                             var out = [];
                             var T = { Normal: "حرارة طبيعي", Fever: "سخونية", Subnormal: "انخفاض حرارة" };
-                            var F = { Mild: "جفاف بسيط", Moderate: "جفاف متوسط", Severe: "جفاف عالي" };
+                            var F = { Normal: "ترطيب طبيعي", Mild: "جفاف بسيط", Moderate: "جفاف متوسط", Severe: "جفاف عالي" };
                             var G = { eye: "عين", oral: "فم", mm: "أغشية", skin: "جلد", abd: "بطن", ear: "أذن" };
                             var D = { "Skin scraping": "كشط جلدي", Ultrasonography: "سونار", "X-ray": "أشعة", "Chemical examination (Liver & Kidney)": "تحاليل كلى وكبد" };
                             if (ce.tempState && T[ce.tempState]) out.push(T[ce.tempState]);
                             if (ce.skinFold && F[ce.skinFold]) out.push(F[ce.skinFold]);
                             ["eye", "oral", "mm", "skin", "abd", "ear"].forEach(function (k) {
-                              (Array.isArray(ce[k]) ? ce[k] : []).forEach(function (v) { out.push(G[k] + ": " + v) });
+                              (Array.isArray(ce[k]) ? ce[k] : []).forEach(function (v) { out.push(G[k] + ": " + (v === "Normal" ? "طبيعي" : v)) });
                               if (ce[k + "Other"]) out.push(G[k] + ": " + ce[k + "Other"]);
                             });
                             (Array.isArray(ce.diag) ? ce.diag : []).forEach(function (v) { out.push(D[v] || v) });
@@ -31950,13 +31950,13 @@ function _b({
                                                       children: (function (ce) {
                                                         var out = [];
                                                         var T = { Normal: "حرارة طبيعي", Fever: "سخونية", Subnormal: "انخفاض حرارة" };
-                                                        var F = { Mild: "جفاف بسيط", Moderate: "جفاف متوسط", Severe: "جفاف عالي" };
+                                                        var F = { Normal: "ترطيب طبيعي", Mild: "جفاف بسيط", Moderate: "جفاف متوسط", Severe: "جفاف عالي" };
                                                         var G = { eye: "عين", oral: "فم", mm: "أغشية", skin: "جلد", abd: "بطن", ear: "أذن" };
                                                         var D = { "Skin scraping": "كشط جلدي", Ultrasonography: "سونار", "X-ray": "أشعة", "Chemical examination (Liver & Kidney)": "تحاليل كلى وكبد" };
                                                         if (ce.tempState && T[ce.tempState]) out.push(T[ce.tempState]);
                                                         if (ce.skinFold && F[ce.skinFold]) out.push(F[ce.skinFold]);
                                                         ["eye", "oral", "mm", "skin", "abd", "ear"].forEach(function (k) {
-                                                          (Array.isArray(ce[k]) ? ce[k] : []).forEach(function (v) { out.push(G[k] + ": " + v) });
+                                                          (Array.isArray(ce[k]) ? ce[k] : []).forEach(function (v) { out.push(G[k] + ": " + (v === "Normal" ? "طبيعي" : v)) });
                                                           if (ce[k + "Other"]) out.push(G[k] + ": " + ce[k + "Other"]);
                                                         });
                                                         (Array.isArray(ce.diag) ? ce.diag : []).forEach(function (v) { out.push(D[v] || v) });
@@ -32474,7 +32474,7 @@ function _b({
                                             o.jsx("span", { className: "block text-[11px] font-bold text-[#94B8E8] mb-1", children: "اختبار نسبة الجفاف (Skin Fold)" }),
                                             o.jsx("div", {
                                               className: "flex flex-wrap gap-2",
-                                              children: [["Mild", "بسيط"], ["Moderate", "متوسط"], ["Severe", "عالي"]].map(function (it) {
+                                              children: [["Normal", "طبيعي"], ["Mild", "بسيط"], ["Moderate", "متوسط"], ["Severe", "عالي"]].map(function (it) {
                                                 var on = ce.skinFold === it[0];
                                                 return o.jsx(
                                                   "button",
@@ -32492,12 +32492,12 @@ function _b({
                                           ],
                                         }),
                                         [
-                                          ["eye", "فحص العين (Eye)", ["Redness", "Opacity", "Ulcer"]],
-                                          ["oral", "فحص الفم (Oral)", ["Gingivitis", "Tartar", "Foreign body"]],
-                                          ["mm", "الأغشية المخاطية (Mucous Membrane)", ["Pale", "Yellow", "Bluish"]],
-                                          ["skin", "فحص الجلد (Skin)", ["Fleas", "Ticks", "Allergies"]],
-                                          ["abd", "فحص البطن (Abdominal Palpation)", ["Constipation", "Enteritis", "Enlarged kidneys", "Enlarged liver"]],
-                                          ["ear", "فحص الأذن (Ear)", ["Wax", "Ear mites", "Bacterial infection"]],
+                                          ["eye", "فحص العين (Eye)", ["Normal", "Redness", "Opacity", "Ulcer"]],
+                                          ["oral", "فحص الفم (Oral)", ["Normal", "Gingivitis", "Tartar", "Foreign body"]],
+                                          ["mm", "الأغشية المخاطية (Mucous Membrane)", ["Normal", "Pale", "Yellow", "Bluish"]],
+                                          ["skin", "فحص الجلد (Skin)", ["Normal", "Fleas", "Ticks", "Allergies"]],
+                                          ["abd", "فحص البطن (Abdominal Palpation)", ["Normal", "Constipation", "Enteritis", "Enlarged kidneys", "Enlarged liver"]],
+                                          ["ear", "فحص الأذن (Ear)", ["Normal", "Wax", "Ear mites", "Bacterial infection"]],
                                         ].map(function (g) {
                                           var arr = Array.isArray(ce[g[0]]) ? ce[g[0]] : [];
                                           return o.jsxs(
@@ -32519,15 +32519,24 @@ function _b({
                                                           setCe(function (c) {
                                                             var a = (Array.isArray(c[g[0]]) ? c[g[0]] : []).slice();
                                                             var idx = a.indexOf(opt);
-                                                            if (idx >= 0) a.splice(idx, 1);
-                                                            else a.push(opt);
                                                             var n = Object.assign({}, c);
+                                                            /* «طبيعي» حصري: البند إما طبيعي أو فيه حاجة — مش الاتنين */
+                                                            if (opt === "Normal") {
+                                                              n[g[0]] = idx >= 0 ? [] : ["Normal"];
+                                                              n[g[0] + "Other"] = idx >= 0 ? (c[g[0] + "Other"] || "") : "";
+                                                              return n;
+                                                            }
+                                                            if (idx >= 0) a.splice(idx, 1);
+                                                            else {
+                                                              a = a.filter(function (x) { return x !== "Normal" });
+                                                              a.push(opt);
+                                                            }
                                                             n[g[0]] = a;
                                                             return n;
                                                           });
                                                         },
                                                         className: "px-2.5 py-1 rounded-lg text-xs font-bold border " + (on ? "bg-[#0077FF]/30 border-[#00A3FF]/60 text-white" : "bg-[#030D21] border-[#1E498A]/60 text-[#94B8E8]"),
-                                                        children: opt,
+                                                        children: opt === "Normal" ? "طبيعي" : opt,
                                                       },
                                                       opt,
                                                     );
