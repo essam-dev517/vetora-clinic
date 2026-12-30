@@ -245,6 +245,17 @@
           if (host && host.parentNode) host.parentNode.removeChild(host);
           return;
         }
+        var slot = document.getElementById("vt-client-link-slot");
+        if (slot) {
+          if (host && host.parentNode === slot) return;
+          if (!host) {
+            host = document.createElement("div");
+            host.id = MOUNT;
+          }
+          slot.appendChild(host);
+          render(host);
+          return;
+        }
         if (host && document.documentElement.contains(host)) return;
         var card = h.closest && h.closest(".vetora-card") || h.parentElement;
         if (!card || !card.parentElement) return;
