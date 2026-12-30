@@ -34397,6 +34397,8 @@ function Nb({
               pricePerKg: String(_.pricePerKg || 0),
               paidAmount: String(_.paidAmount),
               expiryDate: _.expiryDate || "",
+              testKind: String(_.testKind || ""),
+              testsPerDisc: String(_.testsPerDisc || ""),
             }));
         },
       );
@@ -34429,6 +34431,8 @@ function Nb({
                 totalCost: q,
                 paidAmount: Y,
                 expiryDate: N.expiryDate,
+                testKind: String(N.testKind || ""),
+                testsPerDisc: Math.max(0, Number(N.testsPerDisc) || 0),
               }
             : xe,
         ),
@@ -35902,6 +35906,46 @@ function Nb({
                         min: "0",
                         value: N.buyPrice,
                         onChange: (_) => T({ ...N, buyPrice: _.target.value }),
+                        className:
+                          "w-full px-3 py-2 rounded-xl vetora-input text-sm",
+                      }),
+                    ],
+                  }),
+                  /* ديسك تحاليل: الصنف بيبقى ديسك بعدد تحاليل، وتكلفة التحليل = سعر الديسك ÷ العدد */
+                  o.jsxs("div", {
+                    children: [
+                      o.jsx("label", {
+                        className:
+                          "block text-xs font-bold text-[#94B8E8] mb-1",
+                        children: "ديسك تحاليل — النوع",
+                      }),
+                      o.jsxs("select", {
+                        value: N.testKind || "",
+                        onChange: (_) => T({ ...N, testKind: _.target.value }),
+                        className:
+                          "w-full px-3 py-2 rounded-xl vetora-input text-sm",
+                        children: [
+                          o.jsx("option", { value: "", children: "مش ديسك" }),
+                          o.jsx("option", { value: "labs", children: "تحاليل" }),
+                          o.jsx("option", { value: "xray", children: "أشعة" }),
+                          o.jsx("option", { value: "sono", children: "سونار" }),
+                        ],
+                      }),
+                    ],
+                  }),
+                  o.jsxs("div", {
+                    children: [
+                      o.jsx("label", {
+                        className:
+                          "block text-xs font-bold text-[#94B8E8] mb-1",
+                        children: "عدد التحاليل في الديسك",
+                      }),
+                      o.jsx("input", {
+                        type: "number",
+                        min: "0",
+                        value: N.testsPerDisc || "",
+                        onChange: (_) =>
+                          T({ ...N, testsPerDisc: _.target.value }),
                         className:
                           "w-full px-3 py-2 rounded-xl vetora-input text-sm",
                       }),
