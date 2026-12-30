@@ -38,6 +38,7 @@ const ENTRIES = [
   { in: 'src/expiry-panel/index.js', out: 'ui/expiry-panel.js' },
   { in: 'src/wa-link/index.js', out: 'ui/wa-link.js' },
   { in: 'src/accounts/index.js', out: 'ui/accounts.js' },
+  { in: 'src/discs/index.js', out: 'ui/discs.js' },
   { in: 'src/roles/index.js', out: 'ui/roles.js' }
 ];
 
