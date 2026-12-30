@@ -179,18 +179,17 @@
       say(phone ? 'رقم واتساب العميل مش صالح — صحّحه من ملف العميل' : 'مفيش رقم واتساب للعميل ده');
       return { ok: false, why: 'phone', text: r.text };
     }
-    /* لو المتصفح منع الفتح، اللينك لازم يظهر على الشاشة — ممنوع no-op صامت */
-    var opened = false;
+    /* اللينك بيظهر دايمًا تحت كشريط صغير (مش مودال): صح لو الفتح اشتغل وصح لو لأ،
+       ومش بيدّعي إن المتصفح منع حاجة لأننا مش قادرين نعرف (Brave بترجّع null والتاب بيفتح). */
+    var res = false;
     try {
-      if (window.__vetoraWa && window.__vetoraWa.open) opened = !!window.__vetoraWa.open(url);
-    } catch (e) { opened = false }
-    if (!opened) {
-      try {
-        if (window.__vetoraWa && window.__vetoraWa.showLink) window.__vetoraWa.showLink(url, r.text);
-        else say('المتصفح منع فتح واتساب — اللينك: ' + url);
-      } catch (e) { say('المتصفح منع فتح واتساب — اللينك: ' + url) }
-    }
-    return { ok: true, text: r.text, url: url, opened: opened };
+      if (window.__vetoraWa && window.__vetoraWa.open) res = window.__vetoraWa.open(url);
+    } catch (e) { res = 'threw' }
+    try {
+      if (window.__vetoraWa && window.__vetoraWa.showFallback) window.__vetoraWa.showFallback(url, r.text);
+    } catch (e) {}
+    if (res === 'threw') say('المتصفح رفض فتح واتساب — اللينك جاهز تحت');
+    return { ok: true, text: r.text, url: url, threw: res === 'threw' };
   }
 
   /* ---------------- اختيار القالب عند الإرسال ----------------

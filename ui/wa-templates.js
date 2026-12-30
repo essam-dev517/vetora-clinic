@@ -168,21 +168,18 @@
         say(phone ? "رقم واتساب العميل مش صالح — صحّحه من ملف العميل" : "مفيش رقم واتساب للعميل ده");
         return { ok: false, why: "phone", text: r.text };
       }
-      var opened = false;
+      var res = false;
       try {
-        if (window.__vetoraWa && window.__vetoraWa.open) opened = !!window.__vetoraWa.open(url);
+        if (window.__vetoraWa && window.__vetoraWa.open) res = window.__vetoraWa.open(url);
       } catch (e) {
-        opened = false;
+        res = "threw";
       }
-      if (!opened) {
-        try {
-          if (window.__vetoraWa && window.__vetoraWa.showLink) window.__vetoraWa.showLink(url, r.text);
-          else say("المتصفح منع فتح واتساب — اللينك: " + url);
-        } catch (e) {
-          say("المتصفح منع فتح واتساب — اللينك: " + url);
-        }
+      try {
+        if (window.__vetoraWa && window.__vetoraWa.showFallback) window.__vetoraWa.showFallback(url, r.text);
+      } catch (e) {
       }
-      return { ok: true, text: r.text, url, opened };
+      if (res === "threw") say("المتصفح رفض فتح واتساب — اللينك جاهز تحت");
+      return { ok: true, text: r.text, url, threw: res === "threw" };
     }
     function closePicker() {
       var old = document.getElementById("vt-wa-pick");

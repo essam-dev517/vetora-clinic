@@ -27,30 +27,48 @@ await p.evaluateOnNewDocument((TODAY)=>{
   localStorage.setItem('vetora_inventory_v5','[]');localStorage.setItem('vetora_sales_v5','[]');localStorage.setItem('vetora_movements_v1','[]');localStorage.setItem('vetora_expenses_v5','[]');localStorage.setItem('vetora_payables_v5','[]');localStorage.setItem('vetora_home_visits_v1','[]');
   /* المتصفح اللي بيمنع الفتح البرمجي: window.open بترجّع null */
   window.__waOpenCalls=[];
-  window.open=function(u){ window.__waOpenCalls.push(String(u)); return null };
+  window.open=function(u){ window.__waOpenCalls.push(String(u)); return null };   /* Brave: بيرجّع null والتاب بيفتح */
   const n=window.fetch;window.fetch=function(u){if(String(u).indexOf('/rest/v1/vetora_state')>=0)return Promise.resolve(new Response('[]',{status:200,headers:{'Content-Type':'application/json'}}));return n.apply(this,arguments)};
 },TODAY);
 await p.goto('http://127.0.0.1:'+PORT+'/index.html',{waitUntil:'domcontentloaded'}); await sleep(4500);
 await fixtureCheck(p, R, 'review-fixes-wa', { pure: true, why: 'بيفحص مسار الإرسال نفسه على مدخلات ثابتة؛ مفيش بيانات عيادة متزرعة' });
-const r=await p.evaluate(()=>{
+const send1=await p.evaluate(()=>{
   const T=window.__vetoraWaTemplates;
   if(!T||!T.send) return {err:'no module'};
   const c={id:'c1',name:'كوكي',phone:'01012345678',pets:[{name:'بسبوسة'}]};
   let out=null,e=null;
   try{ out=T.send('vaccine',c,{}) }catch(x){ e=String(x) }
-  const card=document.getElementById('vt-wa-open');
-  const a=document.getElementById('vt-wa-open-link');
-  return {out,e,card:!!card, href:a?a.getAttribute('href'):null, text:card?card.innerText.replace(/\s+/g,' ').slice(0,140):null,
-          copy:!!document.getElementById('vt-wa-open-copy'), openCalls:(window.__waOpenCalls||[]).length};
+  const bar=document.getElementById('vt-wa-fallback');
+  const a=document.getElementById('vt-wa-fallback-link');
+  const overlay=[...document.querySelectorAll('div')].filter(d=>{const st=getComputedStyle(d); return st.position==='fixed'&&st.inset==='0px'&&Number(st.zIndex)>100000&&d.id&&/^vt-wa/.test(d.id)});
+  return {out,e,bar:!!bar, href:a?a.getAttribute('href'):null,
+          text:bar?bar.innerText.replace(/\s+/g,' ').slice(0,120):null,
+          copy:!!document.getElementById('vt-wa-fallback-copy'), overlays:overlay.map(o=>o.id),
+          openCalls:(window.__waOpenCalls||[]).length,
+          body:document.body.innerText.replace(/\s+/g,' ').slice(0,0)};
 });
 check('تذكير واتساب: البناء بيحاول يفتح wa.me بالرقم الصح',
-  (r.openCalls||0)>=1 && /^https:\/\/wa\.me\/201012345678\?text=/.test(String(r.href||'')) , JSON.stringify({openCalls:r.openCalls, href:r.href}));
-check('تذكير واتساب: لما المتصفح يمنع الفتح بيظهر كارت باللينك (مش no-op صامت)',
-  r.card===true, JSON.stringify({card:r.card, out:r.out&&r.out.ok}));
-check('تذكير واتساب: اللينك الظاهر هو نفسه اللي كان هيتفتح',
-  !!r.href && /^https:\/\/wa\.me\/201012345678\?text=/.test(r.href), String(r.href).slice(0,80));
-check('تذكير واتساب: النص جاهز للنسخ على الكارت',
-  r.copy===true, JSON.stringify({copy:r.copy, text:r.text}));
-await p.screenshot({path:SHOTS+'/wa-blocked.png'});
+  (send1.openCalls||0)>=1 && /^https:\/\/wa\.me\/201012345678\?text=/.test(String(send1.href||'')), JSON.stringify({openCalls:send1.openCalls, href:send1.href}));
+check('تذكير واتساب: الشريط الاحتياطي بيظهر دايمًا (حتى لو الفتح نجح)',
+  send1.bar===true, JSON.stringify({bar:send1.bar, out:send1.out&&send1.out.ok}));
+check('تذكير واتساب: الشريط فيه لينك wa.me حقيقي ونص «لو واتساب مش مفتوح، دوس هنا»',
+  !!send1.href && /^https:\/\/wa\.me\/201012345678\?text=/.test(send1.href) && /لو واتساب مش مفتوح، دوس هنا/.test(String(send1.text||'')),
+  JSON.stringify({href:String(send1.href).slice(0,60), text:send1.text}));
+check('تذكير واتساب: زرار «انسخ الرسالة» موجود على الشريط', send1.copy===true, JSON.stringify({copy:send1.copy}));
+check('تذكير واتساب: مفيش مودال بيغطي الشاشة ولا اتهام للمتصفح',
+  (send1.overlays||[]).length===0 && !/منع|اتمنع|رفض/.test(String(send1.text||'')), JSON.stringify({overlays:send1.overlays, text:send1.text}));
+
+/* الحالة اللي المتصفح بيرمي فيها استثناء: هنا بس مسموح نقول إنه رفض */
+const send2=await p.evaluate(()=>{
+  window.open=function(){ throw new Error('blocked-by-browser') };
+  const T=window.__vetoraWaTemplates;
+  const c={id:'c1',name:'كوكي',phone:'01012345678',pets:[{name:'بسبوسة'}]};
+  let out=null; try{ out=T.send('followup',c,{}) }catch(e){}
+  const note=document.getElementById('vt-wa-note');
+  return {bar:!!document.getElementById('vt-wa-fallback'), note:note?note.textContent:null, threw:out?out.threw:null};
+});
+check('تذكير واتساب: لو الفتح رمى استثناء بيقول للمستخدم واللينك بيفضل ظاهر',
+  send2.bar===true && /رفض فتح واتساب/.test(String(send2.note||'')), JSON.stringify(send2));
+await p.screenshot({path:SHOTS+'/wa-fallback.png'});
 await br.close(); srv.close();
 console.log(JSON.stringify(R,null,1)); process.exit(R.pass?0:1);

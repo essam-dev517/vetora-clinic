@@ -2090,7 +2090,8 @@
               /* the app is holding the pre-fold numbers in memory: give it a moment and let it
                  reload from the store, which now has the deduction */
               try { window.dispatchEvent(new CustomEvent('vetora-old-sale-folded', { detail: { count: rec.count, qtyChanged: true } })); } catch (e7) {}
-              setTimeout(function () { try { if (!meta.dirty) location.reload(); } catch (e8) {} }, 2500);
+              /* نفس حماية تحديث البناء: ممنوع reload وسلة الفاتورة فيها حاجة (بتضيع من الذاكرة) */
+              setTimeout(function () { try { if (!meta.dirty && !(posOpen() && !basketEmpty())) location.reload(); } catch (e8) {} }, 2500);
             } catch (e6) {}
             /* the fold landed in the shared row: rebuild this phone's copy from the two rows
              * that now exist, so the owner's own screen shows the folded sale and the new number */
@@ -2103,6 +2104,8 @@
               var idleFor = Date.now() - Number(meta.lastInputMs || 0);
               var focused = document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
               if (document.visibilityState !== 'hidden' && !focused && !meta.dirty && idleFor > Number(window.__vetoraIdleMs || 60000)) {
+                /* سلة الفاتورة في الذاكرة: رجوع من تاب تاني ما يمسحش اللي بيتكتب */
+                if (posOpen() && !basketEmpty()) return;
                 setTimeout(function () { try { location.reload(); } catch (e) {} }, 3000);
               }
             } catch (e) {}

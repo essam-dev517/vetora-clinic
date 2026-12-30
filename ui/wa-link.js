@@ -72,41 +72,32 @@
           }
           return true;
         }
+        return "refused";
       } catch (e) {
+        return "threw";
       }
-      return false;
     }
-    function showLink(url, text) {
+    function showFallback(url, text) {
       try {
-        var old = document.getElementById("vt-wa-open");
+        var old = document.getElementById("vt-wa-fallback");
         if (old && old.parentNode) old.parentNode.removeChild(old);
-        var ov = document.createElement("div");
-        ov.id = "vt-wa-open";
-        ov.setAttribute("dir", "rtl");
-        ov.style.cssText = "position:fixed;inset:0;z-index:100006;background:rgba(2,8,20,.72);display:flex;align-items:center;justify-content:center;padding:18px";
-        var box = document.createElement("div");
-        box.style.cssText = "width:min(520px,94vw);background:#061838;border:1px solid rgba(37,211,102,.55);border-radius:16px;padding:18px;color:#fff;box-shadow:0 20px 50px rgba(0,0,0,.5)";
-        var h = document.createElement("div");
-        h.style.cssText = "font:900 15px system-ui;margin-bottom:6px";
-        h.textContent = "الرسالة جاهزة — افتح واتساب من اللينك";
-        box.appendChild(h);
-        var p1 = document.createElement("div");
-        p1.style.cssText = "font:700 11px/1.8 system-ui;color:#94B8E8;margin-bottom:10px";
-        p1.textContent = "المتصفح منع فتح واتساب لوحده — اللينك جاهز، دوس عليه.";
-        box.appendChild(p1);
+        var bar = document.createElement("div");
+        bar.id = "vt-wa-fallback";
+        bar.setAttribute("dir", "rtl");
+        bar.style.cssText = "position:fixed;bottom:14px;left:50%;transform:translateX(-50%);z-index:100005;max-width:min(560px,94vw);background:#061838;border:1px solid rgba(37,211,102,.5);border-radius:12px;padding:8px 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;box-shadow:0 8px 24px rgba(0,0,0,.45);font:800 12px system-ui";
         var a = document.createElement("a");
         a.href = url;
         a.target = "_blank";
         a.rel = "noopener";
-        a.id = "vt-wa-open-link";
-        a.style.cssText = "display:block;padding:12px;border-radius:12px;background:#25D366;color:#04220F;font:900 13px system-ui;text-align:center;text-decoration:none;margin-bottom:8px";
-        a.textContent = "افتح واتساب بالرسالة";
-        box.appendChild(a);
+        a.id = "vt-wa-fallback-link";
+        a.style.cssText = "color:#25D366;text-decoration:none;font:900 12px system-ui";
+        a.textContent = "لو واتساب مش مفتوح، دوس هنا";
+        bar.appendChild(a);
         var cp = document.createElement("button");
         cp.type = "button";
-        cp.id = "vt-wa-open-copy";
-        cp.style.cssText = "display:block;width:100%;padding:10px;border-radius:12px;border:1px solid #1E498A;background:#0A224A;color:#94B8E8;font:800 12px system-ui;cursor:pointer;margin-bottom:8px";
-        cp.textContent = "انسخ نص الرسالة";
+        cp.id = "vt-wa-fallback-copy";
+        cp.style.cssText = "padding:5px 10px;border-radius:9px;border:1px solid #1E498A;background:#0A224A;color:#94B8E8;font:800 11px system-ui;cursor:pointer";
+        cp.textContent = "انسخ الرسالة";
         cp.onclick = function() {
           var done = function() {
             cp.textContent = "اتنسخ ✓";
@@ -132,28 +123,26 @@
           } catch (e) {
           }
         };
-        box.appendChild(cp);
+        bar.appendChild(cp);
         var x = document.createElement("button");
         x.type = "button";
-        x.style.cssText = "display:block;width:100%;padding:10px;border-radius:12px;border:1px solid #1E498A;background:transparent;color:#94B8E8;font:800 12px system-ui;cursor:pointer";
-        x.textContent = "إغلاق";
+        x.id = "vt-wa-fallback-close";
+        x.style.cssText = "padding:5px 8px;border-radius:9px;border:1px solid #1E498A;background:transparent;color:#94B8E8;font:800 11px system-ui;cursor:pointer";
+        x.textContent = "×";
         x.onclick = function() {
           try {
-            ov.remove();
+            bar.remove();
           } catch (e) {
           }
         };
-        box.appendChild(x);
-        ov.appendChild(box);
-        ov.onclick = function(e) {
-          if (e.target === ov) {
-            try {
-              ov.remove();
-            } catch (e2) {
-            }
-          }
-        };
-        document.body.appendChild(ov);
+        bar.appendChild(x);
+        document.body.appendChild(bar);
+        try {
+          setTimeout(function() {
+            if (bar.parentNode) bar.parentNode.removeChild(bar);
+          }, 3e4);
+        } catch (e) {
+        }
         return true;
       } catch (e) {
         return false;
@@ -167,11 +156,17 @@
         say(ph ? "رقم واتساب العميل مش صالح — صحّحه من ملف العميل" : "مفيش رقم واتساب للعميل — ضيفه من ملف العميل");
         return false;
       }
-      if (open(url)) return true;
-      showLink(url, remindText(c, clinic));
+      var opened = false, threw = false;
+      try {
+        opened = open(url);
+      } catch (e) {
+        threw = true;
+      }
+      showFallback(url, remindText(c, clinic));
+      if (threw) say("المتصفح رفض فتح واتساب — اللينك جاهز تحت");
       return true;
     }
-    window.__vetoraWa = { norm, link, remindText, remind, say, open, showLink };
+    window.__vetoraWa = { norm, link, remindText, remind, say, open, showFallback };
     window.__vetoraWaRemind = function(client, clinic) {
       return remind(client, clinic);
     };
