@@ -1,6 +1,7 @@
 /* تعديل بيانات العميل من كارت العميل: بيحفظ على نفس الملف (نفس الـid) — مش بيعمل عميل جديد،
  * وبيحافظ على الزيارات والفواتير والمتبقي. تغيير التليفون لرقم عميل تاني بيترفض. */
 import http from 'http'; import fs from 'fs'; import path from 'path';
+import { fixtureCheck } from './lib/fixture.mjs';
 import { todayLocal } from './lib/today.mjs';
 const PUP='/home/sandbox/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
 const puppeteer=(await import(PUP)).default;
@@ -85,6 +86,7 @@ const submitEdit=(p)=>p.evaluate(()=>{
 /* ١) زرار التعديل موجود على كارت العميل، والفورم بيفتح بالبيانات الحالية */
 {
   const p=await openApp();
+  await fixtureCheck(p, R, 'client-edit');
   const btn=await p.evaluate(()=>{const t=(el)=>(el.innerText||'').replace(/\s+/g,' ').trim();
     const b=[...document.querySelectorAll('button')].filter(x=>t(x)==='تعديل بيانات العميل'&&x.getBoundingClientRect().width>0)[0];
     if(!b) return null; b.click(); return t(b)});
