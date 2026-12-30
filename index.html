@@ -30638,6 +30638,8 @@ function _b({
     }),
     [edC, setEdC] = E.useState(!1),
     [edF, setEdF] = E.useState({ name: "", phone: "" }),
+    [agOpen, setAgOpen] = E.useState(!1),
+    [vForm, setVForm] = E.useState(!1),
     [ce, setCe] = E.useState({}),
     [ceOpen, setCeOpen] = E.useState(!1),
     [p, f] = E.useState(null),
@@ -31532,20 +31534,6 @@ function _b({
           }),
         ],
       }),
-      o.jsx(__animalsIndex, {
-        clients: t,
-        onSetPlace: (cid, pid, place) =>
-          e((prev) =>
-            (prev || []).map((c) =>
-              c.id !== cid
-                ? c
-                : { ...c, pets: (c.pets || []).map((pt) => (pt.id !== pid ? pt : { ...pt, place })) },
-            ),
-          ),
-        onOpenClient: (P) => h(P),
-        onReceipt: (CL, V) => __rcpt(CL, V),
-        onCollectRest: (CL, V, M) => __collectRest(CL, V, M),
-      }),
       o.jsxs("div", {
         className: "grid grid-cols-1 lg:grid-cols-12 gap-6",
         children: [
@@ -31649,7 +31637,7 @@ function _b({
             ],
           }),
           o.jsx("div", {
-            className: "lg:col-span-8 space-y-5",
+            className: "lg:col-span-8 space-y-4",
             children: T
               ? o.jsxs(o.Fragment, {
                   children: [
@@ -31672,6 +31660,13 @@ function _b({
                                   .join(" - "),
                               ],
                             }),
+                            T.phone
+                              ? o.jsx("p", {
+                                  className: "text-xs text-[#66B8FF] mt-0.5",
+                                  dir: "ltr",
+                                  children: T.phone,
+                                })
+                              : null,
                           ],
                         }),
                         o.jsxs("div", {
@@ -31689,6 +31684,16 @@ function _b({
                                   children: R(T.balanceDue || 0),
                                 }),
                               ],
+                            }),
+                            o.jsx("button", {
+                              type: "button",
+                              "data-testid": "visit-form-toggle",
+                              onClick: () => setVForm((x) => !x),
+                              className:
+                                "px-3.5 py-2 rounded-xl vetora-btn-primary text-white text-xs font-bold",
+                              children: vForm
+                                ? "إخفاء نموذج الزيارة"
+                                : "+ تسجيل زيارة جديدة",
                             }),
                             o.jsx("button", {
                               onClick: () => {
@@ -31728,7 +31733,7 @@ function _b({
                             "كل حيوان له بطاقة: نوعه وآخر وزن وحرارة وعمر، وتحتها كل زياراته من الأحدث للأقدم.",
                         }),
                         o.jsx("div", {
-                          className: "grid grid-cols-1 sm:grid-cols-2 gap-3",
+                          className: "grid grid-cols-1 sm:grid-cols-2 gap-4",
                           children: (T.pets || []).map((PT) => {
                             const VS = (T.visits || []).filter(
                                 (V) => V.petName === PT.name,
@@ -32178,11 +32183,25 @@ function _b({
                     o.jsxs("div", {
                       className: "vetora-card p-5 rounded-2xl space-y-4",
                       children: [
-                        o.jsx("h4", {
-                          className: "text-base font-extrabold text-white",
-                          children: "تسجيل كشف / عملية / تطعيم جديد",
+                        o.jsxs("div", {
+                          className: "flex items-center justify-between gap-3",
+                          children: [
+                            o.jsx("h4", {
+                              className: "text-base font-extrabold text-white",
+                              children: "تسجيل كشف / عملية / تطعيم جديد",
+                            }),
+                            o.jsx("button", {
+                              type: "button",
+                              "data-testid": "visit-form-toggle-2",
+                              onClick: () => setVForm((x) => !x),
+                              className:
+                                "px-3 py-1.5 rounded-xl bg-[#1E498A] hover:bg-[#2A5CA8] text-white text-xs font-bold",
+                              children: vForm ? "إخفاء" : "فتح",
+                            }),
+                          ],
                         }),
-                        o.jsxs("form", {
+                        vForm &&
+                          o.jsxs("form", {
                           onSubmit: ne,
                           className: "space-y-3.5",
                           children: [
@@ -33408,6 +33427,47 @@ function _b({
                   ],
                 }),
           }),
+        ],
+      }),
+      o.jsxs("div", {
+        className: "vetora-card p-4 rounded-2xl",
+        children: [
+          o.jsxs("button", {
+            type: "button",
+            "data-testid": "animals-guide-toggle",
+            onClick: () => setAgOpen((x) => !x),
+            className:
+              "w-full flex items-center justify-between gap-2 text-sm font-extrabold text-white",
+            children: [
+              o.jsxs("span", {
+                children: [
+                  "دليل كل الحيوانات في العيادة (",
+                  String((t || []).reduce((n2, c) => n2 + ((c.pets || []).length || 0), 0)),
+                  ")",
+                ],
+              }),
+              o.jsx("span", {
+                className: "text-xs text-[#94B8E8]",
+                children: agOpen ? "إخفاء" : "فتح",
+              }),
+            ],
+          }),
+          agOpen
+            ? o.jsx(__animalsIndex, {
+                clients: t,
+                onSetPlace: (cid, pid, place) =>
+                  e((prev) =>
+                    (prev || []).map((c) =>
+                      c.id !== cid
+                        ? c
+                        : { ...c, pets: (c.pets || []).map((pt) => (pt.id !== pid ? pt : { ...pt, place })) },
+                    ),
+                  ),
+                onOpenClient: (P) => h(P),
+                onReceipt: (CL, V) => __rcpt(CL, V),
+                onCollectRest: (CL, V, M) => __collectRest(CL, V, M),
+              })
+            : null,
         ],
       }),
       m &&

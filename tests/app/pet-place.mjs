@@ -71,6 +71,8 @@ const nav = (src) => p.evaluate((src) => {
 
 const clinicOk = await nav('العيادة والعملاء');
 await sleep(2600);
+/* دليل الحيوانات بقى مطوي افتراضيًا — بنفتحه بضغطة الزرار زي المستخدم */
+await p.evaluate(() => { const b = document.querySelector('[data-testid="animals-guide-toggle"]'); if (b) b.click() }); await sleep(1200);
 check('the clinic screen opens', clinicOk, clinicOk);
 const cards = await p.evaluate(() => [...document.querySelectorAll('.vetora-animal-card')].map((c) => c.innerText.replace(/\n+/g, ' | ')));
 check('both animals are listed', cards.length === 2, cards);

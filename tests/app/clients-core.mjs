@@ -76,6 +76,7 @@ check('البحث: حيوان/عميل/تليفون/دكتور/فاضي/مش م�
 /* ---------- الشاشة نفسها ---------- */
 await p.evaluate(() => { try { window.__vetoraMode.unlock() } catch (e) {} }); await sleep(700);
 await p.evaluate(() => { const b = [...document.querySelectorAll('button,a,div')].find((x) => (x.textContent || '').trim() === 'العيادة والعملاء'); if (b) b.click() }); await sleep(2500);
+await p.evaluate(() => { const b = document.querySelector('[data-testid="animals-guide-toggle"]'); if (b) b.click() }); await sleep(1200);
 const screen = await p.evaluate(() => {
   const t = document.body.innerText || '';
   return { hasPets: /بسبوسة/.test(t) && /سيمبا/.test(t), order: [t.indexOf('سيمبا'), t.indexOf('بسبوسة')], hasVaccine: /2027-01-10/.test(t), text: t.slice(0, 120) };

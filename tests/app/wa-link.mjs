@@ -164,8 +164,14 @@ check('زرار واتساب في شاشة المبيعات بيفتح برقم 
 
 const toClients = await clickT('^العيادة والعملاء');
 await sleep(2000);
+await p.waitForFunction(() => !!document.querySelector('[data-testid="animals-guide-toggle"]'), { timeout: 15000 }).catch(() => {});
+await p.evaluate(() => { const b = document.querySelector('[data-testid="animals-guide-toggle"]'); if (b) b.click() }); await sleep(1500);
+/* الكارت اللي فيه «تذكير واتساب» جوه دليل الحيوانات — بندوّر جوه الشريط نفسه */
 const openClient = await p.evaluate(() => {
-  const b = [...document.querySelectorAll('button')].filter((x) => /أحمد علي/.test(x.innerText || '') && x.getBoundingClientRect().width > 0);
+  const t = document.querySelector('[data-testid="animals-guide-toggle"]');
+  const card = t && t.parentElement;
+  if (!card) return false;
+  const b = [...card.querySelectorAll('button')].filter((x) => /أحمد علي/.test(x.innerText || '') && x.getBoundingClientRect().width > 0);
   if (!b.length) return false; b[0].click(); return true;
 });
 await sleep(1500);
@@ -177,6 +183,6 @@ check('no page errors', errs.length === 0, errs.slice(0, 3));
 
 const fsmod = fs;
 fsmod.writeFileSync((process.env.OUT_DIR || '/tmp') + '/wa-link.json', JSON.stringify(R, null, 2));
-console.log(JSON.stringify({ pass: R.pass, checks: R.checks.map((c) => ({ name: c.name, ok: c.ok })) }));
+console.log(JSON.stringify({ pass: R.pass, checks: R.checks.map((c) => ({ name: c.name, ok: c.ok, ...(c.ok ? {} : { detail: c.detail }) })) }));
 await br.close(); srv.close();
 process.exit(R.pass ? 0 : 1);

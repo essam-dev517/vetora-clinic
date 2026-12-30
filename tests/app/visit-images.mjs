@@ -52,7 +52,9 @@ await p.goto(BASE + 'index.html', { waitUntil: 'domcontentloaded', timeout: 4500
 await sleep(9500);
 await p.evaluate(() => { try { window.__vetoraMode.unlock() } catch (e) {} }); await sleep(700);
 await p.evaluate(() => { const b = [...document.querySelectorAll('button,a,div')].find((x) => (x.textContent || '').trim() === 'العيادة والعملاء'); if (b) b.click() }); await sleep(2500);
-await p.evaluate(() => { const b = [...document.querySelectorAll('button,a,div')].find((x) => /كل الحيوانات/.test(x.textContent || '') && x.getBoundingClientRect().width > 0); if (b) b.click() }); await sleep(1800);
+/* الشريط مطوي افتراضيًا: بنفتحه بضغطة الزرار وبعدها نفتح ملف العميل من جواه */
+await p.evaluate(() => { const b = document.querySelector('[data-testid="animals-guide-toggle"]'); if (b) b.click() }); await sleep(1200);
+await p.evaluate(() => { const t = document.querySelector('[data-testid="animals-guide-toggle"]'); const card = t && t.parentElement; const b = card ? [...card.querySelectorAll('button,a')].filter((x) => /ملف العميل/.test(x.innerText || '') && x.getBoundingClientRect().width > 0)[0] : null; if (b) b.click() }); await sleep(2000);
 /* نفتح كارت الحيوان عشان الزيارة تظهر: بنضغط أصغر عنصر فيه اسم الحيوان وبعده أسلافه */
 await p.evaluate(() => {
   const el = [...document.querySelectorAll('*')].filter((e) => e.children.length === 0 && (e.textContent || '').trim() === 'بسبوسة' && e.getBoundingClientRect().width > 0)[0];
@@ -136,6 +138,7 @@ check('الصورة اللي الرد بتاعها رجع 503 لسه في الط
    الشاشة القديمة «الزيارات المنزلية» اتشالت؛ السجل المنزلي بقى بيتفتح من العميل:
    العميل → «زيارة منزلية» → الزيارة الموجودة (وفيها نقطة تركيب الصور). */
 await p.evaluate(() => { const b = [...document.querySelectorAll('button,a,div')].find((x) => (x.textContent || '').trim() === 'العيادة والعملاء'); if (b) b.click() }); await sleep(2200);
+await p.evaluate(() => { const b = document.querySelector('[data-testid="animals-guide-toggle"]'); if (b) b.click() }); await sleep(1200);
 await p.evaluate(() => { try { window.__vetoraCaseFlow.mount() } catch (e) {} }); await sleep(400);
 await p.evaluate(() => {
   const h = document.getElementById('vt-case-flow');

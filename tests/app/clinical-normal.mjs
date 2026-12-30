@@ -40,8 +40,10 @@ const unlock=async()=>{
   await p.evaluate(()=>{ const el=document.querySelector('input[type=password]'); if(!el) return; const s=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set; s.call(el,'123456'); el.dispatchEvent(new Event('input',{bubbles:true})) }); await sleep(300);
   await p.evaluate(()=>{ const b=[...document.querySelectorAll('button')].filter(x=>(x.innerText||'').trim()==='تأكيد ودخول'&&x.getBoundingClientRect().width>0)[0]; if(b) b.click() }); await sleep(2600);
 };
+/* الأقسام بقت مطوية زي ما المستخدم بيشوفها: بنفتح الشريط بضغطة الزرار الأول (مش بحقن DOM) */
+const openStrip=async(tid)=>p.evaluate((tid)=>{const b=document.querySelector('[data-testid="'+tid+'"]'); if(!b) return false; b.click(); return true},tid);
 const click=async(re)=>p.evaluate((re)=>{const rx=new RegExp(re);const b=[...document.querySelectorAll('button,a')].filter(x=>rx.test((x.innerText||'').replace(/\s+/g,' '))&&x.getBoundingClientRect().width>0)[0];if(b){b.click();return true}return false},re);
-const openVisitForm=async()=>{ await click('العيادة والعملاء'); await sleep(2200); await click('بسبوسة'); await sleep(1800); await click('ملف العميل'); await sleep(1800) };
+const openVisitForm=async()=>{ await click('العيادة والعملاء'); await sleep(2200); await openStrip('animals-guide-toggle'); await sleep(900); await click('بسبوسة'); await sleep(1800); await click('ملف العميل'); await sleep(1800); await openStrip('visit-form-toggle'); await sleep(900) };
 const fillBase=()=>p.evaluate(()=>{
   const form=[...document.querySelectorAll('form')].filter(f=>/حفظ الزيارة/.test(f.innerText||''))[0]||document.querySelector('form');
   const set=(el,v)=>{ const s=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set; s.call(el,v); el.dispatchEvent(new Event('input',{bubbles:true})) };
