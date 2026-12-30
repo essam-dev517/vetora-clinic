@@ -23833,6 +23833,8 @@ function yb() {
               clients: P,
               setClients: C,
               sales: L,
+              inventory: B,
+              setInventory: V,
               addAuditLog: Bt,
               showToast: Be,
               todayStr: Ie,
@@ -26917,6 +26919,14 @@ function __PeriodReport({
       hvTestsUnknown += Number(r.unknown || 0);
     });
     hvTestsCost = Number(hvTestsCost.toFixed(2));
+    /* تكلفة التطعيمات اللي اتاخدت من المخزن في الزيارات المنزلية (بسعر الشراء) */
+    let hvVaccCost = 0;
+    hvIn.forEach((v) =>
+      ((v && v.vaccines) || []).forEach((x) => {
+        hvVaccCost += (Number(x && x.cost) || 0) * (Number(x && x.qty) || 1);
+      }),
+    );
+    hvVaccCost = Number(hvVaccCost.toFixed(2));
     let testsCost = 0,
       testsUnknown = 0;
     (cl || []).forEach((c) =>
@@ -26950,6 +26960,7 @@ function __PeriodReport({
       testsUnknown,
       hvTestsCost,
       hvTestsUnknown,
+      hvVaccCost,
       net: Number((gp - expTotal - waste).toFixed(2)),
       hvCount: hvIn.length,
       hvFee: Number(hvFee.toFixed(2)),
@@ -26957,7 +26968,7 @@ function __PeriodReport({
       hvVisa: Number(hvVisa.toFixed(2)),
       hvInsta: Number(hvInsta.toFixed(2)),
       hvMargin: Number(hvMargin.toFixed(2)),
-      netAll: Number((gp - expTotal - waste + hvFee - hvTestsCost).toFixed(2)),
+      netAll: Number((gp - expTotal - waste + hvFee - hvTestsCost - hvVaccCost).toFixed(2)),
       drawerNet: Number((cash - expDrawer - drawerSup).toFixed(2)),
     };
   }, [t, hvs, ex, pb, wl, ip, cl, mode, win.from, win.to, td, sh]);
@@ -27071,7 +27082,7 @@ function __PeriodReport({
             fmt(data.net),
             "text-emerald-400",
           ),
-          card("أرباح الزيارات المنزلية (خارج الدرج)", fmt(data.hvFee - (data.hvTestsCost || 0)) + (data.hvCount ? " (" + data.hvCount + ")" : "") + ((data.hvTestsCost || 0) > 0 ? " بعد خصم تحاليل " + fmt(data.hvTestsCost) : ""), "text-emerald-400"),
+          card("أرباح الزيارات المنزلية (خارج الدرج)", fmt(data.hvFee - (data.hvTestsCost || 0) - (data.hvVaccCost || 0)) + (data.hvCount ? " (" + data.hvCount + ")" : "") + (((data.hvTestsCost || 0) + (data.hvVaccCost || 0)) > 0 ? " بعد خصم تكلفة " + fmt((data.hvTestsCost || 0) + (data.hvVaccCost || 0)) : ""), "text-emerald-400"),
           card("صافي الربح شامل الزيارات", fmt(data.netAll), "text-emerald-400"),
           card("كاش", fmt(data.cash), "text-white"),
           card("فيزا", fmt(data.visa), "text-white"),
@@ -27098,13 +27109,15 @@ function __PeriodReport({
             fmt(data.testsCost) +
             " اتخصمت من الربح (تحاليل اتقدمت في زيارات الفترة).",
         }),
-      (data.hvTestsCost || 0) > 0 &&
+      ((data.hvTestsCost || 0) + (data.hvVaccCost || 0)) > 0 &&
         o.jsx("p", {
           className: "text-[11px] text-[#5D82B5]",
           children:
-            "ديسكات التحاليل في الزيارات المنزلية: تكلفة " +
-            fmt(data.hvTestsCost) +
-            " اتخصمت من أرباح الزيارات المنزلية.",
+            "تكلفة الزيارات المنزلية اللي اتخصمت من أرباحها: تحاليل (ديسكات) " +
+            fmt(data.hvTestsCost || 0) +
+            " + تطعيمات من المخزن " +
+            fmt(data.hvVaccCost || 0) +
+            ".",
         }),
       (data.testsUnknown + (data.hvTestsUnknown || 0)) > 0 &&
         o.jsx("p", {
@@ -39397,7 +39410,7 @@ function Tb({
 /* Home visits: owner-only log. The visit row carries the fee and how it was paid; the goods
    taken for a visit are an ordinary sale from the same screen (stage 2), so stock and the drawer
    move exactly as they do for a shop sale and nothing is counted twice. */
-function HvLog({ visits: t, setVisits: e, clients: n, setClients: setCL, sales: q, addAuditLog: r, showToast: a, todayStr: i, startSale: sv }) {
+function HvLog({ visits: t, setVisits: e, clients: n, setClients: setCL, sales: q, inventory: INV = [], setInventory: setINV = null, addAuditLog: r, showToast: a, todayStr: i, startSale: sv }) {
   const [f, F] = E.useState({
     date: i,
     clientId: "",
@@ -39411,6 +39424,9 @@ function HvLog({ visits: t, setVisits: e, clients: n, setClients: setCL, sales: 
     method: "كاش",
     note: "",
     services: { xray: false, sono: false, labs: false },
+    diagnosis: "",
+    treatment: "",
+    vacc: [],
   });
   const set = (k, v) => F((x) => ({ ...x, [k]: v }));
   const setSvc = (k, v) => F((x) => ({ ...x, services: Object.assign({}, x.services || {}, { [k]: !!v }) }));
@@ -39457,6 +39473,13 @@ function HvLog({ visits: t, setVisits: e, clients: n, setClients: setCL, sales: 
     if (!name) return a("اكتب اسم العميل", "error");
     if (!(fee > 0)) return a("اكتب قيمة الزيارة", "error");
     const by = (() => { try { return String((window.__vetoraStaff.who() || {}).name || "") } catch (err) { return "" } })();
+    /* تطعيمات من المخزن: نفس قاعدة زيارة العيادة — نتأكد من المتاح الأول، وبعدين ننقص المخزن */
+    const __need = {};
+    (f.vacc || []).forEach((v) => { if (v && v.pid) __need[v.pid] = (__need[v.pid] || 0) + (Number(v.qty) || 1); });
+    for (const pid in __need) {
+      const pr = (INV || []).filter((z) => z.id === pid)[0];
+      if (!pr || __need[pid] > Number(pr.quantity)) { a(`كمية التطعيم "${pr ? pr.name : ""}" أكبر من المتاح بالمخزن`, "error"); return; }
+    }
     const row = {
       id: `hv-${Date.now()}`,
       date: String(f.date || i),
@@ -39477,6 +39500,12 @@ function HvLog({ visits: t, setVisits: e, clients: n, setClients: setCL, sales: 
         labs: !!(f.services && f.services.labs),
       },
       testPrices: { xray: 0, sono: 0, labs: 0 },
+      diagnosis: String(f.diagnosis || "").trim(),
+      treatment: String(f.treatment || "").trim(),
+      vaccines: (f.vacc || []).map(function (v) {
+        var pr = (INV || []).filter(function (z) { return z.id === v.pid; })[0] || null;
+        return { name: pr ? pr.name : String(v.name || "تطعيم"), productId: pr ? pr.id : "", price: Number(v.price) || 0, qty: Number(v.qty) || 1, cost: pr ? Number(pr.buyPrice || 0) : null };
+      }),
       note: String(f.note || "").trim(),
       saleIds: [],
       status: "paid",
@@ -39484,9 +39513,11 @@ function HvLog({ visits: t, setVisits: e, clients: n, setClients: setCL, sales: 
       by: by,
     };
     e((prev) => [row, ...(Array.isArray(prev) ? prev : [])]);
+    if (Object.keys(__need).length && setINV)
+      setINV((pv) => (Array.isArray(pv) ? pv : []).map((z) => __need[z.id] ? { ...z, quantity: Math.max(0, Number((z.quantity - __need[z.id]).toFixed(2))) } : z));
     if (r) r("زيارة منزلية", "الزيارات المنزلية", `زيارة ${name} — ${row.kind} — ${money(fee)} ج.م (${row.method})`, "info");
     a("اتسجلت الزيارة");
-    F((x) => ({ ...x, clientId: "", clientName: "", petName: "", address: "", fee: "", note: "", services: { xray: false, sono: false, labs: false } }));
+    F((x) => ({ ...x, clientId: "", clientName: "", petName: "", address: "", fee: "", note: "", diagnosis: "", treatment: "", vacc: [], services: { xray: false, sono: false, labs: false } }));
   };
   const cancel = (row) => {
     /* a visit that already has invoices cannot just be cancelled: the sale moved stock and drawer

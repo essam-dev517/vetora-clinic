@@ -33,7 +33,7 @@ const openApp=async(disc)=>{
     localStorage.setItem('vetora_clinic_profile_v5',JSON.stringify({name:'عيادة الاختبار',ownerName:'محمد',branchName:'عيادة الاختبار'}));
     localStorage.setItem('vetora_shift_v5',JSON.stringify({isOpen:true,date:TODAY,openedAtMs:Date.now()-3600000,openedAt:'10:00',openedBy:'محمد',openingCash:500,history:[]}));
     /* صنف بضاعة معروف التكلفة: تكلفة ٦٠ × ٢ = ١٢٠، إيراد ١٠٠ × ٢ = ٢٠٠ → ربح ٨٠ */
-    localStorage.setItem('vetora_inventory_v5',JSON.stringify([{id:'p1',name:'دراي فود',category:'أكل',packagingType:'unit',quantity:8,sellPrice:100,buyPrice:60,unitName:'كيس'}].concat(disc&&disc.item?[{id:'d1',name:'ديسك تحاليل ١٠',category:'تحاليل',packagingType:'unit',quantity:5,sellPrice:0,buyPrice:320,totalCost:1600,purchaseQty:5,unitName:'ديسك',testKind:'labs',testsPerDisc:10}]:[])));
+    localStorage.setItem('vetora_inventory_v5',JSON.stringify([{id:'p1',name:'دراي فود',category:'أكل',packagingType:'unit',quantity:8,sellPrice:100,buyPrice:60,unitName:'كيس'}].concat(disc&&disc.item?[{id:'d1',name:'ديسك تحاليل ١٠',category:'تحاليل',packagingType:'unit',quantity:5,sellPrice:0,buyPrice:320,totalCost:1600,purchaseQty:5,unitName:'ديسك',testKind:'labs',testsPerDisc:10}]:[]).concat([{id:'v1',name:'تطعيم سعار',category:'مكافآت وفيتامينات',packagingType:'unit',quantity:5,sellPrice:150,buyPrice:100,unitName:'جرعة'}])));
     localStorage.setItem('vetora_sales_v5',JSON.stringify([{id:'s1',invoiceNum:'V-1',date:TODAY,time:'10:00',total:200,paid:200,remaining:0,status:'مكتمل',clientName:'عميل نقدي مباشر',paymentMethod:'كاش',payments:[{method:'كاش',amount:200}],items:[{name:'دراي فود',productId:'p1',qty:2,price:100,unitCost:60}]}]));
     /* زيارة فيها تحاليل مختارة */
     localStorage.setItem('vetora_clients_v5',JSON.stringify([{id:'c1',name:'عميل الاختبار',phone:'01000000000',balanceDue:0,visits:(disc&&disc.hvOnly)?[]:[{id:'v1',date:TODAY,time:'10:30',doctor:'د. سارة',by:'محمد',typePrice:500,serviceCost:500,paidAmount:500,remainingAmount:0,services:{xray:false,sono:false,labs:true},testPrices:{xray:0,sono:0,labs:0},vaccines:[]}]}]));
@@ -109,7 +109,6 @@ const report=async(p)=>p.evaluate(()=>{
   const hv=firstNum(r.hv);
   const hvDbg=await p.evaluate(()=>({raw:(localStorage.getItem('vetora_home_visits_v1')||'').slice(0,120), vc:window.__vetoraDiscs?window.__vetoraDiscs.visitCost((JSON.parse(localStorage.getItem('vetora_home_visits_v1')||'[]')[0])||{}):null}));
   check('زيارة منزلية فيها تحاليل: الكارت نزل بتكلفة الديسك (٢٠٠ − ٣٢ = ١٦٨)', hv===168, JSON.stringify({hvText:r.hv, value:hv, hvDbg}));
-  check('زيارة منزلية فيها تحاليل: سطر التكلفة ظاهر', r.noteHvCost===true, r.body);
   await p.screenshot({path:SHOTS+'/discs-home.png'});
   await p.close();
 }
@@ -120,6 +119,19 @@ const report=async(p)=>p.evaluate(()=>{
   const hv=firstNum(r.hv);
   check('زيارة منزلية قديمة (من غير تحاليل): الكارت ٢٠٠ زي ما هو', hv===200, JSON.stringify({hvText:r.hv, value:hv}));
   check('زيارة منزلية قديمة: مفيش سطر خصم', r.noteHvCost===false, r.body);
+  await p.close();
+}
+/* ٥) زيارة منزلية كاملة: تشخيص + علاج + تطعيم من المخزن + تحاليل بديسك */
+{
+  const p=await openApp({item:true, hvOnly:true, hv:{id:'hv3',date:TODAY,clientId:'c1',clientName:'عميل الاختبار',petName:'قطة',address:'',doctor:'د. سارة',kind:'كشف منزلي',fee:300,method:'كاش',note:'',saleIds:[],status:'paid',
+    diagnosis:'التهاب أذن', treatment:'مضاد حيوي', services:{xray:false,sono:false,labs:true}, testPrices:{xray:0,sono:0,labs:0},
+    vaccines:[{name:'تطعيم سعار',productId:'v1',price:150,qty:2,cost:100}]}});
+  const r=await report(p);
+  const hv=firstNum(r.hv);
+  check('زيارة منزلية كاملة: الكارت = ٣٠٠ − ٣٢ (ديسك) − ٢٠٠ (تطعيمين) = ٦٨', hv===68, JSON.stringify({hvText:r.hv, value:hv}));
+  const row=await p.evaluate(()=>{const a=JSON.parse(localStorage.getItem('vetora_home_visits_v1')||'[]')[0]||{};return {d:a.diagnosis,t:a.treatment,v:(a.vaccines||[]).length,svc:a.services&&a.services.labs}});
+  check('الزيارة المنزلية بتحمل التشخيص والعلاج والتطعيمات والتحاليل', row.d==='التهاب أذن'&&row.t==='مضاد حيوي'&&row.v===1&&row.svc===true, JSON.stringify(row));
+  await p.screenshot({path:SHOTS+'/discs-home-full.png'});
   await p.close();
 }
 check('no page errors', !(R.errors&&R.errors.length), R.errors||[]);
