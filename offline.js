@@ -1512,6 +1512,29 @@
         merged.shift = Object.assign({}, ls, { history: unionShiftHistory(ls.history, ms.history) });
         return merged;
       }
+      /* a close leaves its record in history, not on the current shift: the shift gate writes the
+       * close AND opens the new day in one step, so by the time this merge runs the device's own
+       * shift is open again and the close is only a row in history. The same-shift rules above
+       * look at the current shift and never see it, so a cloud row still holding yesterday open
+       * used to win the "earliest opening" rule below and cancel the new day - the gate then came
+       * back on every reload with no error. A close newer than the cloud's opening wins. */
+      try {
+        var __hist = [];
+        if (ms && Array.isArray(ms.history)) __hist = __hist.concat(ms.history);
+        if (localShift && Array.isArray(localShift.history)) __hist = __hist.concat(localShift.history);
+        var __closedSame = null;
+        for (var __hi = 0; __hi < __hist.length; __hi++) {
+          var __h = __hist[__hi];
+          if (!__h || __h.isOpen !== false) continue;
+          if (!sameShift(__h, rs)) continue;
+          if (!__closedSame || Number(__h.closedAtMs || 0) > Number(__closedSame.closedAtMs || 0)) __closedSame = __h;
+        }
+        if (__closedSame && ms && ms.isOpen && Number(ms.openedAtMs || 0) > Number(rs.openedAtMs || 0)) {
+          merged.shift = Object.assign({}, ms, { history: unionShiftHistory(unionShiftHistory(ms.history, rs.history), [__closedSame]) });
+          return merged;
+        }
+      } catch (eCS) {}
+
       /* both open and not the same opening: the day keeps the EARLIEST opening (its window and
          its opening cash are what the morning's sales were rung against) and the later opening is
          recorded once as superseded with its own id */

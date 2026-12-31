@@ -210,6 +210,15 @@
               reload2();
             };
             function run() {
+              var __ro = false;
+              try {
+                __ro = !!window.__vetoraReadonly;
+              } catch (e) {
+              }
+              if (__ro) {
+                err.textContent = "الجهاز ده للعرض بس — التقفيل وفتح يوم جديد بيتعملوا من جهاز العيادة";
+                return;
+              }
               var v = Number(inp.value);
               if (!isFinite(v) || v < 0) {
                 err.textContent = "اكتب رقم صحيح";
@@ -332,6 +341,22 @@
               } catch (e) {
                 off = null;
               }
+              var say = function(msg, bad) {
+                try {
+                  var n = document.getElementById("vm-cnote");
+                  if (!n) {
+                    n = document.createElement("div");
+                    n.id = "vm-cnote";
+                    n.setAttribute("data-testid", "shift-sync-note");
+                    n.style.cssText = "font-size:12px;font-weight:800;text-align:center;margin-top:10px;line-height:1.7";
+                    var host = document.getElementById("vm-cerr");
+                    if (host && host.parentNode) host.parentNode.appendChild(n);
+                  }
+                  n.style.color = bad ? "#fbbf24" : "#34d399";
+                  n.textContent = msg;
+                } catch (e) {
+                }
+              };
               if (off && off.syncNow) {
                 try {
                   off.setDirty && off.setDirty();
@@ -339,9 +364,11 @@
                 }
                 try {
                   off.syncNow("gate-open-shift").then(function() {
-                    reload2();
+                    say("اتقفلت وفتحت يوم جديد — واتزامنت مع السحابة", false);
+                    setTimeout(reload2, 900);
                   }, function() {
-                    reload2();
+                    say("اتقفلت وفتحت يوم جديد — محفوظ على الجهاز، والمزامنة هتكمّل لما النت يرجع", true);
+                    setTimeout(reload2, 1900);
                   });
                   return;
                 } catch (e) {

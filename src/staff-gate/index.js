@@ -90,6 +90,14 @@ function cashGate(stale){
     var inp=document.getElementById("vm-cash"),err=document.getElementById("vm-cerr"),go=document.getElementById("vm-cgo"),out=document.getElementById("vm-cout");
     out.onclick=function(){try{S.setSigned(null)}catch(e){};reload()};
     function run(){
+      /* جهاز مش جهاز العيادة (وضع العرض/قراءة فقط): الكتابة محلية وهتضيع مع أول مزامنة،
+         فبنقول للمستخدم من الأول بدل ما يحاول في صمت ويرجع لنفس البوابة. */
+      var __ro=false;
+      try{ __ro = !!window.__vetoraReadonly }catch(e){}
+      if(__ro){
+        err.textContent="الجهاز ده للعرض بس — التقفيل وفتح يوم جديد بيتعملوا من جهاز العيادة";
+        return;
+      }
       var v=Number(inp.value);
       if(!isFinite(v)||v<0){err.textContent="اكتب رقم صحيح";return}
       var sh=rd("vetora_shift_v5",{})||{};
@@ -151,9 +159,27 @@ function cashGate(stale){
       /* the row is the source of truth on boot, so the opening cash has to land there too,
          not only on this device */
       var off=null;try{off=window.__vetoraOffline}catch(e){off=null}
+      /* نتيجة المزامنة بتتقال للمستخدم قبل الـreload: التقفيل نفسه اتحفظ على الجهاز في الحالتين،
+         بس لو السحابة ما استلمتش لازم يعرف بدل ما يفتكر إن كل حاجة وصلت. */
+      var say=function(msg,bad){
+        try{
+          var n=document.getElementById("vm-cnote");
+          if(!n){n=document.createElement("div");n.id="vm-cnote";n.setAttribute("data-testid","shift-sync-note");n.style.cssText="font-size:12px;font-weight:800;text-align:center;margin-top:10px;line-height:1.7";var host=document.getElementById("vm-cerr");if(host&&host.parentNode)host.parentNode.appendChild(n)}
+          n.style.color=bad?"#fbbf24":"#34d399";n.textContent=msg;
+        }catch(e){}
+      };
       if(off&&off.syncNow){
         try{off.setDirty&&off.setDirty()}catch(e){}
-        try{off.syncNow("gate-open-shift").then(function(){reload()},function(){reload()});return}catch(e){}
+        try{
+          off.syncNow("gate-open-shift").then(function(){
+            say("اتقفلت وفتحت يوم جديد — واتزامنت مع السحابة",false);
+            setTimeout(reload,900);
+          },function(){
+            say("اتقفلت وفتحت يوم جديد — محفوظ على الجهاز، والمزامنة هتكمّل لما النت يرجع",true);
+            setTimeout(reload,1900);
+          });
+          return;
+        }catch(e){}
       }
       reload();
     }
