@@ -35,7 +35,8 @@ export const PETS = ['بسبس', 'كوكو', 'لوسي', 'سيمبا', 'مشمش
 export const SPECIES = ['كلب', 'قط', 'أرنب', 'طائر', 'سلحفاة'];
 export const SERVICES = ['كشف بيطري', 'تحصين', 'عملية جراحية', 'تنظيف أسنان', 'أشعة', 'تحليل دم'];
 export const PRODUCTS = ['شامبو كلاب', 'أكل قطط جاف', 'فيتامين كالسيوم', 'قلادة براغيث', 'مضاد حيوي', 'شاش طبي', 'سرنجة', 'محلول ملحي', 'طعام كلاب', 'مكمل غذائي'];
-export const DEPTS = ['البيت شوب', 'الصيدلية', 'المستلزمات', 'الأدوية'];
+/* أقسام المخزن الحقيقية زي ما هي في index.html (قايمة Nl حول سطر 22154) — عشان الأصناف تظهر في الشاشة */
+export const DEPTS = ['دراي فود', 'سوفت فود وباوتشات', 'رمل قطط', 'بيوت وليتر بوكس وشيالات', 'مكافآت وفيتامينات', 'إكسسوارات ولعب', 'أدوية وتطعيمات', 'مستهلكات طبية'];
 
 export function buildBig(opts = {}) {
   const N_CLIENTS = opts.clients ?? 200;
@@ -80,6 +81,9 @@ export function buildBig(opts = {}) {
       id: 'i-' + (i + 1),
       name: PRODUCTS[i % PRODUCTS.length] + ' ' + (Math.floor(i / PRODUCTS.length) + 1),
       department: dept,
+      /* شاشة المخزن بتجمّع وتفلتر بالقسم من category (index.html سطر 34804 و35031) */
+      category: dept,
+      subCategory: dept,
       sellPrice: money(r, 40, 900),
       buyPrice: money(r, 20, 500),
       quantity: gone ? 0 : (low ? int(r, 1, 3) : int(r, 8, 120)),
