@@ -59,17 +59,19 @@ await settle(20000); await sleep(6000);
 
 const d = await evalRetry(() => { const raw0 = localStorage.getItem('vetora_shift_v5'); const q = window.__vetoraOffline.shiftDrill(); return { q, unchanged: localStorage.getItem('vetora_shift_v5') === raw0, rawLen: raw0.length }; });
 check('١. الحفر: النوع object وخامه كبير وhistory أكبر حقل', d.q.type === 'object' && d.q.rawLen > 180000 && d.q.top.length > 0 && d.q.top[0].k === 'history', { type: d.q.type, rawKB: Math.round(d.q.rawLen / 1024), top: d.q.top.slice(0, 3) });
-check('٢. history: ٣٠٠ سجل · فريد ٢٠٠ · مكرر ١٠٠', d.q.history && d.q.history.count === 300 && d.q.history.unique === 200 && d.q.history.duplicates === 100 && d.q.history.idLike === 300,
+/* v188 بيصلّح الملف المتداخل على الإقلاع، فالحفر بيلاقي القائمة بعد الفرد */
+check('٢. بعد التصليح: ٢٠٠ سجل فريد ومفيش مكرر ولا تداخل', d.q.history && d.q.history.count === 200 && d.q.history.unique === 200 && d.q.history.duplicates === 0,
   d.q.history && { count: d.q.history.count, unique: d.q.history.unique, dup: d.q.history.duplicates, idLike: d.q.history.idLike });
-check('٢ب. حجم قبل/بعد إزالة المكرر والتوفير محسوبين', d.q.history.kbAll > d.q.history.kbUniq && d.q.history.savedKB > 0, { kbAll: d.q.history.kbAll, kbUniq: d.q.history.kbUniq, saved: d.q.history.savedKB });
+check('٢ب. الحجم الكلي وحجم ما بعد إزالة المكرر محسوبين (بعد التصليح مفيش توفير متبقي)', d.q.history.kbAll > 0 && d.q.history.kbUniq <= d.q.history.kbAll, { kbAll: d.q.history.kbAll, kbUniq: d.q.history.kbUniq, saved: d.q.history.savedKB });
 check('٢ج. أكبر سجل والـblob جوّاه بالاسم', d.q.history.biggestEntryKB > 150 && d.q.history.biggestEntryField && d.q.history.biggestEntryField.k === 'photo' && d.q.history.biggestEntryField.kb > 150,
   { entryKB: d.q.history.biggestEntryKB, field: d.q.history.biggestEntryField });
-check('٢د. أول وآخر سجل بأسمائهم', d.q.history.first && d.q.history.first.id === 'h0' && d.q.history.last && d.q.history.last.id === 'h99', { first: d.q.history.first, last: d.q.history.last });
+check('٢د. أول وآخر سجل بأسمائهم', d.q.history.first && d.q.history.first.id === 'h0' && d.q.history.last && d.q.history.last.id === 'h199', { first: d.q.history.first, last: d.q.history.last });
 
 const safe = await evalRetry(async () => { const s = await window.__vetoraOffline.shiftSafetyCopy(); const back = await window.__vetoraOffline.backupTable; const raw = localStorage.getItem('vetora_shift_v5') || ''; return { s, rawLen: raw.length }; });
 check('٣. نسخة الأمان في IndexedDB متطابقة', safe.s.state === 'ok' && safe.s.bytes === safe.rawLen, safe.s);
-check('٤. مفيش أي كتابة على localStorage: الوردية والمبيعات زي ما هما', d.unchanged === true && (await evalRetry(() => { const a = JSON.parse(localStorage.getItem('vetora_sales_v5') || '[]'); return !(a[0] && Array.isArray(a[0].items) && Array.isArray(a[0].items[0])); })) === true,
-  { shiftUnchanged: d.unchanged });
+const salesFlat = await evalRetry(() => { const a = JSON.parse(localStorage.getItem('vetora_sales_v5') || '[]'); return !(a[0] && Array.isArray(a[0].items) && Array.isArray(a[0].items[0])); });
+const rep2 = await evalRetry(() => window.__vetoraOffline.shiftRepairState());
+check('٤. الملف بقى مسطح بعد التصليح، والمبيعات ما اتلمستش', rep2 && (rep2.state === 'flat' || rep2.state === 'done') && salesFlat === true, { repairState: rep2 && rep2.state, salesUntouched: salesFlat });
 check('٥. مفيش أخطاء JS', errs.length === 0, errs.slice(0, 3));
 
 console.log(JSON.stringify({ pass: R.pass, checks: R.checks.map((c) => ({ name: c.name, ok: c.ok, d: c.ok ? undefined : c.detail })) }));

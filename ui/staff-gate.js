@@ -261,6 +261,12 @@
             if (h.biggestEntryDeep) out += "<div style='color:#fbbf24'>جوه أكبر سجل: " + h.biggestEntryDeep.path + " — " + h.biggestEntryDeep.type + " · " + Math.round(h.biggestEntryDeep.bytes / 1024) + " كيلو</div>";
             out += "<div style='color:#7fa6d6'>أول: " + (h.first && (h.first.id || h.first.date) || "?") + " · آخر: " + (h.last && (h.last.id || h.last.date) || "?") + "</div>";
           }
+          var rp = off.shiftRepairState ? off.shiftRepairState() : null;
+          if (rp && rp.state === "done") out += "<div style='color:#86efac'>تصليح الوردية: " + rp.before + " سجل → " + rp.after + " فريد · " + rp.beforeKB + " كيلو → " + rp.afterKB + " كيلو · نسخة أمان: متطابقة</div>";
+          else if (rp && rp.state === "restored") out += "<div style='color:#fb7185'>تصليح الوردية فشل — الاسترجاع: تم (" + rp.beforeKB + " كيلو زي ما هو)</div>";
+          else if (rp && rp.state === "no-safe-copy") out += "<div style='color:#fbbf24'>تصليح الوردية موقوف: مفيش نسخة أمان متحققة</div>";
+          else if (rp && rp.state === "aborted-money") out += "<div style='color:#fb7185'>تصليح الوردية موقوف: حقل فلوس اختلف (" + (rp.at && (rp.at.id || rp.at.date) || "?") + ")</div>";
+          else if (rp && rp.state === "flat") out += "<div style='color:#7fa6d6'>الوردية مسطحة أصلًا (" + rp.records + " سجل)</div>";
           var s2 = off.shiftSafetyState ? off.shiftSafetyState() : null;
           if (s2 && s2.state === "ok") out += "<div style='color:#86efac'>نسخة أمان: متطابقة (" + s2.kb + " كيلو)</div>";
           else if (s2 && s2.state !== "idle") out += "<div style='color:#fb7185'>نسخة أمان: " + (s2.state || "?") + (s2.why ? " — " + s2.why : "") + (s2.got != null ? " — متقرأ " + s2.got : "") + "</div>";
@@ -1127,7 +1133,7 @@
       };
       var rd = rd2, wr = wr2, day = day2, hhmm = hhmm2, pinRec = pinRec2, toast = toast2, blocked = blocked2, reload = reload2, close = close2, show = show2, stopTab = stopTab2, attIn = attIn2, codeGate = codeGate2, verLabel = verLabel2, probeLines = probeLines2, deepLines = deepLines2, shiftLines = shiftLines2, salvageLines = salvageLines2, salesLines = salesLines2, stLines = stLines2, vitals = vitals2, cashGate = cashGate2, openOwner = openOwner2, pinDialog = pinDialog2, unlockPrompt = unlockPrompt2, chrome = chrome2, tick = tick2, selfHeal = selfHeal2, boot = boot2, diagPanel = diagPanel2;
       var S = window.__vetoraStaff, M = window.__vetoraMode, P = window.VetoraPin;
-      var APP_VER = "v187";
+      var APP_VER = "v188";
       if (!S || !M || !P) return;
       var ov = null;
       try {

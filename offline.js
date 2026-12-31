@@ -1043,6 +1043,94 @@
   /* ---------- v187: الوردية هي اللي واخدة ٤٤٥٦ كيلو، مش المبيعات ----------
      حفر قراءة بس على vetora_shift_v5: الأنواع والأحجام، ولو الحقل الكبير history بنحسب
      التكرار وحجم ما بعد إزالة المكرر — حساب على الذاكرة، مفيش أي كتابة. */
+
+  /* ================= v188: تصليح الوردية =================
+     history كانت بتتحمل جوّه بعضها: كل سجل مقفول شايل نسخة من اللي قبله. النتيجة ملف ٤.٤ ميجا
+     كل حفظ بيرمي QuotaExceededError، فالتقفيل ما بيتحفظش والوردية القديمة بترجع.
+     التصليح: نفرد الشجرة لقائمة واحدة بكل سجل مميز، ونشيل history من جوّه السجلات.
+     مفيش سجل بيتشال، ومفيش رقم بيتغيّر — وقبل أي كتابة لازم تكون فيه نسخة أمان متحققة. */
+  var __repair = { state: 'idle' };
+  function shiftRepairState() { return __repair; }
+  function moneyOfRec(r) {
+    var out = {};
+    if (!r || typeof r !== 'object') return out;
+    for (var k in r) {
+      if (!Object.prototype.hasOwnProperty.call(r, k)) continue;
+      if (!/cash|total|amount|paid|remaining|diff|sales/i.test(k)) continue;
+      var v = r[k];
+      if (v === null || typeof v === 'number' || typeof v === 'string') out[k] = v;
+    }
+    return out;
+  }
+  async function shiftRepair() {
+    var raw = null;
+    try { raw = localStorage.getItem(LS.shift) } catch (e) { __repair = { state: 'error', why: String((e && e.message) || e) }; return __repair }
+    if (raw == null) { __repair = { state: 'empty' }; return __repair }
+    var shift = null;
+    try { shift = JSON.parse(raw) } catch (e) { __repair = { state: 'unparsable' }; return __repair }
+    if (!shift || typeof shift !== 'object' || Array.isArray(shift)) { __repair = { state: 'not-object' }; return __repair }
+    /* ١) البوّابة: نسخة أمان متحققة، وإلا مفيش أي حاجة */
+    var hash = fnv1a(raw), bytes = raw.length, safe = null;
+    try {
+      var back = await idbGet('shift-safety-v187');
+      safe = (typeof back === 'string') && back.length === bytes && fnv1a(back) === hash;
+    } catch (e) { safe = false }
+    if (!safe) { safe = (await shiftSafetyCopy()).state === 'ok'; }
+    if (!safe) { __repair = { state: 'no-safe-copy', bytes: bytes }; return __repair }
+    /* ٢-٣) فرد الشجرة: كل سجل مميز مرة واحدة، ومن غير history جوّاه */
+    var seen = {}, flat = [], before = 0, dup = 0, depthMax = 0, moneyBad = null, nested = 0;
+    var keyOf = function (e) {
+      if (e && e.id != null && String(e.id) !== '') return 'id:' + String(e.id);
+      if (e && (e.date != null || e.closedAt != null || e.actualCash != null)) return 'k:' + String(e.date || '') + '|' + String(e.closedAt || '') + '|' + String(e.actualCash == null ? '' : e.actualCash);
+      try { return 'h:' + fnv1a(JSON.stringify(e)) } catch (e2) { return 'h:?' }
+    };
+    var walk = function (arr, depth) {
+      if (!Array.isArray(arr) || depth > 64) return;
+      if (depth > depthMax) depthMax = depth;
+      for (var i = 0; i < arr.length; i++) {
+        var e = arr[i];
+        if (!e || typeof e !== 'object') continue;
+        before++;
+        var kids = Array.isArray(e.history) ? e.history : null;
+        if (kids) nested++;
+        var k = keyOf(e);
+        if (!seen[k]) {
+          seen[k] = 1;
+          var copy = stripNestedHistory(e);
+          var m1 = JSON.stringify(moneyOfRec(e)), m2 = JSON.stringify(moneyOfRec(copy));
+          if (m1 !== m2 && !moneyBad) moneyBad = { id: copy.id || null, date: copy.date || null };
+          flat.push(copy);
+        } else dup++;
+        if (kids) walk(kids, depth + 1);
+      }
+    };
+    walk(shift.history, 0);
+    if (!before || (nested === 0 && dup === 0)) { __repair = { state: 'flat', records: before }; return __repair }
+    if (moneyBad) { __repair = { state: 'aborted-money', at: moneyBad, records: before }; return __repair }
+    /* ٤) الأرقام */
+    var flatShift = {};
+    for (var kk in shift) if (Object.prototype.hasOwnProperty.call(shift, kk)) flatShift[kk] = shift[kk];
+    flatShift.history = flat;
+    var newRaw = JSON.stringify(flatShift);
+    var res = { state: 'idle', before: before, after: flat.length, duplicates: dup, nestedRecords: nested, depthMax: depthMax,
+      beforeKB: Math.round(bytes / 1024), afterKB: Math.round(newRaw.length / 1024), safe: true };
+    /* ٦) الكتابة في بلوك واحد: نشيل القديم الأول عشان ٤.٤ ميجا تتحرر قبل تخصيص الجديد */
+    var wrote = false;
+    try { localStorage.removeItem(LS.shift); localStorage.setItem(LS.shift, newRaw); wrote = true } catch (e) { wrote = false }
+    var back2 = null;
+    try { back2 = JSON.parse(localStorage.getItem(LS.shift) || 'null') } catch (e) { back2 = null }
+    var ok = wrote && back2 && Array.isArray(back2.history) && back2.history.length === flat.length;
+    if (!ok) {
+      /* رجوع فوري من الذاكرة */
+      try { localStorage.removeItem(LS.shift); localStorage.setItem(LS.shift, raw); res.restored = true } catch (e) { res.restored = false }
+      __repair = Object.assign(res, { state: 'restored' });
+      return __repair;
+    }
+    __repair = Object.assign(res, { state: 'done' });
+    try { window.dispatchEvent(new CustomEvent('vetora-shift-repaired', { detail: __repair })) } catch (e) {}
+    return __repair;
+  }
+
   function shiftDrill() {
     var out = { rawLen: 0, type: 'missing', top: [], history: null, biggest: null, parseErr: '' };
     var raw = null;
@@ -2138,11 +2226,19 @@
     if (am > 0 && bm > 0) return am === bm;
     return String(a.openedAt || '') === String(b.openedAt || '') && String(a.date || '') === String(b.date || '');
   }
+  /* سجل وردية مقفولة مالوش لازمة يشيل history جوّاه: ده اللي بنى الشجرة المتداخلة
+     اللي وصلت ٤.٤ ميجا (كل سجل بيحمل نسخة من اللي قبله، مستوى ورا مستوى). */
+  function stripNestedHistory(e) {
+    if (!e || typeof e !== 'object' || e.history === undefined) return e;
+    var c = {};
+    for (var k in e) if (Object.prototype.hasOwnProperty.call(e, k) && k !== 'history') c[k] = e[k];
+    return c;
+  }
   function unionShiftHistory(a, b) {
     var ids = {}, out = [];
     var take = function (arr) {
       for (var i = 0; i < (arr || []).length; i++) {
-        var e = arr[i];
+        var e = stripNestedHistory(arr[i]);
         if (!e) continue;
         var k = e.id != null ? String(e.id) : String(e.date || '') + '|' + String(e.closedAt || '') + '|' + String(e.actualCash);
         if (ids[k]) continue;
@@ -4392,7 +4488,13 @@
   /* v187 تشخيص بس: الضغط وإعادة محاولة النسخة السحابية متوقفين تمامًا.
      مفيش أي كتابة على localStorage في البناء ده — الكتابة الوحيدة نسخة الأمان في IndexedDB. */
 
-  setTimeout(function () { try { shiftSafetyCopy() } catch (e) {} }, 3500);
+  setTimeout(function () {
+    try {
+      shiftSafetyCopy().then(function () {
+        try { shiftRepair().then(function (r) { try { window.__vetoraShiftRepair = r } catch (e) {} }, function () {}); } catch (e) {}
+      }, function () {});
+    } catch (e) {}
+  }, 3500);
 
   window.__vetoraAudit = {
     stamp: auditStamp,
@@ -4412,6 +4514,9 @@
     salesDeep: salesDeep,
     salesSalvage: salesSalvage,
     shiftDrill: shiftDrill,
+    shiftRepair: shiftRepair,
+    unionHistory: unionShiftHistory,
+    shiftRepairState: shiftRepairState,
     shiftSafetyCopy: shiftSafetyCopy,
     shiftSafetyState: shiftSafetyState,
     salesMigrate: salesMigrate,

@@ -2,7 +2,7 @@
 /* the gate: no code, no opening cash, no work. Owner mode is a PIN session on top. */
 var S=window.__vetoraStaff,M=window.__vetoraMode,P=window.VetoraPin;
 /* نسخة الواجهة اللي شغالة دلوقتي. بتتطابق مع CACHE في sw.js — والاختبار بيفشل لو اختلفوا. */
-var APP_VER="v187";
+var APP_VER="v188";
 if(!S||!M||!P)return;
 function rd(k,d){try{var v=JSON.parse(localStorage.getItem(k)||"null");return v==null?d:v}catch(e){return d}}
 function wr(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
@@ -134,6 +134,12 @@ function shiftLines(off){
       if(h.biggestEntryDeep) out+="<div style='color:#fbbf24'>جوه أكبر سجل: "+h.biggestEntryDeep.path+" — "+h.biggestEntryDeep.type+" · "+Math.round(h.biggestEntryDeep.bytes/1024)+" كيلو</div>";
       out+="<div style='color:#7fa6d6'>أول: "+(h.first&&(h.first.id||h.first.date)||"?")+" · آخر: "+(h.last&&(h.last.id||h.last.date)||"?")+"</div>";
     }
+    var rp=off.shiftRepairState?off.shiftRepairState():null;
+    if(rp&&rp.state==="done") out+="<div style='color:#86efac'>تصليح الوردية: "+rp.before+" سجل → "+rp.after+" فريد · "+rp.beforeKB+" كيلو → "+rp.afterKB+" كيلو · نسخة أمان: متطابقة</div>";
+    else if(rp&&rp.state==="restored") out+="<div style='color:#fb7185'>تصليح الوردية فشل — الاسترجاع: تم ("+rp.beforeKB+" كيلو زي ما هو)</div>";
+    else if(rp&&rp.state==="no-safe-copy") out+="<div style='color:#fbbf24'>تصليح الوردية موقوف: مفيش نسخة أمان متحققة</div>";
+    else if(rp&&rp.state==="aborted-money") out+="<div style='color:#fb7185'>تصليح الوردية موقوف: حقل فلوس اختلف ("+(rp.at&&(rp.at.id||rp.at.date)||"?")+")</div>";
+    else if(rp&&rp.state==="flat") out+="<div style='color:#7fa6d6'>الوردية مسطحة أصلًا ("+rp.records+" سجل)</div>";
     var s2=off.shiftSafetyState?off.shiftSafetyState():null;
     if(s2&&s2.state==="ok") out+="<div style='color:#86efac'>نسخة أمان: متطابقة ("+s2.kb+" كيلو)</div>";
     else if(s2&&s2.state!=="idle") out+="<div style='color:#fb7185'>نسخة أمان: "+(s2.state||"?")+(s2.why?(" — "+s2.why):"")+(s2.got!=null?(" — متقرأ "+s2.got):"")+"</div>";
