@@ -52,17 +52,21 @@ const openSettings = async () => {
     return p.evaluate(() => { try { return !!(window.__vetoraMode && window.__vetoraMode.isOwner()) } catch (e) { return false } });
   };
   if (!(await p.evaluate(() => { try { return !!(window.__vetoraMode && window.__vetoraMode.isOwner()) } catch (e) { return false } }))) await unlock();
-  await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /المزامنة السحابية والأمان/.test(x.innerText || '')); if (b) b.click() });
-  await sleep(1800);
-  if (!(await p.evaluate(() => !!document.querySelector('input[type="file"]')))) {
-    /* البوابة على شاشة الإعدادات نفسها */
-    await p.evaluate(() => {
-      const ins = [...document.querySelectorAll('input[type="password"]')].filter((i) => i.getBoundingClientRect().width > 2);
-      ins.forEach((i) => { i.value = '482193'; i.dispatchEvent(new Event('input', { bubbles: true })) });
-    });
-    await sleep(400);
-    await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /تأكيد ودخول|^تأكيد$/.test((x.innerText || '').trim())); if (b) b.click() });
-    await sleep(2500);
+  /* شاشة الإعدادات: بنفتحها، ولو طلعت بوابة كلمة مرور بنعدّيها، وبنعيد المحاولة مرتين */
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /المزامنة السحابية والأمان/.test(x.innerText || '')); if (b) b.click() });
+    await sleep(2600);
+    if (await p.evaluate(() => !!document.querySelector('input[type="file"]'))) return true;
+    const gate = await p.evaluate(() => !!document.querySelector('input[type="password"]'));
+    if (gate) {
+      await p.evaluate(() => {
+        const ins = [...document.querySelectorAll('input[type="password"]')].filter((i) => i.getBoundingClientRect().width > 2);
+        ins.forEach((i) => { i.value = '482193'; i.dispatchEvent(new Event('input', { bubbles: true })) });
+      });
+      await sleep(500);
+      await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /تأكيد ودخول|^تأكيد$|^دخول$/.test((x.innerText || '').trim())); if (b) b.click() });
+      await sleep(2600);
+    }
   }
   return p.evaluate(() => !!document.querySelector('input[type="file"]'));
 };
@@ -225,7 +229,16 @@ try {
       const c = JSON.parse(localStorage.getItem('vetora_clients_v5') || '[]').slice(10);
       localStorage.setItem('vetora_clients_v5', JSON.stringify(c));
     });
+    R.steps.navBefore = await p.evaluate(() => ({
+      owner: (function () { try { return !!(window.__vetoraMode && window.__vetoraMode.isOwner()) } catch (e) { return null } })(),
+      btns: [...document.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().width > 2).map((b) => (b.innerText || '').trim().replace(/\s+/g, ' ').slice(0, 22)).filter(Boolean).slice(0, 10),
+    }));
     const settingsOpen = await openSettings();
+    R.steps.navAfter = await p.evaluate(() => ({
+      owner: (function () { try { return !!(window.__vetoraMode && window.__vetoraMode.isOwner()) } catch (e) { return null } })(),
+      hasFile: !!document.querySelector('input[type="file"]'),
+      btns: [...document.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().width > 2).map((b) => (b.innerText || '').trim().replace(/\s+/g, ' ').slice(0, 22)).filter(Boolean).slice(0, 12),
+    }));
     const input2 = settingsOpen ? await p.$('input[type="file"]') : null;
     if (input2) await input2.uploadFile(oldFile);
     await sleep(2500);
