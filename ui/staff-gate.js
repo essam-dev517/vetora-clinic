@@ -242,6 +242,31 @@
         } catch (e) {
         }
         return out;
+      }, shiftLines2 = function(off) {
+        var out = "";
+        try {
+          var d = off.shiftDrill ? off.shiftDrill() : null;
+          if (!d || !d.rawLen) return "";
+          out += "<div style='color:#9ec5ff'>الوردية: النوع " + d.type + " · خام " + Math.round(d.rawLen / 1024) + " كيلو (" + d.rawLen + " حرف)</div>";
+          var t = (d.top || []).slice(0, 5).map(function(x) {
+            return x.k + " " + Math.round(x.b / 1024) + "ك";
+          }).join(" · ");
+          if (t) out += "<div style='color:#7fa6d6'>حقولها: " + t + "</div>";
+          if (d.biggest) out += "<div style='color:#fbbf24'>أكبر حقل: " + d.biggest.path + " — " + d.biggest.type + " · " + Math.round(d.biggest.bytes / 1024) + " كيلو</div>";
+          var h = d.history;
+          if (h) {
+            out += "<div style='color:#9ec5ff'>history: " + h.count + " سجل · مفتاح id في " + h.idLike + " · فريد " + h.unique + " · مكرر " + h.duplicates + "</div>";
+            out += "<div style='color:#7fa6d6'>حجمه " + h.kbAll + "ك · بعد إزالة المكرر " + h.kbUniq + "ك (توفير " + h.savedKB + "ك)</div>";
+            out += "<div style='color:#7fa6d6'>جواه مصفوفات " + h.nestedArrays + " · كائنات " + h.nestedObjects + " · أكبر سجل " + h.biggestEntryKB + "ك" + (h.biggestEntryField ? " · أكبر حقل جواه " + h.biggestEntryField.k + " " + h.biggestEntryField.kb + "ك" : "") + "</div>";
+            if (h.biggestEntryDeep) out += "<div style='color:#fbbf24'>جوه أكبر سجل: " + h.biggestEntryDeep.path + " — " + h.biggestEntryDeep.type + " · " + Math.round(h.biggestEntryDeep.bytes / 1024) + " كيلو</div>";
+            out += "<div style='color:#7fa6d6'>أول: " + (h.first && (h.first.id || h.first.date) || "?") + " · آخر: " + (h.last && (h.last.id || h.last.date) || "?") + "</div>";
+          }
+          var s2 = off.shiftSafetyState ? off.shiftSafetyState() : null;
+          if (s2 && s2.state === "ok") out += "<div style='color:#86efac'>نسخة أمان: متطابقة (" + s2.kb + " كيلو)</div>";
+          else if (s2 && s2.state !== "idle") out += "<div style='color:#fb7185'>نسخة أمان: " + (s2.state || "?") + (s2.why ? " — " + s2.why : "") + (s2.got != null ? " — متقرأ " + s2.got : "") + "</div>";
+        } catch (e) {
+        }
+        return out;
       }, salvageLines2 = function(off) {
         var out = "";
         try {
@@ -362,7 +387,7 @@
               if (rz) rz.style.display = urlBad ? "block" : "none";
             } catch (e) {
             }
-            box.innerHTML = "<div" + (urlBad ? ' style="color:#fb7185"' : "") + ">الرابط: " + urlTxt + "</div><div>إعداد محفوظ: " + savedTxt + " · جلسة: " + tokTxt + "</div><div>جهازك: " + fmt(dev) + "</div><div>السحابة: " + fmt(cl) + "</div><div>الصف: " + (row ? "version " + String(row.version == null ? "?" : row.version) + " · " + String(row.updated_at || "?") : "مفيش صف") + "</div><div>الدمج: " + (mg ? String(mg.why || "?") : "ما اشتغلش") + "</div><div>المزامنة: " + st + " · خطأ: " + (er ? String(er).slice(0, 90) : "—") + "</div><div>التخزين: " + used + " · كتابة الوردية: " + wrOk + "</div>" + stLines2(off) + salesLines2(off) + probeLines2(off) + deepLines2(off) + salvageLines2(off);
+            box.innerHTML = "<div" + (urlBad ? ' style="color:#fb7185"' : "") + ">الرابط: " + urlTxt + "</div><div>إعداد محفوظ: " + savedTxt + " · جلسة: " + tokTxt + "</div><div>جهازك: " + fmt(dev) + "</div><div>السحابة: " + fmt(cl) + "</div><div>الصف: " + (row ? "version " + String(row.version == null ? "?" : row.version) + " · " + String(row.updated_at || "?") : "مفيش صف") + "</div><div>الدمج: " + (mg ? String(mg.why || "?") : "ما اشتغلش") + "</div><div>المزامنة: " + st + " · خطأ: " + (er ? String(er).slice(0, 90) : "—") + "</div><div>التخزين: " + used + " · كتابة الوردية: " + wrOk + "</div>" + stLines2(off) + salesLines2(off) + probeLines2(off) + deepLines2(off) + salvageLines2(off) + shiftLines2(off);
           } catch (e) {
           }
         };
@@ -1100,7 +1125,7 @@
         };
         setTimeout(tick3, 300);
       };
-      var rd = rd2, wr = wr2, day = day2, hhmm = hhmm2, pinRec = pinRec2, toast = toast2, blocked = blocked2, reload = reload2, close = close2, show = show2, stopTab = stopTab2, attIn = attIn2, codeGate = codeGate2, verLabel = verLabel2, probeLines = probeLines2, deepLines = deepLines2, salvageLines = salvageLines2, salesLines = salesLines2, stLines = stLines2, vitals = vitals2, cashGate = cashGate2, openOwner = openOwner2, pinDialog = pinDialog2, unlockPrompt = unlockPrompt2, chrome = chrome2, tick = tick2, selfHeal = selfHeal2, boot = boot2, diagPanel = diagPanel2;
+      var rd = rd2, wr = wr2, day = day2, hhmm = hhmm2, pinRec = pinRec2, toast = toast2, blocked = blocked2, reload = reload2, close = close2, show = show2, stopTab = stopTab2, attIn = attIn2, codeGate = codeGate2, verLabel = verLabel2, probeLines = probeLines2, deepLines = deepLines2, shiftLines = shiftLines2, salvageLines = salvageLines2, salesLines = salesLines2, stLines = stLines2, vitals = vitals2, cashGate = cashGate2, openOwner = openOwner2, pinDialog = pinDialog2, unlockPrompt = unlockPrompt2, chrome = chrome2, tick = tick2, selfHeal = selfHeal2, boot = boot2, diagPanel = diagPanel2;
       var S = window.__vetoraStaff, M = window.__vetoraMode, P = window.VetoraPin;
       var APP_VER = "v187";
       if (!S || !M || !P) return;

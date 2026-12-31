@@ -116,6 +116,30 @@ function deepLines(off){
   }catch(e){}
   return out;
 }
+/* الوردية: الحفر + التكرار + نسخة الأمان (v187 — قراءة بس) */
+function shiftLines(off){
+  var out="";
+  try{
+    var d=off.shiftDrill?off.shiftDrill():null;
+    if(!d||!d.rawLen) return "";
+    out+="<div style='color:#9ec5ff'>الوردية: النوع "+d.type+" · خام "+Math.round(d.rawLen/1024)+" كيلو ("+d.rawLen+" حرف)</div>";
+    var t=(d.top||[]).slice(0,5).map(function(x){return x.k+" "+Math.round(x.b/1024)+"ك"}).join(" · ");
+    if(t) out+="<div style='color:#7fa6d6'>حقولها: "+t+"</div>";
+    if(d.biggest) out+="<div style='color:#fbbf24'>أكبر حقل: "+d.biggest.path+" — "+d.biggest.type+" · "+Math.round(d.biggest.bytes/1024)+" كيلو</div>";
+    var h=d.history;
+    if(h){
+      out+="<div style='color:#9ec5ff'>history: "+h.count+" سجل · مفتاح id في "+h.idLike+" · فريد "+h.unique+" · مكرر "+h.duplicates+"</div>";
+      out+="<div style='color:#7fa6d6'>حجمه "+h.kbAll+"ك · بعد إزالة المكرر "+h.kbUniq+"ك (توفير "+h.savedKB+"ك)</div>";
+      out+="<div style='color:#7fa6d6'>جواه مصفوفات "+h.nestedArrays+" · كائنات "+h.nestedObjects+" · أكبر سجل "+h.biggestEntryKB+"ك"+(h.biggestEntryField?(" · أكبر حقل جواه "+h.biggestEntryField.k+" "+h.biggestEntryField.kb+"ك"):"")+"</div>";
+      if(h.biggestEntryDeep) out+="<div style='color:#fbbf24'>جوه أكبر سجل: "+h.biggestEntryDeep.path+" — "+h.biggestEntryDeep.type+" · "+Math.round(h.biggestEntryDeep.bytes/1024)+" كيلو</div>";
+      out+="<div style='color:#7fa6d6'>أول: "+(h.first&&(h.first.id||h.first.date)||"?")+" · آخر: "+(h.last&&(h.last.id||h.last.date)||"?")+"</div>";
+    }
+    var s2=off.shiftSafetyState?off.shiftSafetyState():null;
+    if(s2&&s2.state==="ok") out+="<div style='color:#86efac'>نسخة أمان: متطابقة ("+s2.kb+" كيلو)</div>";
+    else if(s2&&s2.state!=="idle") out+="<div style='color:#fb7185'>نسخة أمان: "+(s2.state||"?")+(s2.why?(" — "+s2.why):"")+(s2.got!=null?(" — متقرأ "+s2.got):"")+"</div>";
+  }catch(e){}
+  return out;
+}
 /* الإنقاذ: لما القيمة مش JSON سليم — قراءة بس، بتقول السجلات الكاملة اللي اتلقطت */
 function salvageLines(off){
   var out="";
@@ -198,7 +222,7 @@ function vitals(){
         "<div>الدمج: "+(mg?String(mg.why||"?"):"ما اشتغلش")+"</div>"+
         "<div>المزامنة: "+st+" · خطأ: "+(er?String(er).slice(0,90):"—")+"</div>"+
         "<div>التخزين: "+used+" · كتابة الوردية: "+wrOk+"</div>"+
-        stLines(off)+salesLines(off)+probeLines(off)+deepLines(off)+salvageLines(off);
+        stLines(off)+salesLines(off)+probeLines(off)+deepLines(off)+salvageLines(off)+shiftLines(off);
     }catch(e){}
   };
   paint(null);

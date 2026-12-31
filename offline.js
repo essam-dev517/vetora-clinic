@@ -1039,6 +1039,89 @@
   /* ---------- الإنقاذ (قراءة بس): لو القيمة مش JSON سليم ----------
      بنقرا النص الخام ونحاول نلقط السجلات الكاملة بمسح عمق الأقواس من أول '['، من غير ما
      نكتب أي حاجة ومن غير أي ضغط. الغرض: نعرف فواتيره جوّه الـblob ولا الـblob كلام ميت. */
+
+  /* ---------- v187: الوردية هي اللي واخدة ٤٤٥٦ كيلو، مش المبيعات ----------
+     حفر قراءة بس على vetora_shift_v5: الأنواع والأحجام، ولو الحقل الكبير history بنحسب
+     التكرار وحجم ما بعد إزالة المكرر — حساب على الذاكرة، مفيش أي كتابة. */
+  function shiftDrill() {
+    var out = { rawLen: 0, type: 'missing', top: [], history: null, biggest: null, parseErr: '' };
+    var raw = null;
+    try { raw = localStorage.getItem(LS.shift); } catch (e) { out.parseErr = String((e && e.message) || e) }
+    if (raw == null) return out;
+    out.rawLen = raw.length;
+    var v = null;
+    try { v = JSON.parse(raw) } catch (e) { out.type = 'unparsable'; out.parseErr = String((e && e.message) || e); return out }
+    out.type = Array.isArray(v) ? 'array' : (typeof v === 'string' ? 'string' : (v && typeof v === 'object' ? 'object' : typeof v));
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
+    var walk = __walkRecord(v, 0);
+    out.top = walk.fields.slice(0, 8);
+    out.biggest = walk.biggest;
+    var h = v.history;
+    if (Array.isArray(h)) {
+      var seen = {}, dup = 0, uniq = 0, bytesAll = 0, bytesUniq = 0, i;
+      var keyOf = function (e) {
+        if (!e || typeof e !== 'object') return 'v:' + String(e);
+        if (e.id != null && String(e.id) !== '') return 'id:' + String(e.id);
+        return 'k:' + String(e.date || '') + '|' + String(e.closedAt || '') + '|' + String(e.actualCash == null ? '' : e.actualCash);
+      };
+      var uniqList = [];
+      for (i = 0; i < h.length; i++) {
+        var b = 0; try { b = JSON.stringify(h[i]).length } catch (e) { b = 0 }
+        bytesAll += b + 1;
+        var k = keyOf(h[i]);
+        if (seen[k]) { dup++; continue; }
+        seen[k] = 1; uniq++; bytesUniq += b + 1; uniqList.push(h[i]);
+      }
+      var nestedArr = 0, nestedObj = 0;
+      for (i = 0; i < h.length; i++) {
+        var e2 = h[i];
+        if (!e2 || typeof e2 !== 'object') continue;
+        for (var kk in e2) {
+          if (!Object.prototype.hasOwnProperty.call(e2, kk)) continue;
+          if (Array.isArray(e2[kk])) nestedArr++;
+          else if (e2[kk] && typeof e2[kk] === 'object') nestedObj++;
+        }
+      }
+      var biggestEntry = null, biggestEntryBytes = -1;
+      for (i = 0; i < h.length; i++) {
+        var bb = 0; try { bb = JSON.stringify(h[i]).length } catch (e) { bb = 0 }
+        if (bb > biggestEntryBytes) { biggestEntryBytes = bb; biggestEntry = h[i] }
+      }
+      var inside = biggestEntry ? __walkRecord(biggestEntry, 0) : null;
+      out.history = {
+        count: h.length, unique: uniq, duplicates: dup, bytesAll: bytesAll, bytesUniq: bytesUniq,
+        kbAll: Math.round(bytesAll / 1024), kbUniq: Math.round(bytesUniq / 1024),
+        savedKB: Math.round((bytesAll - bytesUniq) / 1024),
+        nestedArrays: nestedArr, nestedObjects: nestedObj,
+        biggestEntryKB: Math.round(biggestEntryBytes / 1024),
+        biggestEntryField: (inside && inside.fields[0]) ? { k: inside.fields[0].k, kb: Math.round(inside.fields[0].b / 1024), t: inside.fields[0].t } : null,
+        biggestEntryDeep: inside ? inside.biggest : null,
+        first: h.length ? { id: (h[0] && h[0].id) || null, date: (h[0] && h[0].date) || null } : null,
+        last: h.length ? { id: (h[h.length - 1] && h[h.length - 1].id) || null, date: (h[h.length - 1] && h[h.length - 1].date) || null } : null,
+        idLike: (function () { var n = 0; for (var j = 0; j < h.length; j++) if (h[j] && h[j].id != null && String(h[j].id) !== '') n++; return n })()
+      };
+    }
+    return out;
+  }
+  /* نسخة أمان للوردية في IndexedDB: بتتكتب وتتقرأ وتتقارن بايت ببايت. مفيش أي كتابة على localStorage. */
+  var __shiftSafety = { state: 'idle' };
+  async function shiftSafetyCopy() {
+    var raw = null;
+    try { raw = localStorage.getItem(LS.shift) } catch (e) { __shiftSafety = { state: 'error', why: String((e && e.message) || e) }; return __shiftSafety }
+    if (raw == null) { __shiftSafety = { state: 'empty' }; return __shiftSafety }
+    try {
+      await idbPut('shift-safety-v187', raw);
+      var back = await idbGet('shift-safety-v187');
+      var same = (typeof back === 'string') && back.length === raw.length && fnv1a(back) === fnv1a(raw);
+      __shiftSafety = same ? { state: 'ok', kb: Math.round(raw.length / 1024), bytes: raw.length }
+        : { state: 'mismatch', kb: Math.round(raw.length / 1024), got: (back && back.length) || 0 };
+    } catch (e) {
+      __shiftSafety = { state: 'error', why: String((e && e.message) || e) };
+    }
+    return __shiftSafety;
+  }
+  function shiftSafetyState() { return __shiftSafety; }
+
   function salesSalvage() {
     var out = { rawLen: 0, parseOk: false, parseErr: '', type: 'missing', arrLen: null, innerType: '', innerLen: null,
       recovered: 0, firstId: null, firstDate: null, lastId: null, lastDate: null, firstAt: null, lastEnd: null,
@@ -4306,19 +4389,10 @@
     return Array.isArray(rows) ? rows : [];
   }
 
-  /* الضغط بيشتغل لوحده بعد الإقلاع، وبيتحفظ منهي حتى لو الصفحة اتقفلت في النص:
-     الحالة في meta، وأي فشل بيرجّع الملف الأصلي بالحرف. */
-  setTimeout(function () {
-    try { if (meta.cloudBackupPending) retryCloudBackup(); } catch (e) {}
-  }, 9000);
-  setTimeout(function () {
-    try {
-      if (meta.salesShape === SALES_SHAPE) return;
-      salesMigrate().then(function (r) {
-        try { window.__vetoraSalesMig = r; if (r && r.state === 'done') window.dispatchEvent(new CustomEvent('vetora-sales-compacted', { detail: r })); } catch (e) {}
-      }, function (e) { try { window.__vetoraSalesMig = { state: 'error', why: String((e && e.message) || e) } } catch (e2) {} });
-    } catch (e) {}
-  }, 6000);
+  /* v187 تشخيص بس: الضغط وإعادة محاولة النسخة السحابية متوقفين تمامًا.
+     مفيش أي كتابة على localStorage في البناء ده — الكتابة الوحيدة نسخة الأمان في IndexedDB. */
+
+  setTimeout(function () { try { shiftSafetyCopy() } catch (e) {} }, 3500);
 
   window.__vetoraAudit = {
     stamp: auditStamp,
@@ -4337,6 +4411,9 @@
     salesProbe: salesProbe,
     salesDeep: salesDeep,
     salesSalvage: salesSalvage,
+    shiftDrill: shiftDrill,
+    shiftSafetyCopy: shiftSafetyCopy,
+    shiftSafetyState: shiftSafetyState,
     salesMigrate: salesMigrate,
     retryCloudBackup: retryCloudBackup,
     salesWindow: salesWindow,
