@@ -64,7 +64,9 @@ const openSettings = async () => {
   };
   if (!(await p.evaluate(() => { try { return !!(window.__vetoraMode && window.__vetoraMode.isOwner()) } catch (e) { return false } }))) await unlock();
   /* شاشة الإعدادات: بنفتحها، ولو طلعت بوابة كلمة مرور بنعدّيها، وبنعيد المحاولة مرتين */
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    await dismissMig();
+    if (!(await p.evaluate(() => { try { return !!(window.__vetoraMode && window.__vetoraMode.isOwner()) } catch (e) { return false } }))) await unlock();
     await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /المزامنة السحابية والأمان/.test(x.innerText || '')); if (b) b.click() });
     await sleep(2600);
     if (await p.evaluate(() => !!document.querySelector('input[type="file"]'))) return true;
