@@ -1285,7 +1285,17 @@ async function flow(file,doRestore){
   });
   if(bad.length){ await info("الملف مش صالح","لقينا مشاكل في الملف:\n"+bad.slice(0,4).join("\n")); return; }
   if(badId.length){ await info("الملف مش صالح","فيه سجلات من غير رقم تعريف (id) في: "+badId.slice(0,4).join("، ")+"\nالملف ده مش هيتقبل."); return; }
-  if(missing.length){ await info("الملف ناقص","الملف ده مش نسخة كاملة من Vetora — مفيش فيه: "+missing.slice(0,6).join("، ")+".\nالاستعادة بيه هتشيل الأقسام الناقصة، فمش هنكمّل."); return; }
+  /* ملف قديم أو ناقص: بنكمّل بدل ما نرفض. الأقسام الناقصة بتفضل على الجهاز زي ما هي
+     (التطبيق مش بيمسحها) — فالتنبيه بيقول ده بصراحة ويطلب تأكيد. */
+  if(missing.length){
+    var __mw = await modal({
+      title:"الملف مش فيه بعض الأقسام",
+      note:"الملف ده مش فيه: "+missing.slice(0,6).join("، ")+".\nهنستعيد باقي الأقسام زي ما هي في الملف، والأقسام دي هتفضل على الجهاز زي ما هي دلوقتي — مش هتتمسح.",
+      rows:missing.map(function(lbl){ return [lbl,"هيفضل زي ما هو على الجهاز","#fbbf24"] }),
+      buttons:[{label:"إلغاء",value:"cancel"},{label:"كمّل الاستعادة",value:"go",primary:true}]
+    });
+    if(__mw.value!=="go")return;
+  }
 
   var cur=currentPayload();
   var rows=[];

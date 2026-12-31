@@ -37690,12 +37690,23 @@ function Eb({
             return [];
           }
         })(),
+        /* أنواع الحيوانات قسم إلزامي في الاستعادة (ARR في ui/restore.js) — لازم يتكتب في الملف
+           من مصدره الحقيقي وإلا النسخة اللي التطبيق بينزّلها ترفضها الاستعادة نفسها */
+        __ps = (function () {
+          try {
+            var v = JSON.parse(localStorage.getItem("vetora_pet_species_v1") || "[]");
+            return Array.isArray(v) ? v : [];
+          } catch (e) {
+            return [];
+          }
+        })(),
         $ = new Blob(
           [
             JSON.stringify(
               Object.assign({}, c, {
                 movements: __mv,
                 auditArchive: __aa,
+                petSpecies: __ps,
                 /* when this file was made. A restore compares the cloud against this moment, not
                    against the moment the owner got round to restoring, so work recorded after the
                    backup can never be replaced without him being told. */

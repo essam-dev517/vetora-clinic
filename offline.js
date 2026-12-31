@@ -2960,12 +2960,18 @@
       restoring = true;
       setTimeout(function () { restoring = false; }, 20000);
       var next = {};
+      /* قسم مش موجود في الملف: القسم اللي على الجهاز يفضل زي ما هو — الاستعادة بملف قديم
+         ما تمسحش حاجة موجودة، بتنقّص بس. (قبل كده كان بيتحوّل لقائمة فاضية = مسح صامت) */
       for (var i = 0; i < ARRAYS.length; i++) {
-        next[ARRAYS[i]] = Array.isArray(payload[ARRAYS[i]]) ? payload[ARRAYS[i]] : [];
+        if (Array.isArray(payload[ARRAYS[i]])) next[ARRAYS[i]] = payload[ARRAYS[i]];
+        else if (__before && Array.isArray(__before[ARRAYS[i]])) next[ARRAYS[i]] = __before[ARRAYS[i]];
+        else next[ARRAYS[i]] = [];
       }
       for (var j = 0; j < OBJS.length; j++) {
         var ov = payload[OBJS[j]];
-        next[OBJS[j]] = (ov && typeof ov === 'object' && !Array.isArray(ov)) ? ov : null;
+        if (ov && typeof ov === 'object' && !Array.isArray(ov)) next[OBJS[j]] = ov;
+        else if (__before && __before[OBJS[j]] && typeof __before[OBJS[j]] === 'object') next[OBJS[j]] = __before[OBJS[j]];
+        else next[OBJS[j]] = null;
       }
       var row = __offlineRestore ? null : await fetchRemote();
       /* a restore must not throw away the backups this device already holds: the copy taken
