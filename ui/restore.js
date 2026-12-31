@@ -859,7 +859,57 @@ function storageBanner(){
 }
 try{window.addEventListener("vetora-storage-error",function(){try{storageBanner()}catch(e){}})}catch(e){}
 
-function migrateVisits(){
+function visitMigDone(){try{return !!localStorage.getItem("vetora_visit_invoice_mig_v1")}catch(e){return false}}
+function visitMigDeclined(){try{return !!localStorage.getItem("vetora_visit_invoice_mig_declined_v1")}catch(e){return false}}
+/* خطة الترحيل من غير أي كتابة: كام زيارة عليها متبقي وملهاش فاتورة، وبكام — نفس شروط الترحيل بالحرف */
+function visitMigPlan(){
+  try{
+    var clients=readJSON(LS.clients,[]),sales0=readJSON(LS.sales,[]);
+    if(!Array.isArray(sales0))sales0=[];
+    if(!Array.isArray(clients)||!clients.length)return {count:0,remaining:0};
+    var num=function(n){var x=Number(n||0);return isFinite(x)?x:0};
+    var haveVisit={},haveId={};
+    for(var i=0;i<sales0.length;i++){var s0=sales0[i];if(!s0)continue;if(s0.id)haveId[s0.id]=s0;if(s0.visitId)haveVisit[s0.visitId]=1}
+    function loose(cl,vi,cost,paid){
+      for(var j=0;j<sales0.length;j++){
+        var s2=sales0[j];
+        if(!s2||s2.visitId)continue;
+        if(String(s2.clientId||"")!==String(cl.id||""))continue;
+        if(String(s2.date||"")!==String(vi.date||""))continue;
+        if(Math.abs(num(s2.total)-cost)>.01)continue;
+        if(Math.abs(num(s2.paid)-paid)>.01)continue;
+        return s2;
+      }
+      return null;
+    }
+    var count=0,remaining=0;
+    for(var c=0;c<clients.length;c++){
+      var cl=clients[c],vs=(cl&&Array.isArray(cl.visits))?cl.visits:[];
+      for(var v=0;v<vs.length;v++){
+        var vi=vs[v];
+        if(!vi)continue;
+        var rem=num(vi.remainingAmount);
+        if(!(rem>0))continue;
+        if(haveVisit[vi.id])continue;
+        var cost=num(vi.serviceCost),paid=num(vi.paidAmount); if(paid<0)paid=0;
+        if(!(cost>0))cost=Number((rem+paid).toFixed(2));
+        if(loose(cl,vi,cost,paid))continue;
+        var tSale=vi.testsSaleId?haveId[vi.testsSaleId]:null;
+        var tAmt=tSale?num(tSale.total):0;
+        var adjRem=rem;
+        if(tAmt>0){
+          var adjCost=Number((cost-tAmt).toFixed(2));
+          adjRem=Number((rem-tAmt).toFixed(2));
+          if(!(adjCost>0)&&!(adjRem>0))continue;
+        }
+        count++; remaining=Number((remaining+adjRem).toFixed(2));
+      }
+    }
+    return {count:count,remaining:remaining};
+  }catch(e){return {count:0,remaining:0,error:String(e&&e.message?e.message:e)}}
+}
+/* الترحيل نفسه (نفس الكود بالحرف) — بيتشغّل بس بموافقة صاحب العيادة أو من الزرار في الإعدادات */
+function runVisitMigration(){
   try{
     if(localStorage.getItem("vetora_visit_invoice_mig_v1"))return {created:0,skipped:0,done:!0};
     var clients=readJSON(LS.clients,[]);
@@ -932,6 +982,153 @@ function migrateVisits(){
     return {created:created,skipped:skipped};
   }catch(e){return {error:String(e&&e.message?e.message:e)}}
 }
+
+/* الحارس: مفيش أي فاتورة بتتولد لوحده. لو فيه زيارات قديمة، بنسأل صاحب العيادة الأول. */
+function migrateVisits(){
+  try{
+    if(visitMigDone())return {created:0,skipped:0,done:!0};
+    if(visitMigDeclined())return {created:0,skipped:0,declined:!0};
+    var p=visitMigPlan();
+    if(!p||!p.count){try{localStorage.setItem("vetora_visit_invoice_mig_v1","1")}catch(e){};return {created:0,skipped:0,none:!0}}
+    return {asked:true,count:p.count,remaining:p.remaining};
+  }catch(e){return {error:String(e&&e.message?e.message:e)}}
+}
+/* الواجهة: سؤال واضح قبل الترحيل + زرار في الإعدادات. مفيش أي فاتورة بتتولد من غير موافقة صاحب العيادة. */
+var MIG_DECLINED = "vetora_visit_invoice_mig_declined_v1";
+function arNum(n){
+  var x = Number(n || 0);
+  if(!isFinite(x)) x = 0;
+  var s = (Math.round(x * 100) / 100).toFixed(2).replace(/\.00$/, "");
+  var p = s.split(".");
+  p[0] = p[0].replace(/\B(?=(\d{3})+(?!\d))/g, "\u066C");
+  return p.join(".").replace(/[0-9]/g, function(d){ return "\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669"[Number(d)] });
+}
+function migIsOwner(){
+  try { return !!(window.__vetoraMode && window.__vetoraMode.isOwner && window.__vetoraMode.isOwner()) } catch (e) { return false }
+}
+function migToast(msg, bad){
+  try {
+    var old = document.getElementById("vt-mig-toast");
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var t = document.createElement("div");
+    t.id = "vt-mig-toast";
+    t.setAttribute("dir", "rtl");
+    t.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);width:min(620px,93vw);bottom:26px;z-index:100020;background:" + (bad ? "rgba(127,29,29,.97)" : "rgba(6,24,56,.97)") + ";border:1px solid " + (bad ? "rgba(251,113,133,.6)" : "rgba(0,163,255,.5)") + ";color:#fff;border-radius:14px;padding:11px 15px;font:800 12px/1.8 system-ui;text-align:center;box-shadow:0 12px 30px rgba(0,0,0,.5)";
+    t.textContent = msg;
+    document.body.appendChild(t);
+    setTimeout(function(){ try { if (t.parentNode) t.parentNode.removeChild(t) } catch (e) {} }, 7000);
+  } catch (e) {}
+}
+/* صياغة عربية سليمة للعدد (١ زيارة / ٢ زيارتين / ٣ زيارات / ٥٦ زيارة) */
+function migQuestion(count, remaining){
+  var n = Number(count || 0), many = n >= 3 && n <= 10;
+  var word = n === 1 ? "زيارة واحدة قديمة" : n === 2 ? "زيارتين قديمتين" : (many ? arNum(n) + " زيارات قديمة" : arNum(n) + " زيارة قديمة");
+  var on = n >= 2 ? "عليهم" : "عليها";
+  var noInv = n >= 2 ? "وملهمش فواتير" : "وملهاش فواتير";
+  var ask = n === 1 ? "نعملها فاتورة؟" : "نعملهم فواتير؟";
+  return "فيه " + word + " " + on + " متبقي " + arNum(remaining) + " ج.م " + noInv + ". " + ask;
+}
+function migDialog(p, opts){
+  try {
+    var old = document.getElementById("vt-mig-dlg");
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var ov = document.createElement("div");
+    ov.id = "vt-mig-dlg";
+    ov.setAttribute("dir", "rtl");
+    ov.style.cssText = "position:fixed;inset:0;z-index:100015;background:rgba(2,10,25,.72);display:flex;align-items:center;justify-content:center;padding:16px";
+    var card = document.createElement("div");
+    card.style.cssText = "width:min(560px,94vw);background:#061838;border:1px solid rgba(0,163,255,.45);border-radius:18px;padding:20px;color:#fff;box-shadow:0 18px 50px rgba(0,0,0,.55)";
+    var h = document.createElement("div");
+    h.style.cssText = "font:900 15px/1.9 system-ui;color:#fff";
+    h.setAttribute("data-testid", "mig-question");
+    h.textContent = migQuestion(p.count, p.remaining);
+    card.appendChild(h);
+    var sub = document.createElement("div");
+    sub.style.cssText = "font:700 11.5px/1.9 system-ui;color:#94B8E8;margin-top:8px";
+    sub.textContent = "دي زيارات قديمة من قبل ما الفواتير التلقائية تتضاف. مش بنعمل أي فاتورة غير لما توافق، وبناخد نسخة أمان قبلها، والزيارات الجديدة مش بتتأثر.";
+    card.appendChild(sub);
+    var row = document.createElement("div");
+    row.style.cssText = "display:flex;gap:10px;margin-top:16px;flex-wrap:wrap";
+    var yes = document.createElement("button");
+    yes.setAttribute("data-testid", "mig-do");
+    yes.style.cssText = "flex:1;min-width:130px;padding:11px 14px;border-radius:12px;border:0;background:#0077FF;color:#fff;font:900 13px system-ui;cursor:pointer";
+    yes.textContent = "اعملهم";
+    var no = document.createElement("button");
+    no.setAttribute("data-testid", "mig-later");
+    no.style.cssText = "flex:1;min-width:130px;padding:11px 14px;border-radius:12px;border:1px solid #1E498A;background:transparent;color:#94B8E8;font:900 13px system-ui;cursor:pointer";
+    no.textContent = "مش دلوقتي";
+    yes.onclick = function(){
+      try { if (ov.parentNode) ov.parentNode.removeChild(ov) } catch (e) {}
+      try { localStorage.removeItem(MIG_DECLINED) } catch (e) {}
+      var r = runVisitMigration();
+      var n = r && r.created ? r.created : 0;
+      if (n > 0) migToast("اتعملت " + arNum(n) + " فاتورة للزيارات القديمة. النسخة اللي قبلها محفوظة في النسخ التلقائية.", false);
+      else migToast("مفيش فواتير اتعملت — الزيارات دي اتظبطت خلاص.", false);
+      if (opts && opts.onDone) { try { opts.onDone(r) } catch (e) {} }
+    };
+    no.onclick = function(){
+      try { if (ov.parentNode) ov.parentNode.removeChild(ov) } catch (e) {}
+      try { localStorage.setItem(MIG_DECLINED, "1") } catch (e) {}
+      migToast("تمام — مش هنسأل تاني لوحده. تقدر تشغّل الترحيل من الإعدادات وقت ما تحب.", false);
+      if (opts && opts.onDone) { try { opts.onDone(null) } catch (e) {} }
+    };
+    row.appendChild(yes); row.appendChild(no);
+    card.appendChild(row);
+    ov.appendChild(card);
+    document.body.appendChild(ov);
+    return true;
+  } catch (e) { return false }
+}
+function askVisitMigration(){
+  try {
+    if (visitMigDone() || visitMigDeclined()) return;
+    if (!migIsOwner()) return;
+    if (document.getElementById("vt-mig-dlg")) return;
+    var p = visitMigPlan();
+    if (!p || !p.count) { try { localStorage.setItem("vetora_visit_invoice_mig_v1", "1") } catch (e) {} return }
+    migDialog(p);
+  } catch (e) {}
+}
+/* زرار في الإعدادات (وضع المالك) — يشتغل الترحيل وقت ما صاحب العيادة يحب */
+function migSettingsMount(){
+  try {
+    if (!migIsOwner()) { var o = document.getElementById("vt-mig-settings"); if (o && o.parentNode) o.parentNode.removeChild(o); return }
+    if (document.getElementById("vt-mig-settings")) return;
+    var hs = [].slice.call(document.querySelectorAll("h2,h3"));
+    var h = null;
+    for (var i = 0; i < hs.length; i++) if (/المزامنة السحابية للأجهزة والأمان/.test(hs[i].textContent || "")) { h = hs[i]; break }
+    if (!h) return;
+    var card = h.closest && h.closest(".vetora-card") || h.parentElement;
+    if (!card || !card.parentElement) return;
+    var box = document.createElement("div");
+    box.id = "vt-mig-settings";
+    box.setAttribute("dir", "rtl");
+    box.style.cssText = "background:#061838;border:1px solid rgba(0,163,255,.35);border-radius:16px;padding:14px;margin:12px 0;color:#fff";
+    var t = document.createElement("div");
+    t.style.cssText = "font:900 14px system-ui";
+    t.textContent = "ترحيل فواتير الزيارات القديمة";
+    var d = document.createElement("div");
+    d.style.cssText = "font:700 11px/1.8 system-ui;color:#94B8E8;margin:6px 0 10px";
+    d.textContent = "الزيارات القديمة اللي عليها متبقي وملهاش فاتورة. الترحيل بياخد نسخة أمان الأول وبيسجّل سطر في الرقابة، والزيارات الجديدة مش بتتأثر.";
+    var b = document.createElement("button");
+    b.id = "vt-mig-run";
+    b.setAttribute("data-testid", "mig-settings-run");
+    b.style.cssText = "padding:9px 16px;border-radius:11px;border:0;background:#0077FF;color:#fff;font:900 12px system-ui;cursor:pointer";
+    b.textContent = "شغّل الترحيل";
+    b.onclick = function(){
+      var p = visitMigPlan();
+      if (!p || !p.count) { migToast("مفيش زيارات قديمة عليها متبقي — كله متفوتر خلاص.", false); return }
+      migDialog(p, { onDone: function(){ try { migSettingsMount() } catch (e) {} } });
+    };
+    box.appendChild(t); box.appendChild(d); box.appendChild(b);
+    card.parentElement.insertBefore(box, card.nextSibling || null);
+  } catch (e) {}
+}
+function migTick(){ try { askVisitMigration(); migSettingsMount() } catch (e) {} }
+try { window.addEventListener("vetora-mode-changed", migTick) } catch (e) {}
+try { setInterval(migTick, 2000) } catch (e) {}
+
+try{migTick()}catch(e){}
 
 function migrateVisitPetIds(){
   try{
