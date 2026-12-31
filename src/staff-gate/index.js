@@ -2,7 +2,7 @@
 /* the gate: no code, no opening cash, no work. Owner mode is a PIN session on top. */
 var S=window.__vetoraStaff,M=window.__vetoraMode,P=window.VetoraPin;
 /* نسخة الواجهة اللي شغالة دلوقتي. بتتطابق مع CACHE في sw.js — والاختبار بيفشل لو اختلفوا. */
-var APP_VER="v188";
+var APP_VER="v189";
 if(!S||!M||!P)return;
 function rd(k,d){try{var v=JSON.parse(localStorage.getItem(k)||"null");return v==null?d:v}catch(e){return d}}
 function wr(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
@@ -113,6 +113,26 @@ function deepLines(off){
     (d.otherKeys||[]).slice(0,3).forEach(function(x){
       out+="<div style='color:#fbbf24'>مفتاح تاني فيه فواتير: "+String(x.k).replace("vetora_","")+" · "+x.count+" · "+x.kb+"ك</div>";
     });
+  }catch(e){}
+  return out;
+}
+/* تدقيق الفلوس: النسخة الأصلية مقابل اللي على الجهاز — قراءة فقط */
+function moneyAuditLines(off){
+  var out="";
+  try{
+    var a=off.shiftMoneyAuditState?off.shiftMoneyAuditState():null; if(!a||a.state==="idle") return "";
+    if(a.state!=="ok"){
+      out+="<div style='color:#fbbf24'>تدقيق الفلوس: "+(a.state==="no-safety-copy"?"مفيش نسخة أمان في IndexedDB":a.state)+"</div>";
+      return out;
+    }
+    out+="<div style='color:#9ec5ff'>تدقيق الفلوس: "+a.original+" سجل أصلي · "+a.present+" موجود · "+a.missing.length+" ناقص · "+a.diffs.length+" فرق</div>";
+    (a.missing||[]).slice(0,6).forEach(function(m){
+      out+="<div style='color:#fb7185'>ناقص: "+(m.id||"?")+" · "+(m.date||"?")+" · فتح "+(m.openingCash==null?"?":m.openingCash)+" · فعلي "+(m.actualCash==null?"?":m.actualCash)+" · متوقع "+(m.expectedCash==null?"?":m.expectedCash)+"</div>";
+    });
+    (a.diffs||[]).slice(0,6).forEach(function(x){
+      out+="<div style='color:#fbbf24'>فرق: "+(x.id||"?")+" · "+x.field+" كان "+x.was+" بقى "+x.now+"</div>";
+    });
+    out+="<div style='color:#7fa6d6'>الأصل "+Math.round((a.safetyBytes||0)/1024)+" كيلو · الحالي "+Math.round((a.currentBytes||0)/1024)+" كيلو</div>";
   }catch(e){}
   return out;
 }
@@ -228,7 +248,7 @@ function vitals(){
         "<div>الدمج: "+(mg?String(mg.why||"?"):"ما اشتغلش")+"</div>"+
         "<div>المزامنة: "+st+" · خطأ: "+(er?String(er).slice(0,90):"—")+"</div>"+
         "<div>التخزين: "+used+" · كتابة الوردية: "+wrOk+"</div>"+
-        stLines(off)+salesLines(off)+probeLines(off)+deepLines(off)+salvageLines(off)+shiftLines(off);
+        stLines(off)+salesLines(off)+probeLines(off)+deepLines(off)+salvageLines(off)+shiftLines(off)+moneyAuditLines(off);
     }catch(e){}
   };
   paint(null);
@@ -315,8 +335,12 @@ function cashGate(stale){
       if(!isFinite(v)||v<0){err.textContent="اكتب رقم صحيح";return}
       var sh=rd("vetora_shift_v5",{})||{};
       var hist=Array.isArray(sh.history)?sh.history.slice():[];
+      /* تنضيف وقائي: أي سجل جوّه الهيستوري ما يشيلش history */
+      hist=hist.map(function(e){ if(e&&typeof e==="object"&&e.history!==undefined){ var c={}; for(var kk in e){ if(Object.prototype.hasOwnProperty.call(e,kk)&&kk!=="history") c[kk]=e[kk] } return c } return e });
       if(stale){
         var closed={};for(var k in stale){if(Object.prototype.hasOwnProperty.call(stale,k))closed[k]=stale[k]}
+        /* سجل التقفيل ما يشيلش history جوّاه: ده اللي بنى الشجرة المتداخلة اللي وصلت ٤.٤ ميجا */
+        try{delete closed.history}catch(e){}
         /* a day closed here has to carry the same reconciliation the dashboard close writes:
            the expected cash of the shift window, the counted cash, and the gap. Without it the
            closing log showed «المتوقع: ٠» and «مظبوط ✓» for every day closed from this gate. */

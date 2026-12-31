@@ -57,6 +57,7 @@ const evalRetry = async (fn) => { for (let i = 0; i < 6; i++) { try { return awa
 await p.goto('http://127.0.0.1:' + PORT + '/index.html', { waitUntil: 'domcontentloaded' });
 await settle(20000); await sleep(6000);
 
+await evalRetry(async () => { await window.__vetoraOffline.shiftSafetyCopy(); await window.__vetoraOffline.shiftRepair(); return true });
 const d = await evalRetry(() => { const raw0 = localStorage.getItem('vetora_shift_v5'); const q = window.__vetoraOffline.shiftDrill(); return { q, unchanged: localStorage.getItem('vetora_shift_v5') === raw0, rawLen: raw0.length }; });
 check('١. الحفر: النوع object وخامه كبير وhistory أكبر حقل', d.q.type === 'object' && d.q.rawLen > 180000 && d.q.top.length > 0 && d.q.top[0].k === 'history', { type: d.q.type, rawKB: Math.round(d.q.rawLen / 1024), top: d.q.top.slice(0, 3) });
 /* v188 بيصلّح الملف المتداخل على الإقلاع، فالحفر بيلاقي القائمة بعد الفرد */

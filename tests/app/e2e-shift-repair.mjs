@@ -63,8 +63,10 @@ const evalRetry = async (fn) => { for (let i = 0; i < 6; i++) { try { return awa
 await p.goto('http://127.0.0.1:' + PORT + '/index.html', { waitUntil: 'domcontentloaded' });
 await settle(20000); await sleep(9000);
 
-/* ١. التصليح اللي اشتغل لوحده على الإقلاع */
-const auto = await evalRetry(() => {
+/* ١. التصليح (v189 مش بيشتغل لوحده — بنندهه صراحة زي ما المستخدم/الأداة بتعمله) */
+const auto = await evalRetry(async () => {
+  await window.__vetoraOffline.shiftSafetyCopy();
+  await window.__vetoraOffline.shiftRepair();
   const raw = localStorage.getItem('vetora_shift_v5') || '';
   const sh = JSON.parse(raw);
   const kids = (sh.history || []).filter((e) => e && e.history).length;

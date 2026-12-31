@@ -1131,6 +1131,84 @@
     return __repair;
   }
 
+
+  /* ================= v189: تدقيق الفلوس (قراءة فقط) =================
+     بيقارن النسخة الأصلية المتشققة (shift-safety-v187) بعد فردها في الذاكرة، باللي على الجهاز
+     دلوقتي: كام سجل فريد كان، وكام موجود، وكام ناقص، وأي حقل فلوس اختلف. مفيش أي كتابة. */
+  var MONEY_FIELDS = ['openingCash', 'actualCash', 'expectedCash', 'salesTotal', 'total', 'paid', 'remaining', 'diff', 'cash', 'debts'];
+  function __flatHistory(shiftObj) {
+    var seen = {}, flat = [], before = 0, dup = 0, depthMax = 0, nested = 0;
+    var keyOf = function (e) {
+      if (e && e.id != null && String(e.id) !== '') return 'id:' + String(e.id);
+      if (e && (e.date != null || e.closedAt != null || e.actualCash != null)) return 'k:' + String(e.date || '') + '|' + String(e.closedAt || '') + '|' + String(e.actualCash == null ? '' : e.actualCash);
+      try { return 'h:' + fnv1a(JSON.stringify(e)) } catch (e2) { return 'h:?' }
+    };
+    var walk = function (arr, depth) {
+      if (!Array.isArray(arr) || depth > 64) return;
+      if (depth > depthMax) depthMax = depth;
+      for (var i = 0; i < arr.length; i++) {
+        var e = arr[i];
+        if (!e || typeof e !== 'object') continue;
+        before++;
+        var kids = Array.isArray(e.history) ? e.history : null;
+        if (kids) nested++;
+        var k = keyOf(e);
+        if (!seen[k]) { seen[k] = 1; flat.push({ key: k, rec: stripNestedHistory(e) }) } else dup++;
+        if (kids) walk(kids, depth + 1);
+      }
+    };
+    walk(shiftObj && shiftObj.history, 0);
+    return { flat: flat, before: before, dup: dup, depthMax: depthMax, nested: nested, keyOf: keyOf };
+  }
+  function __moneyOf(rec) {
+    var out = {};
+    for (var i = 0; i < MONEY_FIELDS.length; i++) {
+      var f = MONEY_FIELDS[i];
+      if (rec && Object.prototype.hasOwnProperty.call(rec, f)) out[f] = rec[f];
+    }
+    return out;
+  }
+  var __moneyAudit = { state: 'idle' };
+  function shiftMoneyAuditState() { return __moneyAudit; }
+  async function shiftMoneyAudit() {
+    var res = { state: 'idle', original: 0, present: 0, missing: [], diffs: [], safetyBytes: 0, currentBytes: 0, checkedAt: null };
+    var curRaw = null;
+    try { curRaw = localStorage.getItem(LS.shift) } catch (e) {}
+    if (curRaw == null) { __moneyAudit = { state: 'no-current' }; return __moneyAudit }
+    res.currentBytes = curRaw.length;
+    var safe = null;
+    try { safe = await idbGet('shift-safety-v187') } catch (e) { safe = null }
+    if (typeof safe !== 'string' || !safe.length) { __moneyAudit = { state: 'no-safety-copy' }; return __moneyAudit }
+    res.safetyBytes = safe.length;
+    var origShift = null, curShift = null;
+    try { origShift = JSON.parse(safe) } catch (e) { __moneyAudit = { state: 'safety-unparsable' }; return __moneyAudit }
+    try { curShift = JSON.parse(curRaw) } catch (e) { __moneyAudit = { state: 'current-unparsable' }; return __moneyAudit }
+    var orig = __flatHistory(origShift), cur = __flatHistory(curShift);
+    res.original = orig.flat.length;
+    res.present = cur.flat.length;
+    var curByKey = {};
+    for (var i = 0; i < cur.flat.length; i++) curByKey[cur.flat[i].key] = cur.flat[i].rec;
+    var missing = [], diffs = [];
+    for (var j = 0; j < orig.flat.length; j++) {
+      var o = orig.flat[j], r = o.rec, now = curByKey[o.key];
+      if (!now) {
+        missing.push({ id: r.id != null ? r.id : null, date: r.date || null, openingCash: r.openingCash, actualCash: r.actualCash, expectedCash: r.expectedCash });
+        continue;
+      }
+      var mo = __moneyOf(r), mn = __moneyOf(now);
+      for (var f in mo) {
+        if (!Object.prototype.hasOwnProperty.call(mo, f)) continue;
+        if (String(mo[f]) !== String(mn[f])) diffs.push({ id: r.id != null ? r.id : null, date: r.date || null, field: f, was: mo[f], now: mn[f] });
+      }
+    }
+    res.missing = missing;
+    res.diffs = diffs;
+    res.checkedAt = new Date().toISOString();
+    res.state = 'ok';
+    __moneyAudit = res;
+    return res;
+  }
+
   function shiftDrill() {
     var out = { rawLen: 0, type: 'missing', top: [], history: null, biggest: null, parseErr: '' };
     var raw = null;
@@ -4488,12 +4566,10 @@
   /* v187 تشخيص بس: الضغط وإعادة محاولة النسخة السحابية متوقفين تمامًا.
      مفيش أي كتابة على localStorage في البناء ده — الكتابة الوحيدة نسخة الأمان في IndexedDB. */
 
+  /* v189: قراءة فقط. لا نسخة أمان جديدة ولا تصليح تلقائي — الكتابة الوحيدة في التاريخ كانت
+     في v187/v188، والنسخة الأصلية موجودة في IndexedDB من ساعتها. التدقيق بيقرا ويطبع. */
   setTimeout(function () {
-    try {
-      shiftSafetyCopy().then(function () {
-        try { shiftRepair().then(function (r) { try { window.__vetoraShiftRepair = r } catch (e) {} }, function () {}); } catch (e) {}
-      }, function () {});
-    } catch (e) {}
+    try { shiftMoneyAudit().then(function (r) { try { window.__vetoraShiftMoneyAudit = r } catch (e) {} }, function () {}); } catch (e) {}
   }, 3500);
 
   window.__vetoraAudit = {
@@ -4515,6 +4591,8 @@
     salesSalvage: salesSalvage,
     shiftDrill: shiftDrill,
     shiftRepair: shiftRepair,
+    shiftMoneyAudit: shiftMoneyAudit,
+    shiftMoneyAuditState: shiftMoneyAuditState,
     unionHistory: unionShiftHistory,
     shiftRepairState: shiftRepairState,
     shiftSafetyCopy: shiftSafetyCopy,
