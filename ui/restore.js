@@ -995,6 +995,8 @@ function migrateVisits(){
 }
 /* الواجهة: سؤال واضح قبل الترحيل + زرار في الإعدادات. مفيش أي فاتورة بتتولد من غير موافقة صاحب العيادة. */
 var MIG_DECLINED = "vetora_visit_invoice_mig_declined_v1";
+/* اتجاوب في الجلسة دي؟ (استعادة نسخة بتمسح الأعلام، ومش عايزين نسأل تاني في نفس الفتحة) */
+var MIG_ANSWERED = false;
 function arNum(n){
   var x = Number(n || 0);
   if(!isFinite(x)) x = 0;
@@ -1058,6 +1060,7 @@ function migDialog(p, opts){
     no.style.cssText = "flex:1;min-width:130px;padding:11px 14px;border-radius:12px;border:1px solid #1E498A;background:transparent;color:#94B8E8;font:900 13px system-ui;cursor:pointer";
     no.textContent = "مش دلوقتي";
     yes.onclick = function(){
+      MIG_ANSWERED = true;
       try { if (ov.parentNode) ov.parentNode.removeChild(ov) } catch (e) {}
       try { localStorage.removeItem(MIG_DECLINED) } catch (e) {}
       var r = runVisitMigration();
@@ -1067,6 +1070,7 @@ function migDialog(p, opts){
       if (opts && opts.onDone) { try { opts.onDone(r) } catch (e) {} }
     };
     no.onclick = function(){
+      MIG_ANSWERED = true;
       try { if (ov.parentNode) ov.parentNode.removeChild(ov) } catch (e) {}
       try { localStorage.setItem(MIG_DECLINED, "1") } catch (e) {}
       migToast("تمام — مش هنسأل تاني لوحده. تقدر تشغّل الترحيل من الإعدادات وقت ما تحب.", false);
@@ -1081,6 +1085,7 @@ function migDialog(p, opts){
 }
 function askVisitMigration(){
   try {
+    if (MIG_ANSWERED) return;
     if (visitMigDone() || visitMigDeclined()) return;
     if (!migIsOwner()) return;
     if (document.getElementById("vt-mig-dlg")) return;

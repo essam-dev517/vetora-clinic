@@ -34,7 +34,18 @@ const p = await br.newPage();
 const errs = []; p.on('pageerror', (e) => errs.push(String(e).slice(0, 180)));
 p.on('dialog', async (d) => { try { await d.accept(d.type() === 'prompt' ? '482193' : undefined) } catch (e) {} });
 await seedLocalStorage(p, data);
+const dismissMig = async () => {
+  /* سؤال ترحيل الزيارات القديمة ممكن يرجع بعد الاستعادة (البيانات رجعت لإصدار أقدم) — بنقوله «مش دلوقتي» */
+  for (let i = 0; i < 4; i++) {
+    const open = await p.evaluate(() => !!document.getElementById('vt-mig-dlg'));
+    if (!open) return false;
+    await p.evaluate(() => { const b = document.querySelector('[data-testid="mig-later"]'); if (b) b.click() });
+    await sleep(800);
+  }
+  return true;
+};
 const openSettings = async () => {
+  await dismissMig();
   const unlock = async () => {
     await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /افتح بكلمة المرور/.test(x.innerText || '')); if (b) b.click() });
     await sleep(1500);
@@ -70,7 +81,30 @@ const openSettings = async () => {
   }
   return p.evaluate(() => !!document.querySelector('input[type="file"]'));
 };
-const counts = () => p.evaluate(() => ({
+/* الاستعادة بتعمل reload بنفسها، فقراءة الصفحة في النص بترمي «Execution context destroyed».
+   settle() بيستنى مستند مستقر، وevalRetry بيعيد المحاولة بدل ما يسقط الاختبار. */
+const settle = async (ms) => {
+  const t0 = Date.now();
+  const limit = ms || 15000;
+  while (Date.now() - t0 < limit) {
+    try {
+      const ok = await p.evaluate(() => document.readyState === 'complete' && !!document.getElementById('root') && document.getElementById('root').children.length > 0);
+      if (ok) { await sleep(900); const ok2 = await p.evaluate(() => !!document.getElementById('root') && document.getElementById('root').children.length > 0); if (ok2) return true }
+    } catch (e) {}
+    await sleep(600);
+  }
+  return false;
+};
+const evalRetry = async (fn, arg) => {
+  for (let i = 0; i < 6; i++) {
+    try { return await p.evaluate(fn, arg) } catch (e) {
+      if (!/Execution context|detached|Target closed|Navigat|Cannot find context/i.test(String((e && e.message) || e))) throw e;
+      await sleep(1500); await settle(8000);
+    }
+  }
+  throw new Error('page never settled after retries');
+};
+const counts = () => evalRetry(() => ({
   clients: (JSON.parse(localStorage.getItem('vetora_clients_v5') || '[]')).length,
   sales: (JSON.parse(localStorage.getItem('vetora_sales_v5') || '[]')).length,
   inventory: (JSON.parse(localStorage.getItem('vetora_inventory_v5') || '[]')).length,
@@ -85,7 +119,7 @@ try {
      عشان منزوّدش فواتير في نص اختبار النسخة الاحتياطية (الأرقام تفضل زي ما اتزرعت بالظبط). */
   const migDlg = await (async () => {
     let w = 0;
-    while (w < 8000) {
+    while (w < 3000) {
       const t = await p.evaluate(() => { const d = document.getElementById('vt-mig-dlg'); return d ? (d.innerText || '').replace(/\s+/g, ' ').slice(0, 100) : null });
       if (t) {
         await p.evaluate(() => { const b = document.querySelector('[data-testid="mig-later"]'); if (b) b.click() });
@@ -108,7 +142,7 @@ try {
     } catch (e) { return String(e && e.message || e).slice(0, 60) }
   });
   await p.reload({ waitUntil: 'domcontentloaded', timeout: 45000 });
-  await sleep(9500);
+  await sleep(7000);
   R.steps.pinSeeded = pinSeeded;
   /* وضع المالك */
   await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /افتح بكلمة المرور/.test(x.innerText || '')); if (b) b.click() });
@@ -208,18 +242,19 @@ try {
     }
     R.steps.restore.push({ step: 'confirm', clicked: step3 });
     /* الاستعادة بتحفظ وبتعمل reload — بنستنى ونقرا أكتر من مرة */
-    await sleep(6000);
+    await sleep(4000);
     R.steps.midRestore = await counts();
     /* الاستعادة بتحفظ في طبقة التخزين وبعدها الصفحة بتعمل reload — بنعمل التحميل بنفسنا ونقرا */
-    try { await p.reload({ waitUntil: 'domcontentloaded', timeout: 45000 }); await sleep(9500); } catch (e) {}
-    R.steps.quotaTest = await p.evaluate(() => {
+    try { await p.reload({ waitUntil: 'domcontentloaded', timeout: 45000 }); } catch (e) {}
+    await settle(13000);
+    R.steps.quotaTest = await evalRetry(() => {
       const used = (function () { let n = 0; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); n += (k || '').length + (localStorage.getItem(k) || '').length } return n })();
       let writeOk = null, err = '';
       try { localStorage.setItem('vt-quota-probe', 'x'.repeat(2200000)); writeOk = true } catch (e) { writeOk = false; err = String(e && e.name || e).slice(0, 40) }
       try { localStorage.removeItem('vt-quota-probe') } catch (e) {}
       return { used, writeOk, err };
     });
-    R.steps.afterConfirm = await p.evaluate(() => ({
+    R.steps.afterConfirm = await evalRetry(() => ({
       modal: (document.body.innerText || '').replace(/\n+/g, ' | ').slice(-260),
       hold: window.__vetoraRestoreHold || 0,
       hasOffline: !!(window.__vetoraOffline && typeof window.__vetoraOffline.replaceAll === 'function'),
@@ -281,9 +316,10 @@ try {
       await sleep(1200);
       s3 = await pressAny2(['ابدأ الاستعادة', 'رجّع الملف ده وأنا فاهم إن اللي بعده هيضيع', 'رجّع الملف ده وأنا فاهم إن التعديلات هترجع لإصدار أقدم']);
     }
-    try { await p.reload({ waitUntil: 'domcontentloaded', timeout: 45000 }); await sleep(9500); } catch (e) {}
+    try { await p.reload({ waitUntil: 'domcontentloaded', timeout: 45000 }); } catch (e) {}
+    await settle(13000);
     const afterOld = await counts();
-    const speciesAfter = await p.evaluate(() => (JSON.parse(localStorage.getItem('vetora_pet_species_v1') || '[]')).length);
+    const speciesAfter = await evalRetry(() => (JSON.parse(localStorage.getItem('vetora_pet_species_v1') || '[]')).length);
     check('٥. ملف قديم من غير petSpecies: عدّى بتنبيه، والبيانات رجعت وأنواع الحيوانات فضلت على الجهاز',
       !!s1 && !!s3 && afterOld.clients === beforeOld.clients && speciesAfter === speciesBefore && speciesAfter > 0,
       { settingsOpen, warned: /الملف مش فيه بعض الأقسام|كمّل الاستعادة/.test(warnText), warnText: warnText.slice(-120), steps: [s1, s2, s3], beforeOld, afterOld, speciesBefore, speciesAfter });
