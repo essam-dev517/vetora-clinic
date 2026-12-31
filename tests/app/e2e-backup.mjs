@@ -81,6 +81,23 @@ try {
   await p.goto(APP_URL, { waitUntil: 'domcontentloaded', timeout: 45000 });
   await fixtureCheck(p, R, 'e2e-backup');
   await sleep(9000);
+  /* سؤال ترحيل الزيارات القديمة: بيظهر لصاحب العيادة بعد فتح وضع المالك. هنا بنقول «مش دلوقتي»
+     عشان منزوّدش فواتير في نص اختبار النسخة الاحتياطية (الأرقام تفضل زي ما اتزرعت بالظبط). */
+  const migDlg = await (async () => {
+    let w = 0;
+    while (w < 8000) {
+      const t = await p.evaluate(() => { const d = document.getElementById('vt-mig-dlg'); return d ? (d.innerText || '').replace(/\s+/g, ' ').slice(0, 100) : null });
+      if (t) {
+        await p.evaluate(() => { const b = document.querySelector('[data-testid="mig-later"]'); if (b) b.click() });
+        await sleep(900);
+        return { asked: true, text: t };
+      }
+      await sleep(400); w += 400;
+    }
+    return { asked: false };
+  })();
+  R.migDlg = migDlg;
+
   /* كلمة مرور الإدارة لازم تتخزن كسجل مشفّر (VetoraPin) مش كنص — وإلا بوابة الاستعادة بترفض */
   const pinSeeded = await p.evaluate(async () => {
     try {
