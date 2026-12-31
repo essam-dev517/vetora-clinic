@@ -37,7 +37,8 @@ const CLOUD_PAYLOAD = {
 const br = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox'], defaultViewport: { width: 1400, height: 1000 } });
 const p = await br.newPage();
 const errs = []; p.on('pageerror', (e) => errs.push(String(e).slice(0, 140)));
-await p.evaluateOnNewDocument((TODAY, YDAY, STALE, CLOUD_PAYLOAD, PORT) => {
+const CLOUD_MODE = process.env.CLOUD_MODE === 'reject' ? 'reject' : 'accept';
+await p.evaluateOnNewDocument((TODAY, YDAY, STALE, CLOUD_PAYLOAD, PORT, CLOUD_MODE) => {
   const fresh = window.name !== 'vt-shiftloop';
   window.name = 'vt-shiftloop';
   if (fresh) {
@@ -60,6 +61,21 @@ await p.evaluateOnNewDocument((TODAY, YDAY, STALE, CLOUD_PAYLOAD, PORT) => {
   /* السحابة الوهمية بتتحفظ في sessionStorage عشان تفضل بعد الـreload */
   try { if (!sessionStorage.getItem('__cloud')) sessionStorage.setItem('__cloud', JSON.stringify({ payload: CLOUD_PAYLOAD, version: 5, writes: 0 })) } catch (e) {}
   }
+  /* سجل كتابات vetora_shift_v5 بستاك، بيفضل عبر الـreload */
+  try {
+    const origSet = localStorage.setItem.bind(localStorage);
+    localStorage.setItem = function (k, v) {
+      try { origSet(k, v) } catch (e) {}
+      try {
+        if (String(k) === 'vetora_shift_v5') {
+          const lg = JSON.parse(sessionStorage.getItem('__slog') || '[]');
+          lg.push({ t: Date.now(), doc: window.__doc || 0, val: String(v).slice(0, 90), st: String((new Error()).stack || '').split('\n').slice(1, 4).map((x) => x.trim().slice(0, 90)) });
+          sessionStorage.setItem('__slog', JSON.stringify(lg.slice(-14)));
+        }
+      } catch (e) {}
+    };
+    window.__doc = Date.now();
+  } catch (e) {}
   /* stub الشبكة بيتحط في كل مستند — ده اللي بيمثل السحابة */
   const orig = window.fetch;
   const loadCloud = () => { try { return JSON.parse(sessionStorage.getItem('__cloud') || '{}') } catch (e) { return { payload: {}, version: 1, writes: 0 } } };
@@ -73,6 +89,11 @@ await p.evaluateOnNewDocument((TODAY, YDAY, STALE, CLOUD_PAYLOAD, PORT) => {
       if (m === 'GET') {
         return Promise.resolve(new Response(JSON.stringify([{ payload: c.payload, updated_at: new Date().toISOString(), version: c.version, updated_by: 'other' }]), { status: 200, headers: { 'Content-Type': 'application/json' } }));
       }
+      if (CLOUD_MODE === 'reject') {
+        /* السحابة بترفض الكتابة: ده وضع العيادة اللي النت فيها مش واصل للكتابة */
+        try { const cc = loadCloud(); cc.rejects = Number(cc.rejects || 0) + 1; saveCloud(cc) } catch (e) {}
+        return Promise.resolve(new Response(JSON.stringify({ message: 'write rejected' }), { status: 500, headers: { 'Content-Type': 'application/json' } }));
+      }
       try {
         const b = JSON.parse((o && o.body) || '{}');
         if (b && b.payload) { c.payload = b.payload; c.version = Number(b.version || c.version + 1); c.writes = Number(c.writes || 0) + 1; saveCloud(c); }
@@ -81,7 +102,7 @@ await p.evaluateOnNewDocument((TODAY, YDAY, STALE, CLOUD_PAYLOAD, PORT) => {
     }
     return orig.apply(this, arguments);
   };
-}, TODAY, YDAY, STALE, CLOUD_PAYLOAD, PORT);
+}, TODAY, YDAY, STALE, CLOUD_PAYLOAD, PORT, CLOUD_MODE);
 
 /* التطبيق بيعمل reload بنفسه بعد التقفيل — بنستنى مستند مستقر ونعيد المحاولة */
 const settle = async (ms) => {
@@ -120,7 +141,13 @@ if (gateUp) {
   check('٢. الزرار قفل الوردية القديمة وفتح يوم جديد محليًا', !!afterClose && afterClose.isOpen === true && afterClose.date === TODAY && Number(afterClose.openingCash) === 750 && afterClose.hist0 && afterClose.hist0.date === YDAY && Number(afterClose.hist0.actualCash) === 750, { afterClose, TODAY });
   const cloudAfter = await cloudShift();
   const cloudWrites = await evalRetry(() => { try { return JSON.parse(sessionStorage.getItem('__cloud') || '{}').writes || 0 } catch (e) { return -1 } });
-  check('٣. السحابة استلمت التقفيل (صفها مابقاش فاتح الوردية القديمة)', !!cloudAfter && !(cloudAfter.isOpen === true && cloudAfter.date === YDAY), { cloudAfter, cloudWrites });
+  if (CLOUD_MODE === 'reject') {
+    const rejects = await evalRetry(() => { try { return JSON.parse(sessionStorage.getItem('__cloud') || '{}').rejects || 0 } catch (e) { return -1 } });
+    check('٣. السحابة رفضت الكتابة (الوضع الحقيقي) — والصف لسه شايف الوردية القديمة مفتوحة',
+      rejects > 0 && !!cloudAfter && cloudAfter.isOpen === true && cloudAfter.date === YDAY, { rejects, cloudAfter, cloudWrites });
+  } else {
+    check('٣. السحابة استلمت التقفيل (صفها مابقاش فاتح الوردية القديمة)', !!cloudAfter && !(cloudAfter.isOpen === true && cloudAfter.date === YDAY), { cloudAfter, cloudWrites });
+  }
 
   await p.evaluate(() => { try { location.reload() } catch (e) {} }).catch(() => {});
   await sleep(11000);
@@ -132,9 +159,10 @@ if (gateUp) {
     gateBack === false && !!afterReload && afterReload.isOpen === true && afterReload.date === TODAY && Number(afterReload.openingCash) === 750,
     { gateBack, headBack, afterReload });
   await p.screenshot({ path: SHOTS + '/shift-loop-after-reload.png' });
+
 }
 check('٥. مفيش أخطاء JS', errs.length === 0, errs.slice(0, 3));
 
-console.log(JSON.stringify({ pass: R.pass, checks: R.checks }));
+console.log(JSON.stringify({ pass: R.pass, mode: CLOUD_MODE, checks: R.checks }));
 await br.close(); srv.close();
 process.exit(R.pass ? 0 : 1);

@@ -1529,8 +1529,11 @@
           if (!sameShift(__h, rs)) continue;
           if (!__closedSame || Number(__h.closedAtMs || 0) > Number(__closedSame.closedAtMs || 0)) __closedSame = __h;
         }
-        if (__closedSame && ms && ms.isOpen && Number(ms.openedAtMs || 0) > Number(rs.openedAtMs || 0)) {
-          merged.shift = Object.assign({}, ms, { history: unionShiftHistory(unionShiftHistory(ms.history, rs.history), [__closedSame]) });
+        /* اللي بيكسب هو فتحة الجهاز نفسها (localShift) مش نتيجة الدمج: لو الكتابة للسحابة فشلت،
+         * الدمج بيرجّع صف السحابة القديم في ms، وساعتها المقارنة معاه كانت بتخلي السحابة تكسب. */
+        var __mine = (localShift && localShift.isOpen) ? localShift : (ms && ms.isOpen ? ms : null);
+        if (__closedSame && __mine && Number(__mine.openedAtMs || 0) > Number(rs.openedAtMs || 0)) {
+          merged.shift = Object.assign({}, __mine, { history: unionShiftHistory(unionShiftHistory(__mine.history, rs.history), [__closedSame]) });
           return merged;
         }
       } catch (eCS) {}
@@ -2745,7 +2748,11 @@
           try { merged = attachQty(merged, (await fetchRemote(BRANCH_SHARED)).payload); } catch (e2) {}
         }
       }
-      if (merged) merged = keepOpenShift(merged, row ? row.payload : null, local);
+      /* `local` اتقري في أول القراءة، وقراءة كانت في الطريق وقت التقفيل بترجع بعده: بناخد
+       * نسخة طازة من التخزين عشان التقفيل اللي حصل للتو ما يتلغيش بصف السحابة القديم. */
+      var __freshLocal = null;
+      try { __freshLocal = localPayload(); } catch (eFL) {}
+      if (merged) merged = keepOpenShift(merged, row ? row.payload : null, (__freshLocal && __freshLocal.shift) || local);
       var outRow = { payload: __emp ? pickKeys(merged || {}, SHARED_KEYS) : (merged || {}), updated_at: (row && row.updated_at) || new Date().toISOString() };
       var __rm2 = (row && row.__meta) || { devices: [], signout: null };
       var __lm2 = metaState();
@@ -2783,7 +2790,15 @@
               writeJSON(LS[ARRAYS[ci]], Array.isArray(merged[ARRAYS[ci]]) ? merged[ARRAYS[ci]] : []);
             }
             for (var oj = 0; oj < OBJS.length; oj++) {
-              writeJSON(LS[OBJS[oj]], merged[OBJS[oj]] == null ? null : merged[OBJS[oj]]);
+              var __obj = merged[OBJS[oj]] == null ? null : merged[OBJS[oj]];
+              /* فتحة أحدث على الجهاز ما تتكتبش فوقها فتحة أقدم جاية من السحابة */
+              if (OBJS[oj] === 'shift') {
+                try {
+                  var __ls2 = JSON.parse(localStorage.getItem(LS.shift) || 'null');
+                  if (__ls2 && __ls2.isOpen && __obj && __obj.isOpen && Number(__ls2.openedAtMs || 0) > Number(__obj.openedAtMs || 0)) __obj = __ls2;
+                } catch (eL2) {}
+              }
+              writeJSON(LS[OBJS[oj]], __obj);
             }
           }
           /* these rows are now on this device by the cloud's word, so a later save that drops
