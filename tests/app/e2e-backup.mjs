@@ -1,0 +1,145 @@
+/* E2E باك أب واستعادة على البيانات الكبيرة: نزّل نسخة، بوّظ البيانات، استرجع من نفس الملف،
+ * ونتأكد إن كل حاجة رجعت. مفيش أي كتابة على بيانات حقيقية.
+ *
+ *   REPO=/tmp/live-line node tests/app/e2e-backup.mjs
+ */
+import fs from 'node:fs';
+import { fixtureCheck } from './lib/fixture.mjs';
+import { buildBig, seedLocalStorage } from './lib/bigdata.mjs';
+const PUP = process.env.PUPPETEER_CORE || '/home/sandbox/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
+const puppeteer = (await import(PUP)).default;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const R = { checks: [], pass: true, steps: {} };
+const check = (n, ok, d) => { R.checks.push({ name: n, ok: !!ok, detail: d }); if (!ok) R.pass = false };
+
+const data = buildBig();
+const br = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox'], defaultViewport: { width: 1450, height: 1200 } });
+const p = await br.newPage();
+const errs = []; p.on('pageerror', (e) => errs.push(String(e).slice(0, 180)));
+p.on('dialog', async (d) => { try { await d.accept(d.type() === 'prompt' ? '482193' : undefined) } catch (e) {} });
+await seedLocalStorage(p, data);
+const counts = () => p.evaluate(() => ({
+  clients: (JSON.parse(localStorage.getItem('vetora_clients_v5') || '[]')).length,
+  sales: (JSON.parse(localStorage.getItem('vetora_sales_v5') || '[]')).length,
+  inventory: (JSON.parse(localStorage.getItem('vetora_inventory_v5') || '[]')).length,
+  expenses: (JSON.parse(localStorage.getItem('vetora_expenses_v5') || '[]')).length,
+}));
+
+try {
+  await p.goto(new URL('../../index.html', import.meta.url).href, { waitUntil: 'domcontentloaded', timeout: 45000 });
+  await fixtureCheck(p, R, 'e2e-backup');
+  await sleep(9000);
+  /* وضع المالك */
+  await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /افتح بكلمة المرور/.test(x.innerText || '')); if (b) b.click() });
+  await sleep(1300);
+  await p.evaluate(() => { const i = document.getElementById('vm-pin-in'); if (!i) return; const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; set.call(i, '482193'); i.dispatchEvent(new Event('input', { bubbles: true })); const g = document.getElementById('vm-pin-go'); if (g) g.click() });
+  await sleep(2500);
+  /* شاشة المزامنة والأمان */
+  await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /المزامنة السحابية والأمان/.test(x.innerText || '')); if (b) b.click() });
+  await sleep(1800);
+  /* شاشة الإعدادات محمية بكلمة مرور الإدارة — بنعدّيها زي المستخدم */
+  if (await p.evaluate(() => !!document.querySelector('input[type="password"]'))) {
+    await p.evaluate(() => { const i = document.querySelector('input[type="password"]'); const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; set.call(i, '482193'); i.dispatchEvent(new Event('input', { bubbles: true })) });
+    await sleep(300);
+    await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /تأكيد ودخول/.test(x.innerText || '')); if (b) b.click() });
+    await sleep(2500);
+  }
+  R.steps.screen = await p.evaluate(() => [...document.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().width > 2).map((b) => (b.innerText || '').trim().replace(/\s+/g, ' ').slice(0, 22)).filter(Boolean).slice(-30));
+
+  /* نلتقط محتوى ملف النسخة الاحتياطية */
+  await p.evaluate(() => {
+    window.__bk = null;
+    const orig = URL.createObjectURL;
+    URL.createObjectURL = function (blob) {
+      try { blob.text().then((t) => { window.__bk = { size: blob.size, text: t } }) } catch (e) {}
+      return orig.call(URL, blob);
+    };
+  });
+  const clicked = await p.evaluate(() => {
+    const b = [...document.querySelectorAll('button')].find((x) => /تحميل نسخة احتياطية/.test(x.innerText || ''));
+    if (!b) return false; b.click(); return true;
+  });
+  await sleep(3000);
+  const bk = await p.evaluate(() => window.__bk ? { size: window.__bk.size, text: window.__bk.text } : null);
+  let parsed = null;
+  try { parsed = bk ? JSON.parse(bk.text) : null } catch (e) { parsed = null }
+  const salesInFile = parsed ? JSON.stringify(parsed).match(/"invoiceNum"/g) : null;
+  check('١. «تحميل نسخة احتياطية» نزّل ملف JSON سليم فيه البيانات الكبيرة',
+    clicked && !!parsed && !!salesInFile && salesInFile.length >= data.sales.length, { clicked, size: bk && bk.size, invoicesInFile: salesInFile && salesInFile.length });
+
+  if (bk) {
+    const file = '/tmp/vetora-e2e-backup.json';
+    fs.writeFileSync(file, bk.text);
+    const before = await counts();
+    /* بوّظ البيانات: امسح ٢٥ عميل و٣٠٠ فاتورة */
+    await p.evaluate(() => {
+      const c = JSON.parse(localStorage.getItem('vetora_clients_v5') || '[]').slice(25);
+      const s = JSON.parse(localStorage.getItem('vetora_sales_v5') || '[]').slice(300);
+      localStorage.setItem('vetora_clients_v5', JSON.stringify(c));
+      localStorage.setItem('vetora_sales_v5', JSON.stringify(s));
+    });
+    const broken = await counts();
+    /* استعادة من الملف */
+    const input = await p.$('input[type="file"]');
+    let uploaded = false;
+    if (input) { await input.uploadFile(file); uploaded = true }
+    await sleep(2500);
+    /* مسار الاستعادة الحقيقي: ملخص الملف → «متابعة» → كلمة مرور الإدارة → تأكيد الاستعادة */
+    const pressAny = async (labels) => p.evaluate((ls) => {
+      for (const l of ls) {
+        const b = [...document.querySelectorAll('button')].find((x) => (x.innerText || '').trim() === l && x.getBoundingClientRect().width > 2);
+        if (b) { b.click(); return l }
+      }
+      return null;
+    }, labels);
+    R.steps.restore = [];
+    R.steps.afterUpload = await p.evaluate(() => ({
+      hasRestoreFn: typeof window.__vetoraRestore,
+      owner: (function () { try { return window.__vetoraMode.isOwner() } catch (e) { return null } })(),
+      modalText: (document.body.innerText || '').replace(/\n+/g, ' | ').slice(-320),
+      buttons: [...document.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().width > 2).map((b) => (b.innerText || '').trim().slice(0, 18)).slice(-8),
+    }));
+    const step1 = await pressAny(['متابعة', 'كمّل الاستعادة']);
+    R.steps.restore.push({ step: 'summary', clicked: step1 });
+    await sleep(1500);
+    /* كلمة المرور: مودال التطبيق فيه حقل نصي بكلمة المرور (مش type=password دايماً) */
+    const typedPin = await p.evaluate(() => {
+      const ins = [...document.querySelectorAll('input')].filter((i) => i.getBoundingClientRect().width > 2);
+      const i = ins.find((x) => x.type === 'password') || ins[ins.length - 1];
+      if (!i) return false;
+      const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+      set.call(i, '482193'); i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true }));
+      return { type: i.type, value: i.value };
+    });
+    await sleep(600);
+    const okPin = await pressAny(['تأكيد', 'تأكيد ودخول', 'دخول']);
+    R.steps.restore.push({ step: 'pin', typed: typedPin, clicked: okPin });
+    await sleep(2500);
+    /* النسخة الأمان بتتاخد قبل المودال — مع ١٠٠٠ فاتورة ده بياخد وقت، فبنستنى ونعيد المحاولة */
+    R.steps.afterPin = await p.evaluate(() => ({
+      modal: (document.body.innerText || '').replace(/\n+/g, ' | ').slice(-260),
+      buttons: [...document.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().width > 2).map((b) => (b.innerText || '').trim().slice(0, 22)).slice(-6),
+      quota: (function () { try { return JSON.stringify(localStorage).length } catch (e) { return -1 } })(),
+    }));
+    let step3 = null;
+    for (let k = 0; k < 8 && !step3; k++) {
+      await sleep(1200);
+      step3 = await pressAny(['ابدأ الاستعادة', 'رجّع الملف ده وأنا فاهم إن اللي بعده هيضيع', 'رجّع الملف ده وأنا فاهم إن التعديلات هترجع لإصدار أقدم']);
+    }
+    R.steps.restore.push({ step: 'confirm', clicked: step3 });
+    await sleep(3500);
+    const restored = await counts();
+    check('٢. الاستعادة رجّعت البيانات اللي اتمسحت (عملاء وفواتير)',
+      uploaded && restored.clients === before.clients && restored.sales === before.sales,
+      { before, broken, restored, uploaded });
+    check('٣. الاستعادة مش بترجّع ناقص (المخزون والمصاريف زي ما كانوا)',
+      restored.inventory === before.inventory && restored.expenses === before.expenses, { before, restored });
+  }
+  check('٤. مفيش أخطاء JS في دورة الباك أب', errs.length === 0, errs.slice(0, 3));
+} catch (e) {
+  check('الدورة اتكملت من غير استثناء', false, String(e && e.message || e).slice(0, 200));
+}
+
+console.log(JSON.stringify({ pass: R.pass, checks: R.checks, steps: R.steps, errors: errs.slice(0, 3) }));
+await br.close();
+process.exit(R.pass ? 0 : 1);
