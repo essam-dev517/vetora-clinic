@@ -72,6 +72,9 @@ const cardClicked = await p.evaluate(() => {
   return 'none';
 });
 await sleep(1500);
+/* الشريط بقى مقفول: بنفتح فورم الزيارة الأول (نفس الفحوصات بعد كده بالحرف) */
+await p.evaluate(() => { const b = document.querySelector('[data-testid="visit-form-toggle"]'); if (b) b.click() });
+await sleep(900);
 const visitFormOpened = await p.evaluate(() => {
   const b = [...document.querySelectorAll('button')].find((x) => /تسجيل كشف/.test(x.textContent || ''));
   if (b) { b.click(); return true }

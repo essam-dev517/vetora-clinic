@@ -13,16 +13,24 @@ await new Promise(r=>srv.listen(PORT,'127.0.0.1',r));
 const br=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:'new',args:['--no-sandbox'],defaultViewport:{width:1400,height:1000}});
 const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
 /* استنى لحد ما التطبيق يرسم فعلًا — التحميل تحت حمل الـfull run بياخد أطول من أي رقم ثابت */
+/* التطبيق بيعمل reload بنفسه في بعض المسارات، فالـframe بيتفصل — بنعيد المحاولة */
+const ev=async(fn,arg)=>{for(let i=0;i<4;i++){try{return await p.evaluate(fn,arg)}catch(e){await sleep(1500)}}return null};
 const ready=async()=>{try{await p.waitForFunction(()=>{const r=document.getElementById('root');return !!(r&&r.children.length>0)}, {timeout:60000})}catch(e){} await sleep(1500)};
 const unlockOwner=async()=>{
   for(let i=0;i<3;i++){
-    const isOwner=await p.evaluate(()=>{try{return !!(window.__vetoraMode&&window.__vetoraMode.isOwner())}catch(e){return false}});
+    /* الصفحة بتعمل reload بنفسها في بعض المسارات، فالـframe بيتفصل — بنعيد المحاولة بدل ما السويت تقع */
+    try { await p.waitForFunction(()=>{const r=document.getElementById('root');return !!(r&&r.children.length>0)},{timeout:30000}) } catch(e) {}
+    await sleep(600);
+    let isOwner=false;
+    try { isOwner=await p.evaluate(()=>{try{return !!(window.__vetoraMode&&window.__vetoraMode.isOwner())}catch(e){return false}}) } catch(e) { await sleep(1200); continue }
     if(isOwner) return true;
-    await p.evaluate(()=>{const b=[...document.querySelectorAll('button')].filter(x=>/افتح بكلمة المرور/.test(x.innerText||''))[0];if(b)b.click()}); await sleep(1500);
-    await p.evaluate(()=>{const inp=[...document.querySelectorAll('input[type=password]')].filter(i=>i.getBoundingClientRect().width>0)[0];if(!inp)return;const set=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set;set.call(inp,'123456');inp.dispatchEvent(new Event('input',{bubbles:true}))}); await sleep(400);
-    await p.evaluate(()=>{const b=[...document.querySelectorAll('button')].filter(x=>/تأكيد ودخول/.test(x.innerText||''))[0];if(b)b.click()}); await sleep(3000);
+    try {
+      await p.evaluate(()=>{const b=[...document.querySelectorAll('button')].filter(x=>/افتح بكلمة المرور/.test(x.innerText||''))[0];if(b)b.click()}); await sleep(1500);
+      await p.evaluate(()=>{const inp=[...document.querySelectorAll('input[type=password]')].filter(i=>i.getBoundingClientRect().width>0)[0];if(!inp)return;const set=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set;set.call(inp,'123456');inp.dispatchEvent(new Event('input',{bubbles:true}))}); await sleep(400);
+      await p.evaluate(()=>{const b=[...document.querySelectorAll('button')].filter(x=>/تأكيد ودخول/.test(x.innerText||''))[0];if(b)b.click()}); await sleep(3000);
+    } catch(e) { await sleep(1500) }
   }
-  return await p.evaluate(()=>{try{return !!(window.__vetoraMode&&window.__vetoraMode.isOwner())}catch(e){return false}});
+  try { return await p.evaluate(()=>{try{return !!(window.__vetoraMode&&window.__vetoraMode.isOwner())}catch(e){return false}}) } catch(e) { return false }
 };
 
 const TODAY=todayLocal();
@@ -63,17 +71,36 @@ await p.reload({waitUntil:'domcontentloaded'}); await ready();
 const ownerOK=await unlockOwner();
 check('وضع المالك مفتوح قبل قراءة التقرير', ownerOK===true, String(ownerOK));
 /* المبيعات والتقارير */
-const nav=await p.evaluate(()=>{const t=(el)=>(el.innerText||'').replace(/\s+/g,' ').trim();
+const nav=await ev(()=>{const t=(el)=>(el.innerText||'').replace(/\s+/g,' ').trim();
   const el=[...document.querySelectorAll('button,a')].filter(x=>t(x).indexOf('المبيعات والتقارير')===0&&x.getBoundingClientRect().width>0)[0];
   if(!el)return false; el.click(); return true});
 await sleep(3000);
 /* بعض شاشات الفلوس بتطلب كلمة المرور تاني بعد ما تفتح: بنفتحها لو ظهرت */
-await p.evaluate(()=>{const b=[...document.querySelectorAll('button')].filter(x=>/افتح بكلمة المرور/.test(x.innerText||''))[0];if(b)b.click()}); await sleep(1200);
-await p.evaluate(()=>{const inp=[...document.querySelectorAll('input[type=password]')].filter(i=>i.getBoundingClientRect().width>0)[0];if(!inp)return;const set=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set;set.call(inp,'123456');inp.dispatchEvent(new Event('input',{bubbles:true}))}); await sleep(300);
-await p.evaluate(()=>{const b=[...document.querySelectorAll('button')].filter(x=>/تأكيد ودخول/.test(x.innerText||''))[0];if(b)b.click()}); await sleep(3000);
-/* جدول الدكتور بقى جوه <details> مقفول افتراضيًا — بنفتحه بضغطة الزرار زي المستخدم */
-await p.waitForFunction(()=>!!document.querySelector('[data-testid="doc-report-summary"]'),{timeout:20000}).catch(()=>{});
-const docOpen=await p.evaluate(()=>{const b=document.querySelector('[data-testid="doc-report-summary"]'); if(!b) return false; b.click(); return true});
+/* البوابة بتعمل reload بعد كلمة المرور (staff-gate: reload() بعد التأكيد)، فبنستنى التحميل
+   الجديد بدل ما نقرا على frame بيتفصل، وبعدها بنرجع لشاشة التقارير. */
+const pinOnce=async()=>{
+  await ev(()=>{const b=[...document.querySelectorAll('button')].filter(x=>/افتح بكلمة المرور/.test(x.innerText||''))[0];if(b)b.click()});
+  await sleep(1200);
+  await ev(()=>{const inp=[...document.querySelectorAll('input')].filter(i=>i.type==='password'&&i.getBoundingClientRect().width>0)[0];if(!inp||inp.tagName!=='INPUT')return;const set=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set;set.call(inp,'123456');inp.dispatchEvent(new Event('input',{bubbles:true}))});
+  await sleep(400);
+  const navP = p.waitForNavigation({waitUntil:'domcontentloaded', timeout:20000}).catch(()=>null);
+  await ev(()=>{const b=[...document.querySelectorAll('button')].filter(x=>/تأكيد ودخول/.test(x.innerText||''))[0];if(b)b.click()});
+  await navP;
+  await ready();
+};
+await pinOnce();
+let onReports = await ev(()=>!!document.querySelector('[data-testid="doc-report-summary"]'));
+if(!onReports){
+  await ev(()=>{const t=(el)=>(el.innerText||'').replace(/\s+/g,' ').trim();
+    const el=[...document.querySelectorAll('button,a')].filter(x=>t(x).indexOf('المبيعات والتقارير')===0&&x.getBoundingClientRect().width>0)[0];
+    if(!el)return false; el.click(); return true});
+  await sleep(2500);
+  onReports = await ev(()=>!!document.querySelector('[data-testid="doc-report-summary"]'));
+}
+check('وصلنا لشاشة التقارير بعد تحميل الصفحة', onReports===true, String(onReports));
+const docProbe=await ev(()=>({sum:!!document.querySelector('[data-testid="doc-report-summary"]'), det:!!document.querySelector('[data-testid="doc-report"]'), sums:document.querySelectorAll('summary').length, dist:!!document.querySelector('[data-testid="sales-dist-summary"]'), staff:!!document.querySelector('[data-testid="staff-details-summary"]')}));
+const docOpen=await ev(()=>{const b=document.querySelector('[data-testid="doc-report-summary"]'); if(!b) return false; b.click(); return true});
+check('شريط تقرير الدكتور موجود في الصفحة', docProbe.sum===true, JSON.stringify(docProbe));
 await sleep(900);
 check('شريط «تقرير لكل دكتور» مطوي واتفتح بضغطة', docOpen===true, String(docOpen));
 await p.evaluate(()=>{try{window.scrollTo(0,document.body.scrollHeight)}catch(e){} const m=[...document.querySelectorAll('div')].filter(d=>d.scrollHeight>d.clientHeight+50); m.forEach(d=>{try{d.scrollTop=d.scrollHeight}catch(e){}}) }); await sleep(1200);

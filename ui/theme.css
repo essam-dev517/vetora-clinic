@@ -366,3 +366,38 @@ body { font-variant-numeric: tabular-nums; }
    فبنحجز مساحة للعنوان بدل ما يتركبوا عليه — خصوصًا على الموبايل ٤٣٠. */
 .vetora-clinic-screen { padding-top: 58px; }
 @media (max-width: 1023px) { .vetora-clinic-screen { padding-top: 112px; } }
+
+/* ── شاشة المبيعات والتقارير: كروت وأقسام بلون Slate مطفي هادي ──
+   الأخضر للربح والدخل، والأحمر للمصاريف والمرتجعات والمتبقي. الطباعة مستثناة. */
+@media screen {
+  .vetora-report-screen > section,
+  .vetora-report-screen > details,
+  .vetora-report-screen > div > section {
+    background: #1E293B !important;
+    border: 1px solid #334155 !important;
+    box-shadow: none !important;
+  }
+  .vetora-report-screen details > summary { color: #CBD5E1; }
+  .vetora-report-screen details[open] > summary { margin-bottom: 8px; }
+}
+
+/* فواصل التقارير الضخمة: بتتشال بصريًا (الشكل بس، العنصر يفضل في الـDOM) */
+.vetora-report-screen .py-1.flex.items-center.gap-3 { display: none !important; }
+
+/* ── شاشة التقارير: الرقم هو البطل ──
+   أرقام الكروت الرئيسية تكبر بفارق واضح عن العنوان الهادي، وأرقام الجداول تكبر درجة
+   وتاخد أرقام جدولية (tabular-nums) عشان تصطف. مفيش أي تغيير في النصوص أو الحسابات. */
+@media screen {
+  .vetora-report-screen .vt-fig {
+    font-size: 2.05rem !important;
+    line-height: 1.12 !important;
+    font-weight: 900 !important;
+    letter-spacing: -0.01em;
+  }
+  .vetora-report-screen table { font-variant-numeric: tabular-nums; }
+  .vetora-report-screen table td { font-size: 0.95rem; }
+  .vetora-report-screen table td.vt-fig, .vetora-report-screen table .vt-fig { font-size: 1.15rem !important; }
+}
+@media screen and (max-width: 640px) {
+  .vetora-report-screen .vt-fig { font-size: 1.65rem !important; }
+}
