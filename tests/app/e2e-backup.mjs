@@ -35,19 +35,33 @@ const errs = []; p.on('pageerror', (e) => errs.push(String(e).slice(0, 180)));
 p.on('dialog', async (d) => { try { await d.accept(d.type() === 'prompt' ? '482193' : undefined) } catch (e) {} });
 await seedLocalStorage(p, data);
 const openSettings = async () => {
-  /* وضع المالك في الذاكرة بس — بيتقفل مع أي reload، فبنفتحه الأول */
-  if (!(await p.evaluate(() => { try { return !!(window.__vetoraMode && window.__vetoraMode.isOwner()) } catch (e) { return false } }))) {
+  const unlock = async () => {
     await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /افتح بكلمة المرور/.test(x.innerText || '')); if (b) b.click() });
-    await sleep(1400);
-    await p.evaluate(() => { const i = document.getElementById('vm-pin-in'); if (!i) return; const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; set.call(i, '482193'); i.dispatchEvent(new Event('input', { bubbles: true })); const g = document.getElementById('vm-pin-go'); if (g) g.click() });
-    await sleep(2600);
-  }
+    await sleep(1500);
+    await p.evaluate(() => {
+      const ins = [...document.querySelectorAll('input')].filter((i) => i.getBoundingClientRect().width > 2);
+      ins.forEach((i) => { if (i.type === 'password' || /كلمة/.test(i.placeholder || '') || i.id === 'vm-pin-in') i.value = '482193' });
+      ins.forEach((i) => i.dispatchEvent(new Event('input', { bubbles: true })));
+    });
+    await sleep(400);
+    await p.evaluate(() => {
+      const b = [...document.querySelectorAll('button')].find((x) => /تأكيد ودخول|^دخول$|^تأكيد$/.test((x.innerText || '').trim()));
+      if (b) b.click();
+    });
+    await sleep(2800);
+    return p.evaluate(() => { try { return !!(window.__vetoraMode && window.__vetoraMode.isOwner()) } catch (e) { return false } });
+  };
+  if (!(await p.evaluate(() => { try { return !!(window.__vetoraMode && window.__vetoraMode.isOwner()) } catch (e) { return false } }))) await unlock();
   await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /المزامنة السحابية والأمان/.test(x.innerText || '')); if (b) b.click() });
   await sleep(1800);
-  if (await p.evaluate(() => !!document.querySelector('input[type="password"]'))) {
-    await p.evaluate(() => { const ins = [...document.querySelectorAll('input[type="password"]')].filter((i) => i.getBoundingClientRect().width > 2); ins.forEach((i) => { i.value = '482193'; i.dispatchEvent(new Event('input', { bubbles: true })) }) });
+  if (!(await p.evaluate(() => !!document.querySelector('input[type="file"]')))) {
+    /* البوابة على شاشة الإعدادات نفسها */
+    await p.evaluate(() => {
+      const ins = [...document.querySelectorAll('input[type="password"]')].filter((i) => i.getBoundingClientRect().width > 2);
+      ins.forEach((i) => { i.value = '482193'; i.dispatchEvent(new Event('input', { bubbles: true })) });
+    });
     await sleep(400);
-    await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /تأكيد ودخول/.test(x.innerText || '')); if (b) b.click() });
+    await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /تأكيد ودخول|^تأكيد$/.test((x.innerText || '').trim())); if (b) b.click() });
     await sleep(2500);
   }
   return p.evaluate(() => !!document.querySelector('input[type="file"]'));
