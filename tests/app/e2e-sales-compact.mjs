@@ -13,13 +13,16 @@ const check = (n, ok, d) => { R.checks.push({ name: n, ok: !!ok, detail: d }); i
 const T = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json' };
 const PORT = Number(process.env.PORT || (MODE === 'offline' ? 30404 : 30403));
 const store = new Map();
+let ONLINE = MODE !== 'offline';
 const srv = http.createServer((q, r) => {
   const raw = (q.url || '/').split('?')[0];
+  if (raw === '/__online') { ONLINE = true; r.writeHead(200); return r.end('ok') }
   if (raw.indexOf('/rest/v1/vetora_backup') === 0) {
-    if (MODE === 'offline') { r.writeHead(503); return r.end('no') }
-    let body = '';
-    q.on('data', (c) => (body += c));
+    if (!ONLINE) { r.writeHead(503); return r.end('no') }
+    const chunks = [];
+    q.on('data', (c) => chunks.push(Buffer.from(c)));
     q.on('end', () => {
+      const body = Buffer.concat(chunks).toString('utf8');
       r.setHeader('Content-Type', 'application/json');
       if (q.method === 'POST') { try { const row = JSON.parse(body); store.set(row.id, row); return r.end(JSON.stringify([row])) } catch (e) { return r.end('[]') } }
       const id = decodeURIComponent((q.url.split('&id=eq.')[1] || '').split('&')[0]);
@@ -127,9 +130,22 @@ const st = await evalRetry(() => {
 });
 
 if (MODE === 'offline') {
-  check('٢. والسحابة مرفوضة: مفيش أي تحويل، والملف زي ما هو بالحرف',
-    st.compact === false && mig.state !== 'done' && /aborted|error/.test(String(mig.state)) && st.bytes === rawBefore,
-    { migState: mig.state, cloudWhy: mig.cloudWhy, compact: st.compact, bytes: st.bytes });
+  /* السحابة مقطوعة: الضغط بيمشي (البوابة محلية)، والنسخة السحابية بتتسجل مؤجلة وتتعاد */
+  const pend1 = await evalRetry(() => { const m = JSON.parse(localStorage.getItem('vetora_offline_sync_v1') || '{}'); return { pending: !!m.cloudBackupPending, state: m.salesMig && m.salesMig.state, cloud: m.salesMig && m.salesMig.cloud, dl: m.salesMig && m.salesMig.downloadRequested } });
+  check('٢. والسحابة مقطوعة: الضغط مشي على النسخة المحلية، والسحابة اتسجلت مؤجلة مش مانعة',
+    mig.state === 'done' && st.compact === true && pend1.pending === true && pend1.cloud === false,
+    { migState: mig.state, compact: st.compact, pending: pend1.pending, cloud: pend1.cloud, cloudWhy: mig.cloudWhy, dl: pend1.dl });
+  const retryOff = await evalRetry(() => window.__vetoraOffline.retryCloudBackup());
+  check('٢ب. والسحابة لسه مقطوعة: إعادة المحاولة بتفشل بأمان وبتسيب المؤجل مكانه',
+    /error|mismatch|no-local/.test(String(retryOff.state)), { retry: retryOff });
+  await fetch('http://127.0.0.1:' + PORT + '/__online');
+  const retryOn = await evalRetry(() => window.__vetoraOffline.retryCloudBackup());
+  const pend2 = await evalRetry(() => { const m = JSON.parse(localStorage.getItem('vetora_offline_sync_v1') || '{}'); return { pending: !!m.cloudBackupPending, cloud: m.salesMig && m.salesMig.cloud } });
+  check('٢ج. لما السحابة رجعت: الصف اتحفظ واتقرأ بنفس البصمة والمؤجل اتشال',
+    retryOn.state === 'ok' && pend2.pending === false && pend2.cloud === true, { retry: retryOn, pend: pend2 });
+  check('٣. المساواة بالقرش', st.same === true && st.sums.count === 620, { count: st.sums.count, total: st.sums.total });
+  check('٤. كل سطر صنف رجع بنفس كل حقوله', st.identical === true, { identical: st.identical });
+  check('٥. الشاشة شغالة', (await evalRetry(() => (document.body.innerText || '').length)) > 40, {});
 } else {
   check('٢. الضغط اشتغل بعد نسخة متحققة، والملف على الجهاز بقى مضغوط', mig.state === 'done' && st.compact === true && st.shape === 'c2',
     { state: mig.state, beforeKB: mig.beforeKB, afterKB: mig.afterKB, local: mig.local, cloud: mig.cloud, compact: st.compact, cloudWhy: mig.cloudWhy, probe });
@@ -143,10 +159,30 @@ if (MODE === 'offline') {
   const again = await evalRetry(() => window.__vetoraOffline.salesMigrate());
   const bytesAfter = await evalRetry(() => (localStorage.getItem('vetora_sales_v5') || '').length);
   check('٤. الهجرة idempotent: تشغيل تاني ما بيعملش حاجة', again.state === 'done' && bytesAfter === st.bytes, { again: again.state, bytes: st.bytes, bytesAfter });
+  /* مصفوفة مختلطة: نص فواتير مضغوطة ونص قديم في نفس القائمة — القارئ لازم يفهم الاتنين */
+  const mixed = await evalRetry(() => {
+    const cur = JSON.parse(localStorage.getItem('vetora_sales_v5') || '[]');
+    const fix = JSON.parse(localStorage.getItem('__fix_sales') || '[]');
+    const mix = cur.map((c, i) => (i % 2 === 0 ? c : fix[i]));
+    localStorage.setItem('vetora_sales_v5', JSON.stringify(mix));
+    const exp = window.__vetoraOffline.expandSales(mix);
+    const sumsMix = window.__vetoraOffline.salesSums(exp);
+    const sumsFix = window.__vetoraOffline.salesSums(fix);
+    const allFull = exp.every((s) => Array.isArray(s.items) && s.items.every((it) => it && !Array.isArray(it) && typeof it === 'object' && 'productId' in it && 'price' in it));
+    const reCompact = window.__vetoraOffline.compactSalesArr(mix);
+    /* بعد الضغط الكل بيبقى مضغوط، والمهم إن فكّه تاني يرجّع نفس الحقول ونفس الأرقام */
+    const reExpand = window.__vetoraOffline.expandSales(reCompact);
+    const sumsRe = window.__vetoraOffline.salesSums(reExpand);
+    const stillMixed = JSON.stringify(sumsRe) === JSON.stringify(sumsFix) && reExpand.every((x) => x.items.every((it) => it && !Array.isArray(it)));
+    const dl = (() => { try { const m = JSON.parse(localStorage.getItem('vetora_offline_sync_v1') || '{}'); return m.salesMig && m.salesMig.downloadRequested } catch (e) { return null } })();
+    return { allFull, same: JSON.stringify(sumsMix) === JSON.stringify(sumsFix), mixedKept: stillMixed, dl };
+  });
+  check('٦. مصفوفة مختلطة (مضغوط + قديم) بتتقرأ كاملة وبتضغط من غير ما تخلط', mixed.allFull === true && mixed.same === true && mixed.mixedKept === true, mixed);
+  check('٧. ملف الأمان اتطلب قبل الضغط (مش بوّابة)', mixed.dl === true, { downloadRequested: mixed.dl });
   const ui = await evalRetry(() => { const t = document.body.innerText || ''; return { hasRoot: !!document.getElementById('root'), len: t.length, hasShift: /وردية|تقفيل|فاتورة/.test(t) } });
   check('٥. الشاشة شغالة بعد التغيير (مفيش قشرة فاضية)', ui.hasRoot && ui.len > 40, ui);
 }
-check('٦. مفيش أخطاء JS', errs.length === 0, errs.slice(0, 4));
+check('٨. مفيش أخطاء JS', errs.length === 0, errs.slice(0, 4));
 
 console.log(JSON.stringify({ pass: R.pass, checks: R.checks.map((c) => ({ name: c.name, ok: c.ok, d: c.ok ? undefined : c.detail })) }));
 await br.close(); srv.close();

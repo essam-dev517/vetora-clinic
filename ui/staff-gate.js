@@ -219,6 +219,8 @@
           out += "<div style='color:#7fa6d6'>مشتق في السطور: " + (a.derivableKB || 0) + " كيلو · ids مكررة: " + a.duplicateIds + " · شكل اختبار: " + a.testLike + "</div>";
           if (a.shape === "c2") out += "<div style='color:#86efac'>الفواتير مضغوطة (c2)" + (a.mig && a.mig.afterKB ? " — " + a.mig.beforeKB + " → " + a.mig.afterKB + " كيلو" : "") + "</div>";
           else if (a.mig) out += "<div style='color:#fbbf24'>الضغط: " + (a.mig.state || "?") + (a.mig.cloudWhy ? " — سحابة: " + a.mig.cloudWhy : "") + (a.mig.localWhy ? " — جهاز: " + a.mig.localWhy : "") + "</div>";
+          if (a.pendingCloud) out += "<div style='color:#fbbf24'>نسخة سحابية مؤجلة — بتتعاد كل إقلاع</div>";
+          if (a.mig && a.mig.downloadRequested) out += "<div style='color:#7fa6d6'>ملف أمان قبل الضغط: اتطلب</div>";
         } catch (e) {
         }
         return out;

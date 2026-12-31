@@ -958,7 +958,7 @@
       lines: lines, distinctDates: Object.keys(dates).length, duplicateIds: dupId,
       testLike: testLike, top: topArr.slice(0, 8), lineTop: lineArr.slice(0, 8),
       derivableKB: Math.round(derivable / 1024), shape: meta.salesShape || 'old',
-      mig: meta.salesMig || null
+      mig: meta.salesMig || null, pendingCloud: meta.cloudBackupPending || null
     };
   }
   /* ---------- the migration: backup first, verified, then compact, then prove it ---------- */
@@ -1011,6 +1011,30 @@
     return a.count === b.count && a.total === b.total && a.paid === b.paid && a.remaining === b.remaining &&
       a.payments === b.payments && JSON.stringify(a.per) === JSON.stringify(b.per);
   }
+  /* النسخة السحابية المؤجلة: بتتعاد كل إقلاع لحد ما صف يوصل فعلًا ويتقرأ بنفس البصمة */
+  var __cloudRetryBusy = false;
+  async function retryCloudBackup() {
+    if (__cloudRetryBusy) return { state: 'busy' };
+    var p2 = meta.cloudBackupPending;
+    if (!p2) return { state: 'none' };
+    __cloudRetryBusy = true;
+    try {
+      var raw = await idbGet('sales-pre-' + SALES_SHAPE);
+      if (typeof raw !== 'string' || fnv1a(raw) !== p2.hash) { __cloudRetryBusy = false; return { state: 'no-local-copy' } }
+      await bkPut({ id: 'sales-pre-' + SALES_SHAPE, day: (new Date()).toISOString().slice(0, 10), at: new Date().toISOString(), reason: 'قبل ضغط الفواتير', payload: { salesRaw: raw } });
+      var got = await bkGet('sales-pre-' + SALES_SHAPE);
+      var back = got && got.payload && got.payload.salesRaw;
+      if (typeof back === 'string' && fnv1a(back) === p2.hash) {
+        delete meta.cloudBackupPending;
+        if (meta.salesMig) meta.salesMig.cloud = true;
+        saveMeta();
+        __cloudRetryBusy = false;
+        return { state: 'ok' };
+      }
+      __cloudRetryBusy = false;
+      return { state: 'mismatch' };
+    } catch (e) { __cloudRetryBusy = false; return { state: 'error', why: String((e && e.message) || e) } }
+  }
   var __migBusy = false;
   async function salesMigrate() {
     if (__migBusy) return { state: 'busy' };
@@ -1044,13 +1068,30 @@
       if (!cloudOk) cloudWhy = got ? 'readback-mismatch' : 'readback-missing';
     } catch (e) { cloudWhy = String((e && e.message) || e) }
     mark.local = localOk; mark.localWhy = localWhy; mark.cloud = cloudOk; mark.cloudWhy = cloudWhy;
-    if (!localOk || !cloudOk) {
-      mark.state = cloudOk ? 'aborted-local' : 'aborted-cloud';
+    if (!localOk) {
+      /* البوابة الوحيدة: نسخة الجهاز المتحققة. السحابة مش بتمنع أي حاجة */
+      mark.state = 'aborted-local';
       mark.at = new Date().toISOString();
       meta.salesMig = mark; saveMeta();
       __migBusy = false;
       return mark;                       /* مفيش أي تحويل: الملف زي ما هو */
     }
+    if (!cloudOk) {
+      /* السحابة مؤجلة: بنسجّل إنها ناقصة ونحاول تاني كل إقلاع، من غير ما نوقف الضغط */
+      meta.cloudBackupPending = { at: new Date().toISOString(), bytes: bytes, hash: hash, why: cloudWhy };
+      saveMeta();
+    }
+    /* ملف أمان كمان في مجلد التنزيلات: نسخة تانية، مش بوّابة */
+    var dlOk = false;
+    try {
+      var blob = new Blob([JSON.stringify(Object.assign({}, localPayload(), { __backupMeta: { at: new Date().toISOString(), app: 'vetora', reason: 'قبل ضغط الفواتير' } }), null, 2)], { type: 'application/json' });
+      var u = URL.createObjectURL(blob), a = document.createElement('a');
+      a.href = u; a.download = 'Vetora-Backup-' + (new Date()).toISOString().slice(0, 10) + '-pre-compaction.json';
+      (document.body || document.documentElement).appendChild(a); a.click(); a.remove();
+      setTimeout(function () { try { URL.revokeObjectURL(u) } catch (e) {} }, 5000);
+      dlOk = true;
+    } catch (e) { dlOk = false; }
+    mark.downloadRequested = dlOk;
     /* ٣) الضغط، وبعدين إثبات المساواة على نفس الملف */
     try {
       var before = salesSums(arr);
@@ -1075,7 +1116,7 @@
         saveMeta(); __migBusy = false;
         return meta.salesMig;
       }
-      meta.salesMig = { state: 'done', at: new Date().toISOString(), beforeKB: Math.round(bytes / 1024), afterKB: Math.round(JSON.stringify(compact).length / 1024), invoices: arr.length, sums: before, local: localOk, cloud: cloudOk, bytes: bytes };
+      meta.salesMig = { state: 'done', at: new Date().toISOString(), beforeKB: Math.round(bytes / 1024), afterKB: Math.round(JSON.stringify(compact).length / 1024), invoices: arr.length, sums: before, local: localOk, cloud: cloudOk, cloudWhy: cloudWhy, downloadRequested: dlOk, bytes: bytes, pending: !!meta.cloudBackupPending };
       saveMeta();
       __migBusy = false;
       return meta.salesMig;
@@ -4005,6 +4046,9 @@
   /* الضغط بيشتغل لوحده بعد الإقلاع، وبيتحفظ منهي حتى لو الصفحة اتقفلت في النص:
      الحالة في meta، وأي فشل بيرجّع الملف الأصلي بالحرف. */
   setTimeout(function () {
+    try { if (meta.cloudBackupPending) retryCloudBackup(); } catch (e) {}
+  }, 9000);
+  setTimeout(function () {
     try {
       if (meta.salesShape === SALES_SHAPE) return;
       salesMigrate().then(function (r) {
@@ -4028,6 +4072,7 @@
     compactSalesArr: compactSalesArr,
     salesAudit: salesAudit,
     salesMigrate: salesMigrate,
+    retryCloudBackup: retryCloudBackup,
     salesSums: salesSums,
     prune: safePrune,
     defaults: function () { return { url: DEFAULT_URL, key: DEFAULT_KEY } },
