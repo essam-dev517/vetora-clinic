@@ -4,6 +4,8 @@
  *   REPO=/tmp/live-line node tests/app/e2e-backup.mjs
  */
 import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
 import { fixtureCheck } from './lib/fixture.mjs';
 import { buildBig, seedLocalStorage } from './lib/bigdata.mjs';
 const PUP = process.env.PUPPETEER_CORE || '/home/sandbox/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
@@ -11,6 +13,20 @@ const puppeteer = (await import(PUP)).default;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const R = { checks: [], pass: true, steps: {} };
 const check = (n, ok, d) => { R.checks.push({ name: n, ok: !!ok, detail: d }); if (!ok) R.pass = false };
+
+/* السيرفر المحلي: طبقة الأوفلاين/الاستعادة بتحتاج أصل http (file:// بتخليها تفشل بصمت) */
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' };
+const server = http.createServer((req, res) => {
+  const rel = decodeURIComponent((req.url || '/').split('?')[0]);
+  const file = path.join(ROOT, rel === '/' ? 'index.html' : rel);
+  if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.statusCode = 404; return res.end('nf') }
+  res.setHeader('Content-Type', MIME[path.extname(file)] || 'application/octet-stream');
+  res.setHeader('Cache-Control', 'no-store');
+  fs.createReadStream(file).pipe(res);
+});
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const APP_URL = 'http://127.0.0.1:' + server.address().port + '/index.html';
 
 const data = buildBig();
 const br = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox'], defaultViewport: { width: 1450, height: 1200 } });
@@ -26,9 +42,21 @@ const counts = () => p.evaluate(() => ({
 }));
 
 try {
-  await p.goto(new URL('../../index.html', import.meta.url).href, { waitUntil: 'domcontentloaded', timeout: 45000 });
+  await p.goto(APP_URL, { waitUntil: 'domcontentloaded', timeout: 45000 });
   await fixtureCheck(p, R, 'e2e-backup');
   await sleep(9000);
+  /* كلمة مرور الإدارة لازم تتخزن كسجل مشفّر (VetoraPin) مش كنص — وإلا بوابة الاستعادة بترفض */
+  const pinSeeded = await p.evaluate(async () => {
+    try {
+      if (!window.VetoraPin || !window.VetoraPin.make) return 'no-api';
+      const rec = await window.VetoraPin.make('482193');
+      window.VetoraPin.write(rec);
+      return 'ok';
+    } catch (e) { return String(e && e.message || e).slice(0, 60) }
+  });
+  await p.reload({ waitUntil: 'domcontentloaded', timeout: 45000 });
+  await sleep(9500);
+  R.steps.pinSeeded = pinSeeded;
   /* وضع المالك */
   await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /افتح بكلمة المرور/.test(x.innerText || '')); if (b) b.click() });
   await sleep(1300);
@@ -103,13 +131,12 @@ try {
     R.steps.restore.push({ step: 'summary', clicked: step1 });
     await sleep(1500);
     /* كلمة المرور: مودال التطبيق فيه حقل نصي بكلمة المرور (مش type=password دايماً) */
+    /* كتابة حقيقية بالكيبورد جوه حقل كلمة المرور (زي المستخدم) — الـsetter البرمجي مش كفاية هنا */
+    /* المودال بيقرا .value مباشرة من حقل DOM — بنحط القيمة في كل حقل باسورد ظاهر */
     const typedPin = await p.evaluate(() => {
-      const ins = [...document.querySelectorAll('input')].filter((i) => i.getBoundingClientRect().width > 2);
-      const i = ins.find((x) => x.type === 'password') || ins[ins.length - 1];
-      if (!i) return false;
-      const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
-      set.call(i, '482193'); i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true }));
-      return { type: i.type, value: i.value };
+      const ins = [...document.querySelectorAll('input[type="password"]')].filter((i) => i.getBoundingClientRect().width > 2);
+      ins.forEach((i) => { i.value = '482193'; i.dispatchEvent(new Event('input', { bubbles: true })) });
+      return ins.length;
     });
     await sleep(600);
     const okPin = await pressAny(['تأكيد', 'تأكيد ودخول', 'دخول']);
@@ -127,7 +154,23 @@ try {
       step3 = await pressAny(['ابدأ الاستعادة', 'رجّع الملف ده وأنا فاهم إن اللي بعده هيضيع', 'رجّع الملف ده وأنا فاهم إن التعديلات هترجع لإصدار أقدم']);
     }
     R.steps.restore.push({ step: 'confirm', clicked: step3 });
-    await sleep(3500);
+    /* الاستعادة بتحفظ وبتعمل reload — بنستنى ونقرا أكتر من مرة */
+    await sleep(6000);
+    R.steps.midRestore = await counts();
+    R.steps.quotaTest = await p.evaluate(() => {
+      const used = (function () { let n = 0; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); n += (k || '').length + (localStorage.getItem(k) || '').length } return n })();
+      let writeOk = null, err = '';
+      try { localStorage.setItem('vt-quota-probe', 'x'.repeat(2200000)); writeOk = true } catch (e) { writeOk = false; err = String(e && e.name || e).slice(0, 40) }
+      try { localStorage.removeItem('vt-quota-probe') } catch (e) {}
+      return { used, writeOk, err };
+    });
+    R.steps.afterConfirm = await p.evaluate(() => ({
+      modal: (document.body.innerText || '').replace(/\n+/g, ' | ').slice(-260),
+      hold: window.__vetoraRestoreHold || 0,
+      hasOffline: !!(window.__vetoraOffline && typeof window.__vetoraOffline.replaceAll === 'function'),
+      lsClients: (JSON.parse(localStorage.getItem('vetora_clients_v5') || '[]')).length,
+    }));
+    await sleep(3000);
     const restored = await counts();
     check('٢. الاستعادة رجّعت البيانات اللي اتمسحت (عملاء وفواتير)',
       uploaded && restored.clients === before.clients && restored.sales === before.sales,
@@ -142,4 +185,5 @@ try {
 
 console.log(JSON.stringify({ pass: R.pass, checks: R.checks, steps: R.steps, errors: errs.slice(0, 3) }));
 await br.close();
+server.close();
 process.exit(R.pass ? 0 : 1);
