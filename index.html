@@ -22381,7 +22381,11 @@ const pb = {
     load: (t, e) => {
       try {
         const r = localStorage.getItem(t);
-        const v = r ? JSON.parse(r) : e;
+        const v = r
+          ? t === "vetora_sales_v5" && window.__vetoraOffline && window.__vetoraOffline.expandSales
+            ? window.__vetoraOffline.expandSales(JSON.parse(r))
+            : JSON.parse(r)
+          : e;
         return v === null || v === void 0 ? e : v;
       } catch (r) {
         return (console.error("Storage load error:", r), e);
@@ -22411,7 +22415,14 @@ const pb = {
         } catch (__e) {}
       }
       try {
-        localStorage.setItem(t, JSON.stringify(e));
+        localStorage.setItem(
+          t,
+          JSON.stringify(
+            t === "vetora_sales_v5" && window.__vetoraOffline && window.__vetoraOffline.compactSalesArr
+              ? window.__vetoraOffline.compactSalesArr(e)
+              : e,
+          ),
+        );
         try {
           var __q = window.__vetoraSaveFailures;
           if (t === "vetora_audit_log_v5" && __q && __q.length) {
@@ -31029,7 +31040,9 @@ function _b({
         B = Math.min(C, Math.max(1, Number(v) || 0));
       let ALL = [];
       try {
-        ALL = JSON.parse(localStorage.getItem("vetora_sales_v5") || "[]") || [];
+        ALL = (window.__vetoraOffline && window.__vetoraOffline.expandSales
+          ? window.__vetoraOffline.expandSales(JSON.parse(localStorage.getItem("vetora_sales_v5") || "[]"))
+          : JSON.parse(localStorage.getItem("vetora_sales_v5") || "[]")) || [];
       } catch (__e) {
         ALL = [];
       }
@@ -31296,7 +31309,9 @@ function _b({
       }
       let ALL = [];
       try {
-        ALL = JSON.parse(localStorage.getItem("vetora_sales_v5") || "[]") || [];
+        ALL = (window.__vetoraOffline && window.__vetoraOffline.expandSales
+          ? window.__vetoraOffline.expandSales(JSON.parse(localStorage.getItem("vetora_sales_v5") || "[]"))
+          : JSON.parse(localStorage.getItem("vetora_sales_v5") || "[]")) || [];
       } catch (e) {
         ALL = [];
       }

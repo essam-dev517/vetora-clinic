@@ -206,6 +206,22 @@
           }
         } catch (e) {
         }
+      }, salesLines2 = function(off) {
+        var out = "";
+        try {
+          var a = off.salesAudit ? off.salesAudit() : null;
+          if (!a) return "";
+          out += "<div style='color:#9ec5ff'>فواتير: " + a.invoices + " · " + a.KB + " كيلو · " + a.avgBytes + " بايت/فاتورة · " + a.lines + " سطر</div>";
+          var t = (a.top || []).slice(0, 4).map(function(x) {
+            return x.f + " " + x.kb + "ك";
+          }).join(" · ");
+          if (t) out += "<div style='color:#7fa6d6'>أكبر الحقول: " + t + "</div>";
+          out += "<div style='color:#7fa6d6'>مشتق في السطور: " + (a.derivableKB || 0) + " كيلو · ids مكررة: " + a.duplicateIds + " · شكل اختبار: " + a.testLike + "</div>";
+          if (a.shape === "c2") out += "<div style='color:#86efac'>الفواتير مضغوطة (c2)" + (a.mig && a.mig.afterKB ? " — " + a.mig.beforeKB + " → " + a.mig.afterKB + " كيلو" : "") + "</div>";
+          else if (a.mig) out += "<div style='color:#fbbf24'>الضغط: " + (a.mig.state || "?") + (a.mig.cloudWhy ? " — سحابة: " + a.mig.cloudWhy : "") + (a.mig.localWhy ? " — جهاز: " + a.mig.localWhy : "") + "</div>";
+        } catch (e) {
+        }
+        return out;
       }, stLines2 = function(off) {
         var out = "";
         try {
@@ -288,7 +304,7 @@
               if (rz) rz.style.display = urlBad ? "block" : "none";
             } catch (e) {
             }
-            box.innerHTML = "<div" + (urlBad ? ' style="color:#fb7185"' : "") + ">الرابط: " + urlTxt + "</div><div>إعداد محفوظ: " + savedTxt + " · جلسة: " + tokTxt + "</div><div>جهازك: " + fmt(dev) + "</div><div>السحابة: " + fmt(cl) + "</div><div>الصف: " + (row ? "version " + String(row.version == null ? "?" : row.version) + " · " + String(row.updated_at || "?") : "مفيش صف") + "</div><div>الدمج: " + (mg ? String(mg.why || "?") : "ما اشتغلش") + "</div><div>المزامنة: " + st + " · خطأ: " + (er ? String(er).slice(0, 90) : "—") + "</div><div>التخزين: " + used + " · كتابة الوردية: " + wrOk + "</div>" + stLines2(off);
+            box.innerHTML = "<div" + (urlBad ? ' style="color:#fb7185"' : "") + ">الرابط: " + urlTxt + "</div><div>إعداد محفوظ: " + savedTxt + " · جلسة: " + tokTxt + "</div><div>جهازك: " + fmt(dev) + "</div><div>السحابة: " + fmt(cl) + "</div><div>الصف: " + (row ? "version " + String(row.version == null ? "?" : row.version) + " · " + String(row.updated_at || "?") : "مفيش صف") + "</div><div>الدمج: " + (mg ? String(mg.why || "?") : "ما اشتغلش") + "</div><div>المزامنة: " + st + " · خطأ: " + (er ? String(er).slice(0, 90) : "—") + "</div><div>التخزين: " + used + " · كتابة الوردية: " + wrOk + "</div>" + stLines2(off) + salesLines2(off);
           } catch (e) {
           }
         };
@@ -969,9 +985,9 @@
         };
         setTimeout(tick3, 300);
       };
-      var rd = rd2, wr = wr2, day = day2, hhmm = hhmm2, pinRec = pinRec2, toast = toast2, blocked = blocked2, reload = reload2, close = close2, show = show2, stopTab = stopTab2, attIn = attIn2, codeGate = codeGate2, verLabel = verLabel2, stLines = stLines2, vitals = vitals2, cashGate = cashGate2, openOwner = openOwner2, pinDialog = pinDialog2, unlockPrompt = unlockPrompt2, chrome = chrome2, tick = tick2, boot = boot2, diagPanel = diagPanel2;
+      var rd = rd2, wr = wr2, day = day2, hhmm = hhmm2, pinRec = pinRec2, toast = toast2, blocked = blocked2, reload = reload2, close = close2, show = show2, stopTab = stopTab2, attIn = attIn2, codeGate = codeGate2, verLabel = verLabel2, salesLines = salesLines2, stLines = stLines2, vitals = vitals2, cashGate = cashGate2, openOwner = openOwner2, pinDialog = pinDialog2, unlockPrompt = unlockPrompt2, chrome = chrome2, tick = tick2, boot = boot2, diagPanel = diagPanel2;
       var S = window.__vetoraStaff, M = window.__vetoraMode, P = window.VetoraPin;
-      var APP_VER = "v184";
+      var APP_VER = "v185";
       if (!S || !M || !P) return;
       var ov = null;
       try {

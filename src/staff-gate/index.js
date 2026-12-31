@@ -2,7 +2,7 @@
 /* the gate: no code, no opening cash, no work. Owner mode is a PIN session on top. */
 var S=window.__vetoraStaff,M=window.__vetoraMode,P=window.VetoraPin;
 /* نسخة الواجهة اللي شغالة دلوقتي. بتتطابق مع CACHE في sw.js — والاختبار بيفشل لو اختلفوا. */
-var APP_VER="v184";
+var APP_VER="v185";
 if(!S||!M||!P)return;
 function rd(k,d){try{var v=JSON.parse(localStorage.getItem(k)||"null");return v==null?d:v}catch(e){return d}}
 function wr(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
@@ -84,6 +84,20 @@ function verLabel(){
   try{ if(window.caches&&caches.keys){ caches.keys().then(function(ks){ try{ el.textContent="نسخة "+APP_VER+(ks&&ks.length?(" · كاش: "+ks.join(", ")):" · مفيش كاش") }catch(e){} },function(){}) } }catch(e){}
 }
 /* تشخيص مدمج في البوابة نفسها — من غير أي زرار: جهازك / السحابة / الصف / الدمج / المزامنة */
+/* ملف الفواتير: عدّاد، حجم، أكبر الحقول، تكرار، وأي حاجة شكلها اختبار — على الملف الحقيقي */
+function salesLines(off){
+  var out="";
+  try{
+    var a=off.salesAudit?off.salesAudit():null; if(!a) return "";
+    out+="<div style='color:#9ec5ff'>فواتير: "+a.invoices+" · "+a.KB+" كيلو · "+a.avgBytes+" بايت/فاتورة · "+a.lines+" سطر</div>";
+    var t=(a.top||[]).slice(0,4).map(function(x){return x.f+" "+x.kb+"ك"}).join(" · ");
+    if(t) out+="<div style='color:#7fa6d6'>أكبر الحقول: "+t+"</div>";
+    out+="<div style='color:#7fa6d6'>مشتق في السطور: "+(a.derivableKB||0)+" كيلو · ids مكررة: "+a.duplicateIds+" · شكل اختبار: "+a.testLike+"</div>";
+    if(a.shape==="c2") out+="<div style='color:#86efac'>الفواتير مضغوطة (c2)"+(a.mig&&a.mig.afterKB?(" — "+a.mig.beforeKB+" → "+a.mig.afterKB+" كيلو"):"")+"</div>";
+    else if(a.mig) out+="<div style='color:#fbbf24'>الضغط: "+(a.mig.state||"?")+(a.mig.cloudWhy?(" — سحابة: "+a.mig.cloudWhy):"")+(a.mig.localWhy?(" — جهاز: "+a.mig.localWhy):"")+"</div>";
+  }catch(e){}
+  return out;
+}
 /* التخزين بالتفصيل: مين واخد المساحة، حجم اللي بيتبعت للسحابة، ونتيجة آخر تفضية */
 function stLines(off){
   var out="";
@@ -131,7 +145,7 @@ function vitals(){
         "<div>الدمج: "+(mg?String(mg.why||"?"):"ما اشتغلش")+"</div>"+
         "<div>المزامنة: "+st+" · خطأ: "+(er?String(er).slice(0,90):"—")+"</div>"+
         "<div>التخزين: "+used+" · كتابة الوردية: "+wrOk+"</div>"+
-        stLines(off);
+        stLines(off)+salesLines(off);
     }catch(e){}
   };
   paint(null);

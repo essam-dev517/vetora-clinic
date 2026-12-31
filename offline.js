@@ -865,6 +865,229 @@
     return out;
   }
 
+
+  /* ================= sales shape (v185) =================
+     The invoice list is 55% of the whole device store because every line repeats nine fields
+     that belong to the product, plus a key name for each. On disk it is stored compact; every
+     reader still gets exactly the object it gets today, because ae.load expands it before the
+     app sees it. Nothing is dropped: the line keeps its id, product, name, department, category,
+     qty, unit, deduction, cost and price, and the payment keeps its method and amount. */
+  var SALES_SHAPE = 'c2';
+  var LINE_FIELDS = ['id', 'productId', 'name', 'department', 'subCategory', 'qty', 'unitLabel', 'deductKgOrUnits', 'unitCost', 'price'];
+  function expandSales(arr) {
+    if (!Array.isArray(arr)) return arr;
+    var out = [], i, j, s, n;
+    for (i = 0; i < arr.length; i++) {
+      s = arr[i];
+      if (!s || typeof s !== 'object' || !Array.isArray(s.items)) { out.push(s); continue; }
+      n = {};
+      for (var k in s) if (Object.prototype.hasOwnProperty.call(s, k)) n[k] = s[k];
+      n.items = s.items.map(function (it) {
+        if (!Array.isArray(it)) return it;
+        var o = {};
+        for (var q = 0; q < LINE_FIELDS.length; q++) if (it[q] !== undefined && it[q] !== null) o[LINE_FIELDS[q]] = it[q];
+        return o;
+      });
+      if (Array.isArray(s.payments)) n.payments = s.payments.map(function (py) { return Array.isArray(py) ? { method: py[0], amount: py[1] } : py; });
+      out.push(n);
+    }
+    return out;
+  }
+  function compactSalesArr(arr) {
+    if (!Array.isArray(arr) || meta.salesShape !== SALES_SHAPE) return arr;
+    var out = [], i;
+    for (i = 0; i < arr.length; i++) {
+      var s = arr[i];
+      if (!s || typeof s !== 'object' || !Array.isArray(s.items)) { out.push(s); continue; }
+      var n = {};
+      for (var k in s) if (Object.prototype.hasOwnProperty.call(s, k)) n[k] = s[k];
+      n.items = s.items.map(function (it) {
+        if (Array.isArray(it)) return it;
+        if (!it || typeof it !== 'object') return it;
+        var o = [];
+        for (var q = 0; q < LINE_FIELDS.length; q++) { var v = it[LINE_FIELDS[q]]; o.push(v === undefined ? null : v); }
+        return o;
+      });
+      if (Array.isArray(s.payments)) n.payments = s.payments.map(function (py) { return Array.isArray(py) ? py : [py && py.method, py && py.amount]; });
+      out.push(n);
+    }
+    return out;
+  }
+  /* القياس على الملف الحقيقي: الحجم، أكبر الحقول، المكرر، الـids المكررة، وأي حاجة شكلها اختبار */
+  function salesAudit() {
+    var arr = readJSON(LS.sales, []) || [];
+    if (!Array.isArray(arr)) arr = [];
+    var n = arr.length, total = 0, i, j;
+    try { total = JSON.stringify(arr).length; } catch (e) {}
+    var top = {}, lines = 0, dupId = 0, testLike = 0, dates = {}, nums = {}, seenId = {}, seenNum = {};
+    var lineTop = {}, derivable = 0;
+    for (i = 0; i < n; i++) {
+      var s = arr[i]; if (!s || typeof s !== 'object') continue;
+      for (var k in s) {
+        if (!Object.prototype.hasOwnProperty.call(s, k) || k === 'items') continue;
+        var b = 0; try { b = JSON.stringify(s[k]).length; } catch (e) { b = 0; }
+        top[k] = (top[k] || 0) + b + k.length + 4;
+      }
+      if (s.date) dates[s.date] = 1;
+      if (s.id) { if (seenId[s.id]) dupId++; else seenId[s.id] = 1; }
+      if (s.invoiceNum) { if (seenNum[s.invoiceNum]) {} else seenNum[s.invoiceNum] = 1; }
+      if (/اختبار|تجريب|test/i.test(String(s.clientName || '') + ' ' + String(s.invoiceNum || ''))) testLike++;
+      var its = Array.isArray(s.items) ? s.items : [];
+      var ib = 0; try { ib = JSON.stringify(its).length; } catch (e) {}
+      top['items'] = (top['items'] || 0) + ib;
+      for (j = 0; j < its.length; j++) {
+        var it = its[j]; if (!it || typeof it !== 'object') continue;
+        lines++;
+        var keys = Array.isArray(it) ? LINE_FIELDS : Object.keys(it);
+        for (var q = 0; q < keys.length; q++) {
+          var f = keys[q], v2 = Array.isArray(it) ? it[q] : it[f];
+          var bb = 0; try { bb = JSON.stringify(v2 === undefined ? null : v2).length; } catch (e) { bb = 0; }
+          lineTop[f] = (lineTop[f] || 0) + bb + (Array.isArray(it) ? 1 : String(f).length + 4);
+          if (f === 'department' || f === 'subCategory' || f === 'sellMode' || f === 'unitLabel' || f === 'deductKgOrUnits' || f === 'id') derivable += bb + String(f).length + 4;
+        }
+      }
+    }
+    var topArr = [];
+    for (var kk in top) topArr.push({ f: kk, kb: Math.round(top[kk] / 1024), pct: total ? +(100 * top[kk] / total).toFixed(1) : 0 });
+    topArr.sort(function (a, b) { return b.kb - a.kb; });
+    var lineArr = [];
+    for (var lf in lineTop) lineArr.push({ f: lf, kb: Math.round(lineTop[lf] / 1024) });
+    lineArr.sort(function (a, b) { return b.kb - a.kb; });
+    return {
+      invoices: n, KB: Math.round(total / 1024), avgBytes: n ? Math.round(total / n) : 0,
+      lines: lines, distinctDates: Object.keys(dates).length, duplicateIds: dupId,
+      testLike: testLike, top: topArr.slice(0, 8), lineTop: lineArr.slice(0, 8),
+      derivableKB: Math.round(derivable / 1024), shape: meta.salesShape || 'old',
+      mig: meta.salesMig || null
+    };
+  }
+  /* ---------- the migration: backup first, verified, then compact, then prove it ---------- */
+  function idbOpen() {
+    return new Promise(function (res, rej) {
+      try {
+        var rq = indexedDB.open('vetora-archive', 1);
+        rq.onupgradeneeded = function () { try { rq.result.createObjectStore('backups') } catch (e) {} };
+        rq.onsuccess = function () { res(rq.result) };
+        rq.onerror = function () { rej(rq.error || new Error('idb')) };
+      } catch (e) { rej(e) }
+    });
+  }
+  function idbPut(k, v) {
+    return idbOpen().then(function (db) {
+      return new Promise(function (res, rej) {
+        var tx = db.transaction('backups', 'readwrite');
+        tx.objectStore('backups').put(v, k);
+        tx.oncomplete = function () { try { db.close() } catch (e) {} res(true) };
+        tx.onerror = function () { rej(tx.error || new Error('idb-put')) };
+      });
+    });
+  }
+  function idbGet(k) {
+    return idbOpen().then(function (db) {
+      return new Promise(function (res, rej) {
+        var tx = db.transaction('backups', 'readonly'), rq = tx.objectStore('backups').get(k);
+        rq.onsuccess = function () { try { db.close() } catch (e) {} res(rq.result) };
+        rq.onerror = function () { rej(rq.error || new Error('idb-get')) };
+      });
+    });
+  }
+  function salesSums(arr) {
+    var t = 0, p = 0, r = 0, pay = 0, per = [];
+    for (var i = 0; i < arr.length; i++) {
+      var s = arr[i] || {};
+      t += Math.round(Number(s.total || 0) * 100);
+      p += Math.round(Number(s.paid || 0) * 100);
+      r += Math.round(Number(s.remaining || 0) * 100);
+      per.push(Math.round(Number(s.total || 0) * 100));
+      var ps = Array.isArray(s.payments) ? s.payments : [];
+      for (var j = 0; j < ps.length; j++) {
+        var a = Array.isArray(ps[j]) ? ps[j][1] : (ps[j] && ps[j].amount);
+        pay += Math.round(Number(a || 0) * 100);
+      }
+    }
+    return { count: arr.length, total: t, paid: p, remaining: r, payments: pay, per: per };
+  }
+  function sameSums(a, b) {
+    return a.count === b.count && a.total === b.total && a.paid === b.paid && a.remaining === b.remaining &&
+      a.payments === b.payments && JSON.stringify(a.per) === JSON.stringify(b.per);
+  }
+  var __migBusy = false;
+  async function salesMigrate() {
+    if (__migBusy) return { state: 'busy' };
+    if (meta.salesShape === SALES_SHAPE) return { state: 'done' };
+    /* السحابة كانت مقطوعة: بنعيد المحاولة كل إقلاع، من غير ما نعمل أي حاجة قبل نسخة متحققة */
+    __migBusy = true;
+    var raw = null;
+    try { raw = localStorage.getItem(LS.sales) || '[]'; } catch (e) { raw = '[]' }
+    var arr = [];
+    try { arr = JSON.parse(raw) || [] } catch (e) { arr = [] }
+    if (!Array.isArray(arr) || !arr.length) { __migBusy = false; return { state: 'empty' } }
+    var hash = fnv1a(raw), bytes = raw.length;
+    var mark = { state: 'started', at: new Date().toISOString(), bytes: bytes, hash: hash, invoices: arr.length };
+    meta.salesMig = mark; saveMeta();
+    /* ١) نسخة على الجهاز في IndexedDB، ونتأكد إنها اتقرأت بنفس الحجم ونفس البصمة */
+    var localOk = false, localWhy = '';
+    try {
+      await idbPut('sales-pre-' + SALES_SHAPE, raw);
+      var back = await idbGet('sales-pre-' + SALES_SHAPE);
+      localOk = (typeof back === 'string') && back.length === bytes && fnv1a(back) === hash;
+      if (!localOk) localWhy = 'readback-mismatch';
+    } catch (e) { localWhy = String((e && e.message) || e) }
+    /* ٢) نسخة في جدول vetora_backup في السحابة، بنفس التحقق */
+    var cloudOk = false, cloudWhy = '';
+    try {
+      var bkId = 'sales-pre-' + SALES_SHAPE;
+      await bkPut({ id: bkId, day: (new Date()).toISOString().slice(0, 10), at: new Date().toISOString(), reason: 'قبل ضغط الفواتير', payload: { salesRaw: raw } });
+      var got = await bkGet(bkId);
+      var backRaw = got && got.payload && got.payload.salesRaw;
+      cloudOk = (typeof backRaw === 'string') && backRaw.length === bytes && fnv1a(backRaw) === hash;
+      if (!cloudOk) cloudWhy = got ? 'readback-mismatch' : 'readback-missing';
+    } catch (e) { cloudWhy = String((e && e.message) || e) }
+    mark.local = localOk; mark.localWhy = localWhy; mark.cloud = cloudOk; mark.cloudWhy = cloudWhy;
+    if (!localOk || !cloudOk) {
+      mark.state = cloudOk ? 'aborted-local' : 'aborted-cloud';
+      mark.at = new Date().toISOString();
+      meta.salesMig = mark; saveMeta();
+      __migBusy = false;
+      return mark;                       /* مفيش أي تحويل: الملف زي ما هو */
+    }
+    /* ٣) الضغط، وبعدين إثبات المساواة على نفس الملف */
+    try {
+      var before = salesSums(arr);
+      meta.salesShape = SALES_SHAPE;
+      var compact = compactSalesArr(arr);
+      var backFull = expandSales(compact);
+      var after = salesSums(backFull);
+      if (!sameSums(before, after) || backFull.length !== arr.length) {
+        meta.salesShape = 'old';
+        meta.salesMig = { state: 'rolledback', at: new Date().toISOString(), why: 'sums-differ', before: before, after: after };
+        saveMeta(); __migBusy = false;
+        return meta.salesMig;
+      }
+      var written = safeSet(LS.sales, JSON.stringify(compact));
+      var onDisk = null;
+      try { onDisk = JSON.parse(localStorage.getItem(LS.sales) || 'null') } catch (e) { onDisk = null }
+      var diskSums = salesSums(expandSales(Array.isArray(onDisk) ? onDisk : []));
+      if (!written || !sameSums(before, diskSums)) {
+        safeSet(LS.sales, raw);           /* رجوع للنسخة الأصلية بالحرف */
+        meta.salesShape = 'old';
+        meta.salesMig = { state: 'rolledback', at: new Date().toISOString(), why: 'disk-verify-failed' };
+        saveMeta(); __migBusy = false;
+        return meta.salesMig;
+      }
+      meta.salesMig = { state: 'done', at: new Date().toISOString(), beforeKB: Math.round(bytes / 1024), afterKB: Math.round(JSON.stringify(compact).length / 1024), invoices: arr.length, sums: before, local: localOk, cloud: cloudOk, bytes: bytes };
+      saveMeta();
+      __migBusy = false;
+      return meta.salesMig;
+    } catch (e) {
+      try { safeSet(LS.sales, raw) } catch (e2) {}
+      meta.salesShape = 'old';
+      meta.salesMig = { state: 'rolledback', at: new Date().toISOString(), why: String((e && e.message) || e) };
+      saveMeta(); __migBusy = false;
+      return meta.salesMig;
+    }
+  }
+
   function localPayload() {
     var p = {};
     for (var i = 0; i < ARRAYS.length; i++) {
@@ -3779,6 +4002,17 @@
     return Array.isArray(rows) ? rows : [];
   }
 
+  /* الضغط بيشتغل لوحده بعد الإقلاع، وبيتحفظ منهي حتى لو الصفحة اتقفلت في النص:
+     الحالة في meta، وأي فشل بيرجّع الملف الأصلي بالحرف. */
+  setTimeout(function () {
+    try {
+      if (meta.salesShape === SALES_SHAPE) return;
+      salesMigrate().then(function (r) {
+        try { window.__vetoraSalesMig = r; if (r && r.state === 'done') window.dispatchEvent(new CustomEvent('vetora-sales-compacted', { detail: r })); } catch (e) {}
+      }, function (e) { try { window.__vetoraSalesMig = { state: 'error', why: String((e && e.message) || e) } } catch (e2) {} });
+    } catch (e) {}
+  }, 6000);
+
   window.__vetoraAudit = {
     stamp: auditStamp,
     append: auditAppend,
@@ -3790,6 +4024,11 @@
     /* الرابط والمفتاح المحلولين للسحابة (المحفوظ وإلا الافتراضي) — مصدر واحد لكل الوحدات */
     cloud: cloudCfg,
     storage: storageReport,
+    expandSales: expandSales,
+    compactSalesArr: compactSalesArr,
+    salesAudit: salesAudit,
+    salesMigrate: salesMigrate,
+    salesSums: salesSums,
     prune: safePrune,
     defaults: function () { return { url: DEFAULT_URL, key: DEFAULT_KEY } },
     /* switching the device role: employee drops the owner sections from this phone and
