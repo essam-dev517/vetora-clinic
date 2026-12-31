@@ -67,7 +67,111 @@
   /* ---------- tiny helpers ---------- */
   function readRaw(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function readJSON(k, d) { try { var v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }
-  function writeJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+  /* ---------- storage that tells the truth ----------
+     A phone at the 5 MB quota used to fail the shift write silently: the gate said «محفوظ على
+     الجهاز» and the close was gone on the next boot. Every write now goes through here: if the
+     browser throws (quota), run the safe prune once and retry once, and record what happened so
+     the diagnostic block can show it instead of guessing. */
+  var __pruning = false, __pruneStats = null, __quotaHits = 0;
+  function keyChars(k) { var v = ''; try { v = localStorage.getItem(k) || ''; } catch (e) {} return String(k).length + v.length; }
+  function storageReport() {
+    var total = 0, list = [], i, k, n;
+    try {
+      for (i = 0; i < localStorage.length; i++) {
+        k = localStorage.key(i); if (!k) continue;
+        n = keyChars(k); total += n;
+        if (String(k).indexOf('vetora') === 0) list.push({ k: k, kb: Math.round(n / 1024) });
+      }
+    } catch (e) {}
+    list.sort(function (a, b) { return b.kb - a.kb; });
+    var pLen = 0; try { pLen = JSON.stringify(localPayload()).length; } catch (e) {}
+    var bk = [], withBody = 0, bodyKB = 0;
+    try { bk = readJSON(LS.backups, []) || []; } catch (e) { bk = []; }
+    try {
+      for (i = 0; i < bk.length; i++) {
+        var e = bk[i];
+        if (e && (e.payload || e.periodLocks)) { withBody++; try { bodyKB += JSON.stringify(e.payload || {}).length; } catch (e2) {} }
+      }
+    } catch (e) {}
+    return {
+      totalKB: Math.round(total / 1024),
+      top: list.slice(0, 6),
+      payloadBytes: pLen,
+      backups: { count: bk.length, withBody: withBody, bodyKB: Math.round(bodyKB / 1024) },
+      quotaHits: __quotaHits,
+      lastPrune: __pruneStats
+    };
+  }
+  /* the only two things this may ever shrink: backup bodies that already live in the
+     vetora_backup table (an entry with a bytes count is proof it was uploaded), and the oldest
+     audit rows past a sane cap. Sales, clients, inventory, expenses, movements, payables and
+     every money row are never touched. */
+  var AUDIT_KEEP = 2000;  /* نفس سقف التطبيق: ما فوقه بيتأرشف في vetora_audit_archive_v1 */
+  function safePrune() {
+    if (__pruning) return { freedKB: 0, skipped: true };
+    __pruning = true;
+    var before = 0, after = 0, pruned = 0, keptBody = 0, auditTrim = 0, cut = {};
+    try { before = storageReport().totalKB; } catch (e) {}
+    try {
+      var bk = readJSON(LS.backups, []);
+      if (Array.isArray(bk) && bk.length) {
+        var out = [], i, e;
+        for (i = 0; i < bk.length; i++) {
+          e = bk[i];
+          var hasBody = !!(e && typeof e === 'object' && (e.payload || e.periodLocks));
+          var uploaded = !!(e && typeof e.bytes === 'number' && e.bytes > 0);
+          if (hasBody && uploaded) { out.push({ id: e.id, day: e.day, at: e.at, reason: e.reason, bytes: e.bytes }); pruned++; }
+          else { out.push(e); if (hasBody) keptBody++; }
+        }
+        if (pruned) { try { localStorage.setItem(LS.backups, JSON.stringify(out)); } catch (e3) {} }
+      }
+    } catch (e) {}
+    try {
+      var al = readJSON(LS.auditLogs, []);
+      if (Array.isArray(al) && al.length > AUDIT_KEEP) {
+        var keep = al.slice(0, AUDIT_KEEP), dropped = al.slice(AUDIT_KEEP);
+        for (var j = 0; j < dropped.length; j++) {
+          var d = dropped[j]; if (!d || !d.deviceId || !Number(d.seq)) continue;
+          cut[String(d.deviceId)] = Math.max(cut[String(d.deviceId)] || 0, Number(d.seq));
+        }
+        auditTrim = dropped.length;
+        /* what leaves the live log is archived the same way the app already archives it, never thrown away */
+        try {
+          var ark = 'vetora_audit_archive_v1', ch = readJSON(ark, []) || [];
+          if (Array.isArray(ch)) {
+            ch.unshift({ at: new Date().toISOString(), rows: dropped });
+            while (ch.length > 20) ch.pop();
+            localStorage.setItem(ark, JSON.stringify(ch));
+          }
+        } catch (e5) {}
+        if (!meta.auditTrim || typeof meta.auditTrim !== 'object') meta.auditTrim = {};
+        for (var dv in cut) meta.auditTrim[dv] = Math.max(Number(meta.auditTrim[dv] || 0), cut[dv]);
+        try { localStorage.setItem(LS.auditLogs, JSON.stringify(keep)); } catch (e4) {}
+      }
+    } catch (e) {}
+    try { after = storageReport().totalKB; } catch (e) {}
+    __pruning = false;
+    __pruneStats = {
+      at: new Date().toISOString(), beforeKB: before, afterKB: after,
+      freedKB: Math.max(0, before - after), backupsPruned: pruned,
+      backupsKeptWithBody: keptBody, auditTrimmed: auditTrim
+    };
+    return __pruneStats;
+  }
+  function safeSet(k, str) {
+    try { localStorage.setItem(k, str); return true; }
+    catch (e) {
+      __quotaHits++;
+      try { safePrune(); } catch (e2) {}
+      try { localStorage.setItem(k, str); return true; }
+      catch (e3) { return false; }
+    }
+  }
+  function writeJSON(k, v) {
+    var str = '';
+    try { str = JSON.stringify(v); } catch (e) { return false; }
+    return safeSet(k, str);
+  }
 
   /* P-03: a row may only be tombstoned if this device really held it live and the removal reached
    * the disk. A copy that comes back short (storage evicted, another tab, a write that failed) is
@@ -3412,8 +3516,9 @@
       for (d in byDev) {
         arr = byDev[d].slice().sort(function (x, y) { return Number(x.seq) - Number(y.seq) });
         prev = '';
+        var trim = (meta.auditTrim && Number(meta.auditTrim[d])) || 0;
         for (k = 0; k < arr.length; k++) {
-          want = k + 1;
+          want = k + 1 + trim;
           if (Number(arr[k].seq) !== want) { problems.push({ deviceId: d, seq: Number(arr[k].seq), reason: 'missing' }); break; }
           if (String(arr[k].prev || '') !== prev) { problems.push({ deviceId: d, seq: Number(arr[k].seq), reason: 'broken' }); break; }
           if (fnv1a(auditCanon(arr[k])) !== String(arr[k].h || '')) { problems.push({ deviceId: d, seq: Number(arr[k].seq), reason: 'edited' }); break; }
@@ -3684,6 +3789,9 @@
   window.__vetoraOffline = {
     /* الرابط والمفتاح المحلولين للسحابة (المحفوظ وإلا الافتراضي) — مصدر واحد لكل الوحدات */
     cloud: cloudCfg,
+    storage: storageReport,
+    prune: safePrune,
+    defaults: function () { return { url: DEFAULT_URL, key: DEFAULT_KEY } },
     /* switching the device role: employee drops the owner sections from this phone and
        only ever syncs the shared row; owner claims the role and pulls the full row again */
     setRole: async function (r) {

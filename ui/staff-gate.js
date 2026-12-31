@@ -206,6 +206,22 @@
           }
         } catch (e) {
         }
+      }, stLines2 = function(off) {
+        var out = "";
+        try {
+          var r = off.storage ? off.storage() : null;
+          if (!r) return "";
+          var top = (r.top || []).slice(0, 5).map(function(x) {
+            return String(x.k).replace("vetora_", "") + " " + x.kb + "ك";
+          }).join(" · ");
+          out += "<div style='color:#9ec5ff'>تخزين " + r.totalKB + " كيلو · بيتبعت: " + Math.round((r.payloadBytes || 0) / 1024) + " كيلو</div>";
+          out += "<div style='color:#7fa6d6'>أكبر المفاتيح: " + (top || "—") + "</div>";
+          out += "<div style='color:#7fa6d6'>نسخ محفوظة: " + (r.backups ? r.backups.count : "?") + " · منها بجسم: " + (r.backups ? r.backups.withBody : "?") + " (" + (r.backups ? r.backups.bodyKB : "?") + " كيلو)</div>";
+          if (r.quotaHits) out += "<div style='color:#fbbf24'>امتلاء التخزين: اتحاول " + r.quotaHits + " مرة</div>";
+          if (r.lastPrune) out += "<div style='color:#86efac'>آخر تفضية: قبل " + r.lastPrune.beforeKB + " → بعد " + r.lastPrune.afterKB + " كيلو · نسخ اتقصّت " + r.lastPrune.backupsPruned + " · سجل " + r.lastPrune.auditTrimmed + (r.lastPrune.backupsKeptWithBody ? " · نسخ بجسم اتسابت " + r.lastPrune.backupsKeptWithBody : "") + "</div>";
+        } catch (e) {
+        }
+        return out;
       }, vitals2 = function() {
         var box = document.getElementById("vm-vitals");
         if (!box) return;
@@ -248,7 +264,31 @@
               wrOk = window.__vetoraShiftWriteOk === false ? "فشلت" : window.__vetoraShiftWriteOk === true ? "نجحت" : "—";
             } catch (e) {
             }
-            box.innerHTML = "<div>جهازك: " + fmt(dev) + "</div><div>السحابة: " + fmt(cl) + "</div><div>الصف: " + (row ? "version " + String(row.version == null ? "?" : row.version) + " · " + String(row.updated_at || "?") : "مفيش صف") + "</div><div>الدمج: " + (mg ? String(mg.why || "?") : "ما اشتغلش") + "</div><div>المزامنة: " + st + " · خطأ: " + (er ? String(er).slice(0, 90) : "—") + "</div><div>التخزين: " + used + " · كتابة الوردية: " + wrOk + "</div>";
+            var urlTxt = "?", urlBad = false, savedTxt = "لأ", tokTxt = "لأ";
+            try {
+              var eff = off.cloud ? off.cloud() : { url: "?" }, def = off.defaults ? off.defaults() : { url: "" };
+              urlTxt = String(eff && eff.url || "?");
+              urlBad = !!(def && def.url && urlTxt !== String(def.url).replace(/\/+$/, ""));
+              var raw = null;
+              try {
+                raw = JSON.parse(localStorage.getItem("vetora_cloud_cfg_v5") || "null");
+              } catch (e) {
+              }
+              savedTxt = raw && raw.url ? "أيوه — " + String(raw.url) : "لأ";
+              var ss = null;
+              try {
+                ss = JSON.parse(localStorage.getItem("vetora_auth_session_v1") || "null");
+              } catch (e) {
+              }
+              tokTxt = ss && (ss.access_token || ss.refresh_token) ? "أيوه" : "لأ";
+            } catch (e) {
+            }
+            try {
+              var rz = document.getElementById("vm-creset");
+              if (rz) rz.style.display = urlBad ? "block" : "none";
+            } catch (e) {
+            }
+            box.innerHTML = "<div" + (urlBad ? ' style="color:#fb7185"' : "") + ">الرابط: " + urlTxt + "</div><div>إعداد محفوظ: " + savedTxt + " · جلسة: " + tokTxt + "</div><div>جهازك: " + fmt(dev) + "</div><div>السحابة: " + fmt(cl) + "</div><div>الصف: " + (row ? "version " + String(row.version == null ? "?" : row.version) + " · " + String(row.updated_at || "?") : "مفيش صف") + "</div><div>الدمج: " + (mg ? String(mg.why || "?") : "ما اشتغلش") + "</div><div>المزامنة: " + st + " · خطأ: " + (er ? String(er).slice(0, 90) : "—") + "</div><div>التخزين: " + used + " · كتابة الوردية: " + wrOk + "</div>" + stLines2(off);
           } catch (e) {
           }
         };
@@ -274,7 +314,7 @@
         var title = stale ? "تقفيل وردية " + stale.date : "رصيد بداية اليوم";
         var sub = stale ? "الوردية اللي فتحت من يوم " + stale.date + " لسه مفتوحة. اكتب الكاش اللي عدّه عشان تتقفل، وبعدها نفتح يوم جديد." : "اكتب الكاش اللي في الدرج دلوقتي. مفيش بيع قبل ما الوردية تفتح.";
         show2(
-          '<h3 style="margin:4px 0 6px;font-size:17px;font-weight:900;text-align:center">' + title + '</h3><p style="margin:0 0 14px;font-size:12px;color:#94B8E8;line-height:1.8;text-align:center">' + sub + '</p><div style="font-size:12px;color:#7CC7FF;text-align:center;margin-bottom:10px">الشغال: ' + (who && who.name || "—") + '</div><input id="vm-cash" type="number" min="0" step="0.01" placeholder="الكاش في الدرج" style="width:100%;box-sizing:border-box;padding:13px;border-radius:12px;border:1px solid #1E498A;background:#041129;color:#fff;font-size:20px;font-weight:900;text-align:center;outline:none"><div id="vm-cerr" style="color:#fb7185;font-size:12px;min-height:18px;margin-top:8px;text-align:center"></div><button id="vm-cgo" style="width:100%;padding:13px;border-radius:12px;border:0;background:#0077FF;color:#fff;font-weight:800;font-size:15px;cursor:pointer">' + (stale ? "اقفل وافتح يوم جديد" : "فتح الوردية") + '</button><button id="vm-cout" style="width:100%;margin-top:8px;padding:10px;border-radius:12px;border:1px solid #1E498A;background:#0A224A;color:#94B8E8;font-weight:800;font-size:12px;cursor:pointer">تسجيل خروج</button><button id="vm-cdiag" style="width:100%;margin-top:8px;padding:8px;border-radius:12px;border:1px dashed #1E498A;background:transparent;color:#7CC7FF;font-weight:800;font-size:11px;cursor:pointer">تشخيص</button><button id="vm-cforce" style="width:100%;margin-top:8px;padding:8px;border-radius:12px;border:1px solid #1E498A;background:transparent;color:#94B8E8;font-weight:800;font-size:11px;cursor:pointer">تحديث البرنامج</button>' + (stale ? '<div id="vm-vitals" style="margin-top:10px;padding:8px;border-radius:10px;background:rgba(10,34,74,.6);border:1px solid rgba(30,73,138,.6);font:700 10px/1.8 ui-monospace,monospace;color:#7fa6d6;text-align:right;direction:rtl"></div>' : "") + '<div id="vm-ver" style="margin-top:8px;font:700 10px/1.6 system-ui;color:#5b7ba6;text-align:center">نسخة ' + APP_VER + "</div>",
+          '<h3 style="margin:4px 0 6px;font-size:17px;font-weight:900;text-align:center">' + title + '</h3><p style="margin:0 0 14px;font-size:12px;color:#94B8E8;line-height:1.8;text-align:center">' + sub + '</p><div style="font-size:12px;color:#7CC7FF;text-align:center;margin-bottom:10px">الشغال: ' + (who && who.name || "—") + '</div><input id="vm-cash" type="number" min="0" step="0.01" placeholder="الكاش في الدرج" style="width:100%;box-sizing:border-box;padding:13px;border-radius:12px;border:1px solid #1E498A;background:#041129;color:#fff;font-size:20px;font-weight:900;text-align:center;outline:none"><div id="vm-cerr" style="color:#fb7185;font-size:12px;min-height:18px;margin-top:8px;text-align:center"></div><button id="vm-cgo" style="width:100%;padding:13px;border-radius:12px;border:0;background:#0077FF;color:#fff;font-weight:800;font-size:15px;cursor:pointer">' + (stale ? "اقفل وافتح يوم جديد" : "فتح الوردية") + '</button><button id="vm-cout" style="width:100%;margin-top:8px;padding:10px;border-radius:12px;border:1px solid #1E498A;background:#0A224A;color:#94B8E8;font-weight:800;font-size:12px;cursor:pointer">تسجيل خروج</button><button id="vm-cdiag" style="width:100%;margin-top:8px;padding:8px;border-radius:12px;border:1px dashed #1E498A;background:transparent;color:#7CC7FF;font-weight:800;font-size:11px;cursor:pointer">تشخيص</button><button id="vm-cforce" style="width:100%;margin-top:8px;padding:8px;border-radius:12px;border:1px solid #1E498A;background:transparent;color:#94B8E8;font-weight:800;font-size:11px;cursor:pointer">تحديث البرنامج</button>' + (stale ? '<button id="vm-ctest" style="width:100%;margin-top:8px;padding:8px;border-radius:12px;border:1px solid #1E498A;background:transparent;color:#7CC7FF;font-weight:800;font-size:11px;cursor:pointer">اختبار الاتصال بالسحابة</button><button id="vm-cprune" style="width:100%;margin-top:8px;padding:8px;border-radius:12px;border:1px solid #1E498A;background:transparent;color:#7CC7FF;font-weight:800;font-size:11px;cursor:pointer">تفضية المساحة الزايدة</button><button id="vm-creset" style="width:100%;margin-top:8px;padding:8px;border-radius:12px;border:1px dashed #7f1d1d;background:transparent;color:#fb7185;font-weight:800;font-size:11px;cursor:pointer;display:none">إرجاع رابط السحابة الافتراضي</button><div id="vm-cnet" style="margin-top:8px;padding:8px;border-radius:10px;background:rgba(10,34,74,.6);border:1px solid rgba(30,73,138,.6);font:700 10px/1.7 ui-monospace,monospace;color:#7CC7FF;text-align:right;direction:rtl;display:none"></div><div id="vm-vitals" style="margin-top:10px;padding:8px;border-radius:10px;background:rgba(10,34,74,.6);border:1px solid rgba(30,73,138,.6);font:700 10px/1.8 ui-monospace,monospace;color:#7fa6d6;text-align:right;direction:rtl"></div>' : "") + '<div id="vm-ver" style="margin-top:8px;font:700 10px/1.6 system-ui;color:#5b7ba6;text-align:center">نسخة ' + APP_VER + "</div>",
           function() {
             var inp = document.getElementById("vm-cash"), err = document.getElementById("vm-cerr"), go = document.getElementById("vm-cgo"), out = document.getElementById("vm-cout");
             out.onclick = function() {
@@ -332,6 +372,81 @@
               } catch (e) {
               }
               Promise.all(jobs).then(go2, go2);
+            };
+            var ctest = document.getElementById("vm-ctest");
+            if (ctest) ctest.onclick = function() {
+              var box = document.getElementById("vm-cnet");
+              var put = function(t) {
+                try {
+                  if (!box) return;
+                  box.style.display = "block";
+                  var d = document.createElement("div");
+                  d.textContent = t;
+                  box.insertBefore(d, box.firstChild);
+                } catch (e) {
+                }
+              };
+              var off5 = window.__vetoraOffline || {}, cfg = { url: "?", key: "" };
+              try {
+                cfg = off5.cloud ? off5.cloud() : cfg;
+              } catch (e) {
+              }
+              var base = String(cfg.url || "").replace(/\/+$/, ""), hdr = { "apikey": String(cfg.key || "") };
+              var show3 = function(tag, u) {
+                try {
+                  fetch(u, { headers: hdr, cache: "no-store" }).then(function(r) {
+                    put(tag + ": HTTP " + r.status);
+                  }, function(e) {
+                    put(tag + ": " + String(e && e.name || "Error") + " — " + String(e && e.message || e));
+                  });
+                } catch (e) {
+                  put(tag + ": " + String(e && e.name || "Error") + " — " + String(e && e.message || e));
+                }
+              };
+              put("اختبار الاتصال…");
+              show3("health", base + "/auth/v1/health");
+              show3("state", base + "/rest/v1/vetora_state?select=*&limit=1");
+            };
+            var cpr = document.getElementById("vm-cprune");
+            if (cpr) cpr.onclick = function() {
+              cpr.disabled = true;
+              cpr.textContent = "بيفضّي…";
+              var r = {};
+              try {
+                r = window.__vetoraOffline && window.__vetoraOffline.prune ? window.__vetoraOffline.prune() : {};
+              } catch (e) {
+              }
+              cpr.disabled = false;
+              cpr.textContent = "تفضية المساحة الزايدة";
+              try {
+                vitals2();
+              } catch (e) {
+              }
+              try {
+                var box = document.getElementById("vm-vitals");
+                if (box && r && r.beforeKB != null) {
+                  var d = document.createElement("div");
+                  d.style.color = "#86efac";
+                  d.textContent = "اتفضّى: " + r.freedKB + " كيلو (نسخ " + r.backupsPruned + ")";
+                  box.insertBefore(d, box.firstChild);
+                }
+              } catch (e) {
+              }
+            };
+            var creset = document.getElementById("vm-creset");
+            if (creset) creset.onclick = function() {
+              try {
+                localStorage.removeItem("vetora_cloud_cfg_v5");
+              } catch (e) {
+              }
+              try {
+                location.replace(location.pathname + "?v=" + Date.now());
+              } catch (e) {
+                try {
+                  location.reload();
+                } catch (e2) {
+                }
+              }
             };
             verLabel2();
             if (stale) vitals2();
@@ -854,9 +969,9 @@
         };
         setTimeout(tick3, 300);
       };
-      var rd = rd2, wr = wr2, day = day2, hhmm = hhmm2, pinRec = pinRec2, toast = toast2, blocked = blocked2, reload = reload2, close = close2, show = show2, stopTab = stopTab2, attIn = attIn2, codeGate = codeGate2, verLabel = verLabel2, vitals = vitals2, cashGate = cashGate2, openOwner = openOwner2, pinDialog = pinDialog2, unlockPrompt = unlockPrompt2, chrome = chrome2, tick = tick2, boot = boot2, diagPanel = diagPanel2;
+      var rd = rd2, wr = wr2, day = day2, hhmm = hhmm2, pinRec = pinRec2, toast = toast2, blocked = blocked2, reload = reload2, close = close2, show = show2, stopTab = stopTab2, attIn = attIn2, codeGate = codeGate2, verLabel = verLabel2, stLines = stLines2, vitals = vitals2, cashGate = cashGate2, openOwner = openOwner2, pinDialog = pinDialog2, unlockPrompt = unlockPrompt2, chrome = chrome2, tick = tick2, boot = boot2, diagPanel = diagPanel2;
       var S = window.__vetoraStaff, M = window.__vetoraMode, P = window.VetoraPin;
-      var APP_VER = "v183";
+      var APP_VER = "v184";
       if (!S || !M || !P) return;
       var ov = null;
       try {
