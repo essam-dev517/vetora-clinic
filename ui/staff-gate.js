@@ -221,6 +221,11 @@
           else if (a.mig) out += "<div style='color:#fbbf24'>الضغط: " + (a.mig.state || "?") + (a.mig.cloudWhy ? " — سحابة: " + a.mig.cloudWhy : "") + (a.mig.localWhy ? " — جهاز: " + a.mig.localWhy : "") + "</div>";
           if (a.pendingCloud) out += "<div style='color:#fbbf24'>نسخة سحابية مؤجلة — بتتعاد كل إقلاع</div>";
           if (a.mig && a.mig.downloadRequested) out += "<div style='color:#7fa6d6'>ملف أمان قبل الضغط: اتطلب</div>";
+          try {
+            var w = off.salesWindow ? off.salesWindow(90) : null;
+            if (w && w.invoices) out += "<div style='color:#7fa6d6'>نافذة ٩٠ يوم: " + w.keep + " فاتورة تفضل (" + w.keepKB + "ك) · " + w.move + " للتنقل (" + w.moveKB + "ك)</div>";
+          } catch (e) {
+          }
         } catch (e) {
         }
         return out;

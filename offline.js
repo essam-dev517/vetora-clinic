@@ -965,8 +965,17 @@
   function idbOpen() {
     return new Promise(function (res, rej) {
       try {
-        var rq = indexedDB.open('vetora-archive', 1);
-        rq.onupgradeneeded = function () { try { rq.result.createObjectStore('backups') } catch (e) {} };
+        var rq = indexedDB.open('vetora-archive', 2);
+        rq.onupgradeneeded = function () {
+          try {
+            var db = rq.result;
+            if (!db.objectStoreNames.contains('backups')) db.createObjectStore('backups');
+            if (!db.objectStoreNames.contains('sales')) {
+              var st = db.createObjectStore('sales', { keyPath: 'id' });
+              st.createIndex('date', 'date');
+            }
+          } catch (e) {}
+        };
         rq.onsuccess = function () { res(rq.result) };
         rq.onerror = function () { rej(rq.error || new Error('idb')) };
       } catch (e) { rej(e) }
@@ -1034,6 +1043,46 @@
       __cloudRetryBusy = false;
       return { state: 'mismatch' };
     } catch (e) { __cloudRetryBusy = false; return { state: 'error', why: String((e && e.message) || e) } }
+  }
+  /* ---------- v186: أين تذهب الفواتير القديمة ----------
+     الخطة بس: بنحسب إيه اللي هيتنقل ولوين، من غير ما نلمس صف واحد. النقل نفسه محتاج
+     القارئ يبقى شايف الأرشيف (تقارير + درج)، وده مش هيتفعّل قبل ما يتراجع. */
+  function idbSalesPut(rows) {
+    return idbOpen().then(function (db) {
+      return new Promise(function (res, rej) {
+        var tx = db.transaction('sales', 'readwrite'), st = tx.objectStore('sales');
+        for (var i = 0; i < rows.length; i++) { try { st.put(rows[i]) } catch (e) {} }
+        tx.oncomplete = function () { try { db.close() } catch (e) {} res(rows.length) };
+        tx.onerror = function () { rej(tx.error || new Error('idb-sales-put')) };
+      });
+    });
+  }
+  function idbSalesCount() {
+    return idbOpen().then(function (db) {
+      return new Promise(function (res, rej) {
+        var tx = db.transaction('sales', 'readonly'), rq = tx.objectStore('sales').count();
+        rq.onsuccess = function () { try { db.close() } catch (e) {} res(rq.result) };
+        rq.onerror = function () { rej(rq.error || new Error('idb-sales-count')) };
+      });
+    });
+  }
+  function salesWindow(days) {
+    days = Number(days) || 90;
+    var arr = readJSON(LS.sales, []) || [];
+    if (!Array.isArray(arr)) arr = [];
+    var dates = arr.map(function (s) { return String((s && s.date) || '') }).filter(Boolean).sort();
+    var last = dates.length ? dates[dates.length - 1] : '';
+    var cut = '';
+    try { cut = new Date(new Date(last + 'T00:00:00Z').getTime() - days * 86400000).toISOString().slice(0, 10) } catch (e) { cut = '' }
+    var keep = [], move = [], i;
+    for (i = 0; i < arr.length; i++) {
+      var d = String((arr[i] && arr[i].date) || '');
+      if (cut && d && d >= cut) keep.push(arr[i]); else move.push(arr[i]);
+    }
+    var kb = function (x) { try { return Math.round(JSON.stringify(x).length / 1024) } catch (e) { return 0 } };
+    return { days: days, lastDay: last, cut: cut, invoices: arr.length, keep: keep.length, move: move.length,
+      keepKB: kb(keep), moveKB: kb(move), totalKB: kb(arr),
+      keepSums: salesSums(expandSales(keep)), moveSums: salesSums(expandSales(move)) };
   }
   var __migBusy = false;
   async function salesMigrate() {
@@ -4073,6 +4122,9 @@
     salesAudit: salesAudit,
     salesMigrate: salesMigrate,
     retryCloudBackup: retryCloudBackup,
+    salesWindow: salesWindow,
+    archivePut: idbSalesPut,
+    archiveCount: idbSalesCount,
     salesSums: salesSums,
     prune: safePrune,
     defaults: function () { return { url: DEFAULT_URL, key: DEFAULT_KEY } },
