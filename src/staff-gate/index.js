@@ -90,6 +90,9 @@ function cashGate(stale){
   function(){
     var inp=document.getElementById("vm-cash"),err=document.getElementById("vm-cerr"),go=document.getElementById("vm-cgo"),out=document.getElementById("vm-cout");
     out.onclick=function(){try{S.setSigned(null)}catch(e){};reload()};
+    /* زرار «تشخيص» جوه البوابة — كان مرسوم ومش موصول بأي حاجة */
+    var dg=document.getElementById("vm-cdiag");
+    if(dg) dg.onclick=function(){ try{ (window.__vetoraShiftDiag||diagPanel)() }catch(e){} };
     function run(){
       /* جهاز مش جهاز العيادة (وضع العرض/قراءة فقط): الكتابة محلية وهتضيع مع أول مزامنة،
          فبنقول للمستخدم من الأول بدل ما يحاول في صمت ويرجع لنفس البوابة. */

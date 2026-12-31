@@ -1487,6 +1487,30 @@
     } catch (e) {}
     return shift;
   }
+  /* الجهاز هو الكاتب الوحيد (قرار ١٧ ديسمبر): وردية مفتوحة بتاريخ النهاردة على الجهاز
+   * ما تتستبدلش أبدًا بوردية أقدم جاية من السحابة — لا في الدمج ولا عند الكتابة ولا بعد
+   * فشل دفع. دي قاعدة واحدة في مكان واحد، مش ترقيع لكل مسار. */
+  function __dayStr() {
+    var d = new Date();
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  }
+  function localShiftOpenToday(shift) {
+    try { return !!(shift && shift.isOpen && String(shift.date || '') === __dayStr()); } catch (e) { return false; }
+  }
+  /* بيرجّع {payload, repaired}: repaired معناه إن السحابة كانت متأخرة ولازم تتصحح برفع نسخة الجهاز */
+  function enforceLocalShift(merged, fresh) {
+    try {
+      if (!merged || !fresh) return { payload: merged, repaired: false };
+      if (!localShiftOpenToday(fresh)) return { payload: merged, repaired: false };
+      var ms = merged.shift;
+      if (ms && sameShift(ms, fresh)) return { payload: merged, repaired: false };
+      /* فتحة أحدث فعلاً على السحابة (مش نفس الوردية): مش بنلغى — دي وردية تانية أحدث */
+      if (ms && Number(ms.openedAtMs || 0) > Number(fresh.openedAtMs || 0)) return { payload: merged, repaired: false };
+      merged.shift = Object.assign({}, fresh, { history: unionShiftHistory(fresh.history, ms && ms.history) });
+      return { payload: merged, repaired: true };
+    } catch (e) { return { payload: merged, repaired: false } }
+  }
+
   function keepOpenShift(merged, rowPayload, localShift) {
     var __note = function (why) {
       try {
@@ -2014,6 +2038,11 @@
       var localNow = null;
       try { localNow = localPayload(); } catch (e) {}
       merged = keepOpenShift(merged, row ? row.payload : null, (localNow && localNow.shift) || (source && source.shift));
+      /* نفس القاعدة على مسار الدفع: الجهاز بيفرض ورديته المفتوحة النهاردة على أي صف قديم */
+      try {
+        var __enfP = enforceLocalShift(merged, (localNow && localNow.shift) || (source && source.shift));
+        merged = __enfP.payload;
+      } catch (eEP) {}
       var toWrite = merged;
       if (shared) {
         // the row's number stays unless this device changed it since its last shared sync
@@ -2764,6 +2793,17 @@
       var __freshLocal = null;
       try { __freshLocal = localPayload(); } catch (eFL) {}
       if (merged) merged = keepOpenShift(merged, row ? row.payload : null, (__freshLocal && __freshLocal.shift) || local);
+      /* القاعدة الحاكمة عند نقطة الكتابة الوحيدة: وردية الجهاز المفتوحة النهاردة بتكسب دائمًا.
+       * ولو السحابة كانت متأخرة، بنعلّم dirty ونرفع نسخة الجهاز عشان الصف يتصلّح مش يتجاهل. */
+      try {
+        var __enf = enforceLocalShift(merged, __freshLocal && __freshLocal.shift);
+        merged = __enf.payload;
+        if (__enf.repaired) {
+          try { meta.dirty = true; saveMeta(); } catch (eMD) {}
+          try { window.__vetoraShiftRepair = { at: Date.now(), why: 'cloud-behind' }; } catch (eRS) {}
+          try { setTimeout(function () { try { syncNow('repair-shift'); } catch (eSN) {} }, 1200); } catch (eST) {}
+        }
+      } catch (eENF) {}
       var outRow = { payload: __emp ? pickKeys(merged || {}, SHARED_KEYS) : (merged || {}), updated_at: (row && row.updated_at) || new Date().toISOString() };
       var __rm2 = (row && row.__meta) || { devices: [], signout: null };
       var __lm2 = metaState();

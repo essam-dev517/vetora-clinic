@@ -209,6 +209,13 @@
               ;
               reload2();
             };
+            var dg = document.getElementById("vm-cdiag");
+            if (dg) dg.onclick = function() {
+              try {
+                (window.__vetoraShiftDiag || diagPanel2)();
+              } catch (e) {
+              }
+            };
             function run() {
               var __ro = false;
               try {
