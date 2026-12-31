@@ -914,6 +914,127 @@
     return out;
   }
   /* القياس على الملف الحقيقي: الحجم، أكبر الحقول، المكرر، الـids المكررة، وأي حاجة شكلها اختبار */
+
+  /* ---------- the probe: ما هو بالظبط اللي في المفتاح؟ ----------
+     قبل أي ضغط على جهاز فيه النسخة الوحيدة، بنطبع الشكل الحقيقي مش الظن:
+     الطول الخام، هل JSON.parse بتنجح، النوع بعد الفك، ومحتوى أول سجل، وهل القيمة نص
+     بيفك لمصفوفة (تشفيش مزدوج). وكل مفاتيح vetora_sales* بأحجامها. */
+  function salesProbe() {
+    var out = { key: LS.sales, rawLen: 0, parseOk: false, parseErr: '', type: 'missing', arrLen: null, firstKeys: null,
+      doubleEncoded: false, innerType: '', innerLen: null, allKeys: [], payload: null, pushBytes: 0 };
+    var raw = null;
+    try { raw = localStorage.getItem(LS.sales); } catch (e) { out.parseErr = String((e && e.message) || e) }
+    if (raw == null) { out.type = 'missing'; }
+    else {
+      out.rawLen = raw.length;
+      try {
+        var v = JSON.parse(raw);
+        out.parseOk = true;
+        if (Array.isArray(v)) {
+          out.type = 'array'; out.arrLen = v.length;
+          out.firstKeys = (v[0] && typeof v[0] === 'object' && !Array.isArray(v[0])) ? Object.keys(v[0]).slice(0, 14) : (Array.isArray(v[0]) ? 'row-is-array' : typeof v[0]);
+        } else if (typeof v === 'string') {
+          out.type = 'string'; out.doubleEncoded = true;
+          try { var v2 = JSON.parse(v); out.innerType = Array.isArray(v2) ? 'array' : typeof v2; if (Array.isArray(v2)) out.innerLen = v2.length; } catch (e2) { out.innerType = 'unparsable' }
+        } else if (v && typeof v === 'object') {
+          out.type = 'object'; out.firstKeys = Object.keys(v).slice(0, 10);
+        } else { out.type = typeof v; }
+      } catch (e) { out.parseOk = false; out.parseErr = String((e && e.message) || e); out.type = 'unparsable' }
+    }
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (!k || String(k).indexOf('vetora_sales') !== 0) continue;
+        out.allKeys.push({ k: k, kb: Math.round((String(k).length + (localStorage.getItem(k) || '').length) / 1024) });
+      }
+      out.allKeys.sort(function (a, b) { return b.kb - a.kb; });
+    } catch (e) {}
+    try {
+      var p = localPayload();
+      var ps = p && p.sales;
+      out.payload = { type: Array.isArray(ps) ? 'array' : typeof ps, len: Array.isArray(ps) ? ps.length : null,
+        firstIsArray: !!(Array.isArray(ps) && ps[0] && Array.isArray(ps[0].items)) };
+      out.pushBytes = JSON.stringify(p).length;
+    } catch (e) { out.payload = { err: String((e && e.message) || e) } }
+    /* الحكم: هل الشكل مفهوم بما يكفي إننا نضغط؟ */
+    out.ok = out.type === 'array' && !out.doubleEncoded && out.arrLen === (out.payload && out.payload.len) && out.arrLen > 0;
+    return out;
+  }
+
+
+  /* ---------- الحفر جوّه القيمة: إيه اللي واخد الـ٤ ميجا بالظبط؟ ----------
+     لكل سجل: كل حقل وحجمه بالبايت، وأكبر حقل بننزل جوّاه لحد ما نوصل للحاجة الكبيرة.
+     وكمان: هل في مفتاح تاني في الجهاز فيه مبيعات حقيقية (يعني ده blob ميت؟). */
+  function __bytesOf(v) { try { return JSON.stringify(v === undefined ? null : v).length } catch (e) { return -1 } }
+  function __descOf(v) {
+    if (Array.isArray(v)) return 'array(' + v.length + ')';
+    if (v === null) return 'null';
+    if (typeof v === 'object') return 'object(' + Object.keys(v).length + ')';
+    if (typeof v === 'string') return 'string(' + v.length + ')';
+    return typeof v;
+  }
+  function __walkRecord(rec, idx) {
+    var res = { index: idx, type: Array.isArray(rec) ? 'array' : typeof rec, raw: __bytesOf(rec), fields: [], fieldSum: 0, biggest: null };
+    if (!rec || typeof rec !== 'object') return res;
+    var keys = Object.keys(rec), i, sum = 0;
+    for (i = 0; i < keys.length; i++) {
+      var k = keys[i], val = rec[k], b = __bytesOf(val);
+      sum += b + String(k).length + 4;
+      res.fields.push({ k: k, b: b, t: __descOf(val) });
+    }
+    res.fields.sort(function (a, b2) { return b2.b - a.b; });
+    res.fields = res.fields.slice(0, 40);
+    res.fieldSum = sum;
+    var top = res.fields[0];
+    if (top && top.b > 10240) {
+      var path = [top.k], cur = rec[top.k], depth = 0;
+      while (depth < 4 && cur && typeof cur === 'object') {
+        var ks = Object.keys(cur); if (!ks.length) break;
+        var best = ks[0], bb = -1, j, x;
+        for (j = 0; j < ks.length; j++) { x = __bytesOf(cur[ks[j]]); if (x > bb) { bb = x; best = ks[j] } }
+        path.push(best); cur = cur[best]; depth++;
+      }
+      res.biggest = { path: path.join('.'), type: __descOf(cur), bytes: __bytesOf(cur), preview: (typeof cur === 'string' ? String(cur).slice(0, 48) : null) };
+    }
+    return res;
+  }
+  function salesDeep() {
+    var out = { key: LS.sales, rawLen: 0, type: 'missing', innerLen: null, inner: false, records: [], recordRaw: 0, recordFieldSum: 0, otherKeys: [], parseErr: '' };
+    var raw = null;
+    try { raw = localStorage.getItem(LS.sales); } catch (e) { out.parseErr = String((e && e.message) || e) }
+    if (raw == null) return out;
+    out.rawLen = raw.length;
+    var v = null;
+    try { v = JSON.parse(raw) } catch (e) { out.type = 'unparsable'; out.parseErr = String((e && e.message) || e); return out }
+    out.type = Array.isArray(v) ? 'array' : (typeof v === 'string' ? 'string' : (v && typeof v === 'object' ? 'object' : typeof v));
+    var arr = null;
+    if (Array.isArray(v)) arr = v;
+    else if (typeof v === 'string') { try { var v2 = JSON.parse(v); if (Array.isArray(v2)) { arr = v2; out.inner = true } } catch (e2) {} }
+    if (arr) {
+      out.innerLen = arr.length;
+      for (var i = 0; i < Math.min(3, arr.length); i++) out.records.push(__walkRecord(arr[i], i));
+      if (arr[0]) { out.recordRaw = __bytesOf(arr[0]); out.recordFieldSum = out.records[0] ? out.records[0].fieldSum : 0 }
+    } else if (v && typeof v === 'object') {
+      out.records.push(__walkRecord(v, 0));
+      out.recordRaw = __bytesOf(v);
+      out.recordFieldSum = out.records[0] ? out.records[0].fieldSum : 0;
+    }
+    /* هل في مكان تاني فيه فواتير حقيقية؟ */
+    try {
+      for (var q = 0; q < localStorage.length; q++) {
+        var k2 = localStorage.key(q);
+        if (!k2 || k2 === LS.sales) continue;
+        var val = localStorage.getItem(k2) || '';
+        if (val.length < 20000) continue;
+        var pv = null; try { pv = JSON.parse(val) } catch (e3) { continue }
+        if (Array.isArray(pv) && pv.length && pv[0] && typeof pv[0] === 'object' && (pv[0].invoiceNum || pv[0].items || pv[0].total !== undefined)) {
+          out.otherKeys.push({ k: k2, kb: Math.round(val.length / 1024), count: pv.length });
+        }
+      }
+    } catch (e) {}
+    return out;
+  }
+
   function salesAudit() {
     var arr = readJSON(LS.sales, []) || [];
     if (!Array.isArray(arr)) arr = [];
@@ -1087,13 +1208,29 @@
   var __migBusy = false;
   async function salesMigrate() {
     if (__migBusy) return { state: 'busy' };
-    if (meta.salesShape === SALES_SHAPE) return { state: 'done' };
-    /* السحابة كانت مقطوعة: بنعيد المحاولة كل إقلاع، من غير ما نعمل أي حاجة قبل نسخة متحققة */
-    __migBusy = true;
     var raw = null;
     try { raw = localStorage.getItem(LS.sales) || '[]'; } catch (e) { raw = '[]' }
     var arr = [];
     try { arr = JSON.parse(raw) || [] } catch (e) { arr = [] }
+    /* الحارس الأول، وقبل أي حالة سابقة: القياس لازم يفسّر أغلب الطول الخام.
+       ٢ كيلو مقابل ٤٤٥٦ كيلو = في حاجة جوّه القيمة مش موجودة في السجلات، فمفيش أي لمس. */
+    var measured0 = 0; try { measured0 = JSON.stringify(arr).length } catch (e) { measured0 = 0 }
+    if (raw.length > 20480 && Array.isArray(arr) && arr.length && measured0 < raw.length * 0.8) {
+      meta.salesMig = { state: 'shape-mismatch', at: new Date().toISOString(), rawLen: raw.length, measuredLen: measured0, invoices: arr.length };
+      saveMeta();
+      return meta.salesMig;
+    }
+    if (meta.salesShape === SALES_SHAPE) return { state: 'done' };
+    /* السحابة كانت مقطوعة: بنعيد المحاولة كل إقلاع، من غير ما نعمل أي حاجة قبل نسخة متحققة */
+    __migBusy = true;
+    /* شكل مش مفهوم = مفيش أي لمس. ده اللي منع الضغط يشتغل على شكل مش مقيس. */
+    var pr = salesProbe();
+    if (!pr.ok) {
+      meta.salesMig = { state: 'shape-unknown', at: new Date().toISOString(), probe: { type: pr.type, rawLen: pr.rawLen, arrLen: pr.arrLen, doubleEncoded: pr.doubleEncoded, payloadLen: pr.payload && pr.payload.len, parseOk: pr.parseOk } };
+      saveMeta();
+      __migBusy = false;
+      return meta.salesMig;
+    }
     if (!Array.isArray(arr) || !arr.length) { __migBusy = false; return { state: 'empty' } }
     var hash = fnv1a(raw), bytes = raw.length;
     var mark = { state: 'started', at: new Date().toISOString(), bytes: bytes, hash: hash, invoices: arr.length };
@@ -4120,6 +4257,8 @@
     expandSales: expandSales,
     compactSalesArr: compactSalesArr,
     salesAudit: salesAudit,
+    salesProbe: salesProbe,
+    salesDeep: salesDeep,
     salesMigrate: salesMigrate,
     retryCloudBackup: retryCloudBackup,
     salesWindow: salesWindow,

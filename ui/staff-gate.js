@@ -206,6 +206,42 @@
           }
         } catch (e) {
         }
+      }, probeLines2 = function(off) {
+        var out = "";
+        try {
+          var q = off.salesProbe ? off.salesProbe() : null;
+          if (!q) return "";
+          out += "<div style='color:#9ec5ff'>المفتاح: " + q.key + " · خام " + (q.rawLen ? Math.round(q.rawLen / 1024) + " كيلو (" + q.rawLen + " حرف)" : "مفيش") + "</div>";
+          out += "<div style='color:#7fa6d6'>فك JSON: " + (q.parseOk ? "نجح" : "فشل — " + (q.parseErr || "")) + " · النوع: " + q.type + (q.arrLen != null ? " · عدد: " + q.arrLen : "") + (q.doubleEncoded ? " · نص جواه: " + q.innerType + (q.innerLen != null ? " " + q.innerLen : "") : "") + "</div>";
+          if (q.firstKeys) out += "<div style='color:#7fa6d6'>أول سجل: " + (Array.isArray(q.firstKeys) ? q.firstKeys.join(",") : String(q.firstKeys)) + "</div>";
+          if (q.payload) out += "<div style='color:#7fa6d6'>اللي بيتبعت: " + (q.payload.type || "?") + (q.payload.len != null ? " " + q.payload.len : "") + " · حجمه " + Math.round((q.pushBytes || 0) / 1024) + " كيلو</div>";
+          var ks = (q.allKeys || []).slice(0, 4).map(function(x) {
+            return String(x.k).replace("vetora_", "") + " " + x.kb + "ك";
+          }).join(" · ");
+          if (ks) out += "<div style='color:#7fa6d6'>مفاتيح المبيعات: " + ks + "</div>";
+          if (!q.ok) out += "<div style='color:#fbbf24'>الشكل مش مفهوم — الضغط موقوف، مفيش أي لمس للفواتير</div>";
+        } catch (e) {
+        }
+        return out;
+      }, deepLines2 = function(off) {
+        var out = "";
+        try {
+          var d = off.salesDeep ? off.salesDeep() : null;
+          if (!d || !d.rawLen) return "";
+          out += "<div style='color:#9ec5ff'>حفر: النوع " + d.type + (d.innerLen != null ? " · جوه النص: " + d.innerLen : "") + " · السجل الأول " + Math.round((d.recordRaw || 0) / 1024) + "ك · مجموع حقوله " + Math.round((d.recordFieldSum || 0) / 1024) + "ك</div>";
+          (d.records || []).slice(0, 2).forEach(function(r, i) {
+            var f = (r.fields || []).slice(0, 6).map(function(x) {
+              return x.k + " " + Math.round(x.b / 1024) + "ك";
+            }).join(" · ");
+            out += "<div style='color:#7fa6d6'>سجل " + (i + 1) + ": " + f + "</div>";
+            if (r.biggest) out += "<div style='color:#fbbf24'>أكبر حقل: " + r.biggest.path + " — " + r.biggest.type + " · " + Math.round(r.biggest.bytes / 1024) + " كيلو" + (r.biggest.preview ? " · بدايته: " + String(r.biggest.preview).slice(0, 24) : "") + "</div>";
+          });
+          (d.otherKeys || []).slice(0, 3).forEach(function(x) {
+            out += "<div style='color:#fbbf24'>مفتاح تاني فيه فواتير: " + String(x.k).replace("vetora_", "") + " · " + x.count + " · " + x.kb + "ك</div>";
+          });
+        } catch (e) {
+        }
+        return out;
       }, salesLines2 = function(off) {
         var out = "";
         try {
@@ -311,7 +347,7 @@
               if (rz) rz.style.display = urlBad ? "block" : "none";
             } catch (e) {
             }
-            box.innerHTML = "<div" + (urlBad ? ' style="color:#fb7185"' : "") + ">الرابط: " + urlTxt + "</div><div>إعداد محفوظ: " + savedTxt + " · جلسة: " + tokTxt + "</div><div>جهازك: " + fmt(dev) + "</div><div>السحابة: " + fmt(cl) + "</div><div>الصف: " + (row ? "version " + String(row.version == null ? "?" : row.version) + " · " + String(row.updated_at || "?") : "مفيش صف") + "</div><div>الدمج: " + (mg ? String(mg.why || "?") : "ما اشتغلش") + "</div><div>المزامنة: " + st + " · خطأ: " + (er ? String(er).slice(0, 90) : "—") + "</div><div>التخزين: " + used + " · كتابة الوردية: " + wrOk + "</div>" + stLines2(off) + salesLines2(off);
+            box.innerHTML = "<div" + (urlBad ? ' style="color:#fb7185"' : "") + ">الرابط: " + urlTxt + "</div><div>إعداد محفوظ: " + savedTxt + " · جلسة: " + tokTxt + "</div><div>جهازك: " + fmt(dev) + "</div><div>السحابة: " + fmt(cl) + "</div><div>الصف: " + (row ? "version " + String(row.version == null ? "?" : row.version) + " · " + String(row.updated_at || "?") : "مفيش صف") + "</div><div>الدمج: " + (mg ? String(mg.why || "?") : "ما اشتغلش") + "</div><div>المزامنة: " + st + " · خطأ: " + (er ? String(er).slice(0, 90) : "—") + "</div><div>التخزين: " + used + " · كتابة الوردية: " + wrOk + "</div>" + stLines2(off) + salesLines2(off) + probeLines2(off) + deepLines2(off);
           } catch (e) {
           }
         };
@@ -879,7 +915,64 @@
         });
         l.textContent = "وضع المالك — بيتقفل بعد " + ar + " دقايق سكون";
         setTimeout(tick2, 15e3);
+      }, selfHeal2 = function() {
+        try {
+          if (!(window.caches && caches.keys)) return;
+          caches.keys().then(function(ks) {
+            var want = "vetora-shell-" + APP_VER, have = (ks || []).filter(function(k) {
+              return String(k).indexOf("vetora-shell-") === 0;
+            });
+            if (!have.length || have.indexOf(want) >= 0) return;
+            var last = 0;
+            try {
+              last = Number(sessionStorage.getItem("vm_selfheal_at") || 0);
+            } catch (e) {
+            }
+            if (Date.now() - last < 5 * 60 * 1e3) return;
+            try {
+              sessionStorage.setItem("vm_selfheal_at", String(Date.now()));
+            } catch (e) {
+            }
+            var jobs = [];
+            try {
+              jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs) {
+                return Promise.all(rs.map(function(r) {
+                  return r.unregister().catch(function() {
+                  });
+                }));
+              }).catch(function() {
+              }));
+            } catch (e) {
+            }
+            try {
+              jobs.push(caches.keys().then(function(k2) {
+                return Promise.all(k2.map(function(k) {
+                  return caches.delete(k).catch(function() {
+                  });
+                }));
+              }).catch(function() {
+              }));
+            } catch (e) {
+            }
+            Promise.all(jobs).then(function() {
+              try {
+                location.replace(location.pathname + "?v=" + Date.now());
+              } catch (e) {
+                try {
+                  location.reload();
+                } catch (e2) {
+                }
+              }
+            });
+          }, function() {
+          });
+        } catch (e) {
+        }
       }, boot2 = function() {
+        try {
+          selfHeal2();
+        } catch (e) {
+        }
         if (blocked2()) {
           setTimeout(boot2, 1500);
           return;
@@ -992,11 +1085,15 @@
         };
         setTimeout(tick3, 300);
       };
-      var rd = rd2, wr = wr2, day = day2, hhmm = hhmm2, pinRec = pinRec2, toast = toast2, blocked = blocked2, reload = reload2, close = close2, show = show2, stopTab = stopTab2, attIn = attIn2, codeGate = codeGate2, verLabel = verLabel2, salesLines = salesLines2, stLines = stLines2, vitals = vitals2, cashGate = cashGate2, openOwner = openOwner2, pinDialog = pinDialog2, unlockPrompt = unlockPrompt2, chrome = chrome2, tick = tick2, boot = boot2, diagPanel = diagPanel2;
+      var rd = rd2, wr = wr2, day = day2, hhmm = hhmm2, pinRec = pinRec2, toast = toast2, blocked = blocked2, reload = reload2, close = close2, show = show2, stopTab = stopTab2, attIn = attIn2, codeGate = codeGate2, verLabel = verLabel2, probeLines = probeLines2, deepLines = deepLines2, salesLines = salesLines2, stLines = stLines2, vitals = vitals2, cashGate = cashGate2, openOwner = openOwner2, pinDialog = pinDialog2, unlockPrompt = unlockPrompt2, chrome = chrome2, tick = tick2, selfHeal = selfHeal2, boot = boot2, diagPanel = diagPanel2;
       var S = window.__vetoraStaff, M = window.__vetoraMode, P = window.VetoraPin;
-      var APP_VER = "v185";
+      var APP_VER = "v186";
       if (!S || !M || !P) return;
       var ov = null;
+      try {
+        selfHeal2();
+      } catch (e) {
+      }
       try {
         if (String(location.search || "").indexOf("diag=1") >= 0) setTimeout(diagPanel2, 1500);
       } catch (e) {

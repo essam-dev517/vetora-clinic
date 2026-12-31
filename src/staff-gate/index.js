@@ -2,7 +2,7 @@
 /* the gate: no code, no opening cash, no work. Owner mode is a PIN session on top. */
 var S=window.__vetoraStaff,M=window.__vetoraMode,P=window.VetoraPin;
 /* نسخة الواجهة اللي شغالة دلوقتي. بتتطابق مع CACHE في sw.js — والاختبار بيفشل لو اختلفوا. */
-var APP_VER="v185";
+var APP_VER="v186";
 if(!S||!M||!P)return;
 function rd(k,d){try{var v=JSON.parse(localStorage.getItem(k)||"null");return v==null?d:v}catch(e){return d}}
 function wr(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
@@ -84,6 +84,38 @@ function verLabel(){
   try{ if(window.caches&&caches.keys){ caches.keys().then(function(ks){ try{ el.textContent="نسخة "+APP_VER+(ks&&ks.length?(" · كاش: "+ks.join(", ")):" · مفيش كاش") }catch(e){} },function(){}) } }catch(e){}
 }
 /* تشخيص مدمج في البوابة نفسها — من غير أي زرار: جهازك / السحابة / الصف / الدمج / المزامنة */
+/* الشكل الحقيقي لمفتاح المبيعات — قبل أي ضغط، بنطبع اللي في المفتاح مش اللي بنفترضه */
+function probeLines(off){
+  var out="";
+  try{
+    var q=off.salesProbe?off.salesProbe():null; if(!q) return "";
+    out+="<div style='color:#9ec5ff'>المفتاح: "+q.key+" · خام "+(q.rawLen?Math.round(q.rawLen/1024)+" كيلو ("+q.rawLen+" حرف)":"مفيش")+"</div>";
+    out+="<div style='color:#7fa6d6'>فك JSON: "+(q.parseOk?"نجح":"فشل — "+(q.parseErr||""))+" · النوع: "+q.type+(q.arrLen!=null?(" · عدد: "+q.arrLen):"")+(q.doubleEncoded?(" · نص جواه: "+q.innerType+(q.innerLen!=null?(" "+q.innerLen):"")):"")+"</div>";
+    if(q.firstKeys) out+="<div style='color:#7fa6d6'>أول سجل: "+(Array.isArray(q.firstKeys)?q.firstKeys.join(","):String(q.firstKeys))+"</div>";
+    if(q.payload) out+="<div style='color:#7fa6d6'>اللي بيتبعت: "+(q.payload.type||"?")+(q.payload.len!=null?(" "+q.payload.len):"")+" · حجمه "+Math.round((q.pushBytes||0)/1024)+" كيلو</div>";
+    var ks=(q.allKeys||[]).slice(0,4).map(function(x){return String(x.k).replace("vetora_","")+" "+x.kb+"ك"}).join(" · ");
+    if(ks) out+="<div style='color:#7fa6d6'>مفاتيح المبيعات: "+ks+"</div>";
+    if(!q.ok) out+="<div style='color:#fbbf24'>الشكل مش مفهوم — الضغط موقوف، مفيش أي لمس للفواتير</div>";
+  }catch(e){}
+  return out;
+}
+/* الحفر جوّه القيمة: الحقول بحجمها، وأكبر حقل بننزل جوّاه، وأي مفتاح تاني فيه فواتير */
+function deepLines(off){
+  var out="";
+  try{
+    var d=off.salesDeep?off.salesDeep():null; if(!d||!d.rawLen) return "";
+    out+="<div style='color:#9ec5ff'>حفر: النوع "+d.type+(d.innerLen!=null?(" · جوه النص: "+d.innerLen):"")+" · السجل الأول "+Math.round((d.recordRaw||0)/1024)+"ك · مجموع حقوله "+Math.round((d.recordFieldSum||0)/1024)+"ك</div>";
+    (d.records||[]).slice(0,2).forEach(function(r,i){
+      var f=(r.fields||[]).slice(0,6).map(function(x){return x.k+" "+Math.round(x.b/1024)+"ك"}).join(" · ");
+      out+="<div style='color:#7fa6d6'>سجل "+(i+1)+": "+f+"</div>";
+      if(r.biggest) out+="<div style='color:#fbbf24'>أكبر حقل: "+r.biggest.path+" — "+r.biggest.type+" · "+Math.round(r.biggest.bytes/1024)+" كيلو"+(r.biggest.preview?(" · بدايته: "+String(r.biggest.preview).slice(0,24)):"")+"</div>";
+    });
+    (d.otherKeys||[]).slice(0,3).forEach(function(x){
+      out+="<div style='color:#fbbf24'>مفتاح تاني فيه فواتير: "+String(x.k).replace("vetora_","")+" · "+x.count+" · "+x.kb+"ك</div>";
+    });
+  }catch(e){}
+  return out;
+}
 /* ملف الفواتير: عدّاد، حجم، أكبر الحقول، تكرار، وأي حاجة شكلها اختبار — على الملف الحقيقي */
 function salesLines(off){
   var out="";
@@ -151,7 +183,7 @@ function vitals(){
         "<div>الدمج: "+(mg?String(mg.why||"?"):"ما اشتغلش")+"</div>"+
         "<div>المزامنة: "+st+" · خطأ: "+(er?String(er).slice(0,90):"—")+"</div>"+
         "<div>التخزين: "+used+" · كتابة الوردية: "+wrOk+"</div>"+
-        stLines(off)+salesLines(off);
+        stLines(off)+salesLines(off)+probeLines(off)+deepLines(off);
     }catch(e){}
   };
   paint(null);
@@ -452,7 +484,31 @@ function tick(){
   l.textContent="وضع المالك — بيتقفل بعد "+ar+" دقايق سكون";
   setTimeout(tick,15000);
 }
+/* القشرة المختلطة: كود جديد جوه كاش قديم. بدل ما نستنى حد يدوس زرار، التطبيق بيصلّح نفسه:
+   لو الكاش اللي شغال مش كاش النسخة الحالية، بيلغي الـSW ويمسح الكاشات ويعيد التحميل مرة واحدة
+   (بحاجز ٥ دقايق عشان ما يبقاش حلقة). السبب الجذري إن المتصفح بيحتفظ بـsw.js نفسه في كاشه
+   فالتسجيل القديم بيفضل شغال — الحل: updateViaCache:'none' + تحديث صريح عند الإقلاع. */
+function selfHeal(){
+  try{
+    if(!(window.caches&&caches.keys)) return;
+    caches.keys().then(function(ks){
+      var want="vetora-shell-"+APP_VER, have=(ks||[]).filter(function(k){return String(k).indexOf("vetora-shell-")===0});
+      if(!have.length||have.indexOf(want)>=0) return;
+      var last=0; try{ last=Number(sessionStorage.getItem("vm_selfheal_at")||0) }catch(e){}
+      if(Date.now()-last<5*60*1000) return;
+      try{ sessionStorage.setItem("vm_selfheal_at",String(Date.now())) }catch(e){}
+      var jobs=[];
+      try{ jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister().catch(function(){})}))}).catch(function(){})) }catch(e){}
+      try{ jobs.push(caches.keys().then(function(k2){return Promise.all(k2.map(function(k){return caches.delete(k).catch(function(){})}))}).catch(function(){})) }catch(e){}
+      Promise.all(jobs).then(function(){
+        try{ location.replace(location.pathname+"?v="+Date.now()) }catch(e){ try{location.reload()}catch(e2){} }
+      });
+    },function(){});
+  }catch(e){}
+}
+try{ selfHeal(); }catch(e){}
 function boot(){
+  try{ selfHeal(); }catch(e){}
   if(blocked()){setTimeout(boot,1500);return}
   var who=null;try{who=S.who()}catch(e){who=null}
   if(!who){codeGate();chrome();return}
