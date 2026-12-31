@@ -129,11 +129,41 @@ await p.evaluate((YDAY) => {
 await p.evaluate(() => { try { location.reload() } catch (e) {} }).catch(() => {});
 await sleep(12000); await settle(15000);
 const gateForDiag = await evalRetry(() => !!document.getElementById('vm-cgo'));
+/* ٤أ) رقم النسخة ظاهر في البوابة، ومطابق لاسم الكاش في sw.js (مفيش drift) */
+const swSrc = fs.readFileSync(path.join(REPO, 'sw.js'), 'utf8');
+const cacheName = (swSrc.match(/vetora-shell-v\d+/) || [''])[0];
+const verText = await evalRetry(() => { const e = document.getElementById('vm-ver'); return e ? (e.innerText || '').trim() : null });
+check('٤أ. رقم النسخة ظاهر في البوابة ومطابق لاسم الكاش في sw.js', !!verText && verText.indexOf(cacheName.replace('vetora-shell-', '')) >= 0, { verText, cacheName });
+/* ٤ب) التشخيص مدمج في بوابة التقفيل من غير أي زرار */
+const vit = await evalRetry(() => { const b = document.getElementById('vm-vitals'); return b ? (b.innerText || '').replace(/\n+/g, ' | ') : null });
+await p.screenshot({ path: SHOTS + '/shift-gate-v183.png' });
+check('٤ب. التشخيص مدمج في البوابة (جهازك/السحابة/الصف/الدمج/المزامنة)',
+  !!vit && /جهازك:/.test(vit) && /السحابة:/.test(vit) && /الصف:/.test(vit) && /الدمج:/.test(vit) && /المزامنة:/.test(vit), { vit: (vit || '').slice(0, 240) });
 const diagBtn = await evalRetry(() => { const b = document.getElementById('vm-cdiag'); if (!b) return 'no-button'; b.click(); return 'clicked' });
 await sleep(2500);
 const panel = await evalRetry(() => { const d = document.getElementById('vt-diag'); return d ? (d.innerText || '').replace(/\n+/g, ' | ').slice(0, 200) : null });
 check('٤. زرار «تشخيص» بيفتح لوحة التشخيص', gateForDiag === true && diagBtn === 'clicked' && !!panel && /تشخيص الوردية/.test(panel), { gateForDiag, diagBtn, panel });
 await p.screenshot({ path: SHOTS + '/shift-diag-button.png' });
+
+/* ٦) «تحديث البرنامج»: بيلغي الـSW ويمسح الكاش ويعيد التحميل، والبيانات بتفضل، والنسخة تفضل ظاهرة */
+const beforeClients = await evalRetry(() => (JSON.parse(localStorage.getItem('vetora_clients_v5') || '[]')).length);
+const cachesBefore = await evalRetry(() => (window.caches ? caches.keys() : Promise.resolve([]))).catch(() => []);
+const forceClick = await evalRetry(() => { const b = document.getElementById('vm-cforce'); if (!b) return 'no-button'; b.click(); return 'clicked' });
+await sleep(9000); await settle(15000);
+const afterReloadUrl = await evalRetry(() => location.search || '');
+/* بعد التحديث القسري بنرجّع وردية أمس مفتوحة عشان البوابة تظهر، وبنقرا رقم النسخة اللي شغالة */
+await p.evaluate((YDAY) => {
+  localStorage.setItem('vetora_shift_v5', JSON.stringify({ isOpen: true, date: YDAY, openedAt: '09:00', openedAtMs: Date.now() - 86400000, openingCash: 500, history: [] }));
+}, YDAY);
+await p.evaluate(() => { try { location.reload() } catch (e) {} }).catch(() => {});
+await sleep(12000); await settle(15000);
+const gateAfterForce = await evalRetry(() => !!document.getElementById('vm-cgo'));
+const verAfter = await evalRetry(() => { const e = document.getElementById('vm-ver'); return e ? (e.innerText || '').trim() : null });
+const clientsAfter = await evalRetry(() => (JSON.parse(localStorage.getItem('vetora_clients_v5') || '[]')).length);
+const cachesAfter = await evalRetry(() => (window.caches ? caches.keys() : Promise.resolve([]))).catch(() => []);
+check('٦. «تحديث البرنامج»: مسح الكاش وأعاد التحميل، البيانات سليمة، والنسخة ظاهرة',
+  forceClick === 'clicked' && String(afterReloadUrl).indexOf('v=') >= 0 && clientsAfter === beforeClients && gateAfterForce === true && !!verAfter && verAfter.indexOf(cacheName.replace('vetora-shell-', '')) >= 0,
+  { forceClick, afterReloadUrl, clientsBefore: beforeClients, clientsAfter, gateAfterForce, verAfter, cachesBefore, cachesAfter });
 
 check('٥. مفيش أخطاء JS', errs.length === 0, errs.slice(0, 3));
 console.log(JSON.stringify({ pass: R.pass, checks: R.checks }));

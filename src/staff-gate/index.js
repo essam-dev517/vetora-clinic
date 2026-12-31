@@ -1,9 +1,11 @@
 (function(){try{
 /* the gate: no code, no opening cash, no work. Owner mode is a PIN session on top. */
 var S=window.__vetoraStaff,M=window.__vetoraMode,P=window.VetoraPin;
+/* نسخة الواجهة اللي شغالة دلوقتي. بتتطابق مع CACHE في sw.js — والاختبار بيفشل لو اختلفوا. */
+var APP_VER="v183";
 if(!S||!M||!P)return;
 function rd(k,d){try{var v=JSON.parse(localStorage.getItem(k)||"null");return v==null?d:v}catch(e){return d}}
-function wr(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+function wr(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
 function day(){var d=new Date();return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2)}
 function hhmm(){var d=new Date();return ("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2)}
 function pinRec(){return rd("vetora_admin_pin_v6",null)}
@@ -75,6 +77,39 @@ function codeGate(){
   });
   stopTab();
 }
+/* سطر النسخة: كود النسخة + أسماء الكاش الموجودة فعلًا على الجهاز (لو الكاش قديم بيبان فورًا) */
+function verLabel(){
+  var el=document.getElementById("vm-ver"); if(!el) return;
+  el.textContent="نسخة "+APP_VER;
+  try{ if(window.caches&&caches.keys){ caches.keys().then(function(ks){ try{ el.textContent="نسخة "+APP_VER+(ks&&ks.length?(" · كاش: "+ks.join(", ")):" · مفيش كاش") }catch(e){} },function(){}) } }catch(e){}
+}
+/* تشخيص مدمج في البوابة نفسها — من غير أي زرار: جهازك / السحابة / الصف / الدمج / المزامنة */
+function vitals(){
+  var box=document.getElementById("vm-vitals"); if(!box) return;
+  var rd=function(k,d){try{var v=JSON.parse(localStorage.getItem(k)||"null");return v==null?d:v}catch(e){return d}};
+  var fmt=function(s){ if(!s) return "مفيش"; return (s.isOpen?"مفتوحة":"مقفولة")+" · "+String(s.date||"?")+" · كاش "+(s.openingCash==null?"?":s.openingCash) };
+  var paint=function(row){
+    try{
+      var dev=rd("vetora_shift_v5",null), cl=row&&row.payload&&row.payload.shift, mg=window.__vetoraShiftMerge||null;
+      var off=window.__vetoraOffline||{}, st="", er="";
+      try{ st=String(off.state&&off.state()||"?") }catch(e){}
+      try{ er=String(off.lastError&&off.lastError()||"") }catch(e){}
+      var used="", wrOk="";
+      try{ var n=0; for(var i=0;i<localStorage.length;i++){ var k2=localStorage.key(i); n+=(String(k2).length+String(localStorage.getItem(k2)||"").length) } used=Math.round(n/1024)+" كيلو" }catch(e){ used="?" }
+      try{ wrOk=(window.__vetoraShiftWriteOk===false?"فشلت":(window.__vetoraShiftWriteOk===true?"نجحت":"—")) }catch(e){}
+      box.innerHTML=
+        "<div>جهازك: "+fmt(dev)+"</div>"+
+        "<div>السحابة: "+fmt(cl)+"</div>"+
+        "<div>الصف: "+(row?("version "+String(row.version==null?"?":row.version)+" · "+String(row.updated_at||"?")):"مفيش صف")+"</div>"+
+        "<div>الدمج: "+(mg?String(mg.why||"?"):"ما اشتغلش")+"</div>"+
+        "<div>المزامنة: "+st+" · خطأ: "+(er?String(er).slice(0,90):"—")+"</div>"+
+        "<div>التخزين: "+used+" · كتابة الوردية: "+wrOk+"</div>";
+    }catch(e){}
+  };
+  paint(null);
+  try{ var off2=window.__vetoraOffline; if(off2&&off2.readRemote){ off2.readRemote().then(function(r){paint(r)},function(){paint(null)}) } }catch(e){}
+}
+
 function cashGate(stale){
   var who=null;try{who=S.who()}catch(e){who=null}
   var title=stale?"تقفيل وردية "+stale.date:"رصيد بداية اليوم";
@@ -86,13 +121,26 @@ function cashGate(stale){
     '<input id="vm-cash" type="number" min="0" step="0.01" placeholder="الكاش في الدرج" style="width:100%;box-sizing:border-box;padding:13px;border-radius:12px;border:1px solid #1E498A;background:#041129;color:#fff;font-size:20px;font-weight:900;text-align:center;outline:none">'+
     '<div id="vm-cerr" style="color:#fb7185;font-size:12px;min-height:18px;margin-top:8px;text-align:center"></div>'+
     '<button id="vm-cgo" style="width:100%;padding:13px;border-radius:12px;border:0;background:#0077FF;color:#fff;font-weight:800;font-size:15px;cursor:pointer">'+(stale?"اقفل وافتح يوم جديد":"فتح الوردية")+'</button>'+
-    '<button id="vm-cout" style="width:100%;margin-top:8px;padding:10px;border-radius:12px;border:1px solid #1E498A;background:#0A224A;color:#94B8E8;font-weight:800;font-size:12px;cursor:pointer">تسجيل خروج</button><button id="vm-cdiag" style="width:100%;margin-top:8px;padding:8px;border-radius:12px;border:1px dashed #1E498A;background:transparent;color:#7CC7FF;font-weight:800;font-size:11px;cursor:pointer">تشخيص</button>',
+    '<button id="vm-cout" style="width:100%;margin-top:8px;padding:10px;border-radius:12px;border:1px solid #1E498A;background:#0A224A;color:#94B8E8;font-weight:800;font-size:12px;cursor:pointer">تسجيل خروج</button><button id="vm-cdiag" style="width:100%;margin-top:8px;padding:8px;border-radius:12px;border:1px dashed #1E498A;background:transparent;color:#7CC7FF;font-weight:800;font-size:11px;cursor:pointer">تشخيص</button><button id="vm-cforce" style="width:100%;margin-top:8px;padding:8px;border-radius:12px;border:1px solid #1E498A;background:transparent;color:#94B8E8;font-weight:800;font-size:11px;cursor:pointer">تحديث البرنامج</button>'+(stale?'<div id="vm-vitals" style="margin-top:10px;padding:8px;border-radius:10px;background:rgba(10,34,74,.6);border:1px solid rgba(30,73,138,.6);font:700 10px/1.8 ui-monospace,monospace;color:#7fa6d6;text-align:right;direction:rtl"></div>':'')+'<div id="vm-ver" style="margin-top:8px;font:700 10px/1.6 system-ui;color:#5b7ba6;text-align:center">نسخة '+APP_VER+'</div>',
   function(){
     var inp=document.getElementById("vm-cash"),err=document.getElementById("vm-cerr"),go=document.getElementById("vm-cgo"),out=document.getElementById("vm-cout");
     out.onclick=function(){try{S.setSigned(null)}catch(e){};reload()};
     /* زرار «تشخيص» جوه البوابة — كان مرسوم ومش موصول بأي حاجة */
     var dg=document.getElementById("vm-cdiag");
     if(dg) dg.onclick=function(){ try{ (window.__vetoraShiftDiag||diagPanel)() }catch(e){} };
+    /* «تحديث البرنامج»: بيلغي الـService Worker ويمسح الكاش ويعيد التحميل — من غير أي لمس
+       لبيانات localStorage. ده الحل لما الجهاز يفضل شغال على قشرة قديمة من الكاش. */
+    var cf=document.getElementById("vm-cforce");
+    if(cf) cf.onclick=function(){
+      cf.disabled=true; cf.textContent="بيحدّث…";
+      var go=function(){ try{ location.replace(location.pathname+"?v="+Date.now()) }catch(e){ try{location.reload()}catch(e2){} } };
+      var jobs=[];
+      try{ if(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations){ jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){ return Promise.all(rs.map(function(r){ return r.unregister().catch(function(){}) })) }).catch(function(){})) } }catch(e){}
+      try{ if(window.caches&&caches.keys){ jobs.push(caches.keys().then(function(ks){ return Promise.all(ks.map(function(k){ return caches.delete(k).catch(function(){}) })) }).catch(function(){})) } }catch(e){}
+      Promise.all(jobs).then(go,go);
+    };
+    verLabel();
+    if(stale) vitals();
     function run(){
       /* جهاز مش جهاز العيادة (وضع العرض/قراءة فقط): الكتابة محلية وهتضيع مع أول مزامنة،
          فبنقول للمستخدم من الأول بدل ما يحاول في صمت ويرجع لنفس البوابة. */
@@ -146,7 +194,14 @@ function cashGate(stale){
       var nm=(who&&who.name)||"";
       var nxt={isOpen:true,date:day(),openedAt:hhmm(),openedAtMs:Date.now(),openingCash:v,openingCashDiff:0,openingCashReason:"",debtCollectionsCash:0,refundsCash:0,staffName:nm,staffId:(who&&who.id)||"",history:hist};
       try{window.__vetoraRestoreHold=Date.now()+120000}catch(e){}
-      wr("vetora_shift_v5",nxt);
+      /* الكتابة المحلية بتتحقق مش بتفترض: لو التخزين مليان أو مقفول لازم نقول للمستخدم */
+      var __wrote=wr("vetora_shift_v5",nxt);
+      try{window.__vetoraShiftWriteOk=__wrote}catch(e){}
+      if(!__wrote){
+        try{ window.__vetoraRestoreHold=0 }catch(e){}
+        say("مش قادر أحفظ التقفيل على الجهاز — التخزين مليان أو مقفول. فضّي مساحة وجرّب تاني (البيانات القديمة زي ما هي).",true);
+        return;
+      }
       /* the day that was just closed and the day that opened are money events: they belong in
          the audit trail exactly like the dashboard open and close do */
       try{

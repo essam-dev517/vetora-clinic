@@ -13,7 +13,9 @@
       }, wr2 = function(k, v) {
         try {
           localStorage.setItem(k, JSON.stringify(v));
+          return true;
         } catch (e) {
+          return false;
         }
       }, day2 = function() {
         var d = /* @__PURE__ */ new Date();
@@ -188,6 +190,80 @@
           }
         );
         stopTab2();
+      }, verLabel2 = function() {
+        var el = document.getElementById("vm-ver");
+        if (!el) return;
+        el.textContent = "نسخة " + APP_VER;
+        try {
+          if (window.caches && caches.keys) {
+            caches.keys().then(function(ks) {
+              try {
+                el.textContent = "نسخة " + APP_VER + (ks && ks.length ? " · كاش: " + ks.join(", ") : " · مفيش كاش");
+              } catch (e) {
+              }
+            }, function() {
+            });
+          }
+        } catch (e) {
+        }
+      }, vitals2 = function() {
+        var box = document.getElementById("vm-vitals");
+        if (!box) return;
+        var rd3 = function(k, d) {
+          try {
+            var v = JSON.parse(localStorage.getItem(k) || "null");
+            return v == null ? d : v;
+          } catch (e) {
+            return d;
+          }
+        };
+        var fmt = function(s) {
+          if (!s) return "مفيش";
+          return (s.isOpen ? "مفتوحة" : "مقفولة") + " · " + String(s.date || "?") + " · كاش " + (s.openingCash == null ? "?" : s.openingCash);
+        };
+        var paint = function(row) {
+          try {
+            var dev = rd3("vetora_shift_v5", null), cl = row && row.payload && row.payload.shift, mg = window.__vetoraShiftMerge || null;
+            var off = window.__vetoraOffline || {}, st = "", er = "";
+            try {
+              st = String(off.state && off.state() || "?");
+            } catch (e) {
+            }
+            try {
+              er = String(off.lastError && off.lastError() || "");
+            } catch (e) {
+            }
+            var used = "", wrOk = "";
+            try {
+              var n = 0;
+              for (var i = 0; i < localStorage.length; i++) {
+                var k2 = localStorage.key(i);
+                n += String(k2).length + String(localStorage.getItem(k2) || "").length;
+              }
+              used = Math.round(n / 1024) + " كيلو";
+            } catch (e) {
+              used = "?";
+            }
+            try {
+              wrOk = window.__vetoraShiftWriteOk === false ? "فشلت" : window.__vetoraShiftWriteOk === true ? "نجحت" : "—";
+            } catch (e) {
+            }
+            box.innerHTML = "<div>جهازك: " + fmt(dev) + "</div><div>السحابة: " + fmt(cl) + "</div><div>الصف: " + (row ? "version " + String(row.version == null ? "?" : row.version) + " · " + String(row.updated_at || "?") : "مفيش صف") + "</div><div>الدمج: " + (mg ? String(mg.why || "?") : "ما اشتغلش") + "</div><div>المزامنة: " + st + " · خطأ: " + (er ? String(er).slice(0, 90) : "—") + "</div><div>التخزين: " + used + " · كتابة الوردية: " + wrOk + "</div>";
+          } catch (e) {
+          }
+        };
+        paint(null);
+        try {
+          var off2 = window.__vetoraOffline;
+          if (off2 && off2.readRemote) {
+            off2.readRemote().then(function(r) {
+              paint(r);
+            }, function() {
+              paint(null);
+            });
+          }
+        } catch (e) {
+        }
       }, cashGate2 = function(stale) {
         var who = null;
         try {
@@ -198,7 +274,7 @@
         var title = stale ? "تقفيل وردية " + stale.date : "رصيد بداية اليوم";
         var sub = stale ? "الوردية اللي فتحت من يوم " + stale.date + " لسه مفتوحة. اكتب الكاش اللي عدّه عشان تتقفل، وبعدها نفتح يوم جديد." : "اكتب الكاش اللي في الدرج دلوقتي. مفيش بيع قبل ما الوردية تفتح.";
         show2(
-          '<h3 style="margin:4px 0 6px;font-size:17px;font-weight:900;text-align:center">' + title + '</h3><p style="margin:0 0 14px;font-size:12px;color:#94B8E8;line-height:1.8;text-align:center">' + sub + '</p><div style="font-size:12px;color:#7CC7FF;text-align:center;margin-bottom:10px">الشغال: ' + (who && who.name || "—") + '</div><input id="vm-cash" type="number" min="0" step="0.01" placeholder="الكاش في الدرج" style="width:100%;box-sizing:border-box;padding:13px;border-radius:12px;border:1px solid #1E498A;background:#041129;color:#fff;font-size:20px;font-weight:900;text-align:center;outline:none"><div id="vm-cerr" style="color:#fb7185;font-size:12px;min-height:18px;margin-top:8px;text-align:center"></div><button id="vm-cgo" style="width:100%;padding:13px;border-radius:12px;border:0;background:#0077FF;color:#fff;font-weight:800;font-size:15px;cursor:pointer">' + (stale ? "اقفل وافتح يوم جديد" : "فتح الوردية") + '</button><button id="vm-cout" style="width:100%;margin-top:8px;padding:10px;border-radius:12px;border:1px solid #1E498A;background:#0A224A;color:#94B8E8;font-weight:800;font-size:12px;cursor:pointer">تسجيل خروج</button><button id="vm-cdiag" style="width:100%;margin-top:8px;padding:8px;border-radius:12px;border:1px dashed #1E498A;background:transparent;color:#7CC7FF;font-weight:800;font-size:11px;cursor:pointer">تشخيص</button>',
+          '<h3 style="margin:4px 0 6px;font-size:17px;font-weight:900;text-align:center">' + title + '</h3><p style="margin:0 0 14px;font-size:12px;color:#94B8E8;line-height:1.8;text-align:center">' + sub + '</p><div style="font-size:12px;color:#7CC7FF;text-align:center;margin-bottom:10px">الشغال: ' + (who && who.name || "—") + '</div><input id="vm-cash" type="number" min="0" step="0.01" placeholder="الكاش في الدرج" style="width:100%;box-sizing:border-box;padding:13px;border-radius:12px;border:1px solid #1E498A;background:#041129;color:#fff;font-size:20px;font-weight:900;text-align:center;outline:none"><div id="vm-cerr" style="color:#fb7185;font-size:12px;min-height:18px;margin-top:8px;text-align:center"></div><button id="vm-cgo" style="width:100%;padding:13px;border-radius:12px;border:0;background:#0077FF;color:#fff;font-weight:800;font-size:15px;cursor:pointer">' + (stale ? "اقفل وافتح يوم جديد" : "فتح الوردية") + '</button><button id="vm-cout" style="width:100%;margin-top:8px;padding:10px;border-radius:12px;border:1px solid #1E498A;background:#0A224A;color:#94B8E8;font-weight:800;font-size:12px;cursor:pointer">تسجيل خروج</button><button id="vm-cdiag" style="width:100%;margin-top:8px;padding:8px;border-radius:12px;border:1px dashed #1E498A;background:transparent;color:#7CC7FF;font-weight:800;font-size:11px;cursor:pointer">تشخيص</button><button id="vm-cforce" style="width:100%;margin-top:8px;padding:8px;border-radius:12px;border:1px solid #1E498A;background:transparent;color:#94B8E8;font-weight:800;font-size:11px;cursor:pointer">تحديث البرنامج</button>' + (stale ? '<div id="vm-vitals" style="margin-top:10px;padding:8px;border-radius:10px;background:rgba(10,34,74,.6);border:1px solid rgba(30,73,138,.6);font:700 10px/1.8 ui-monospace,monospace;color:#7fa6d6;text-align:right;direction:rtl"></div>' : "") + '<div id="vm-ver" style="margin-top:8px;font:700 10px/1.6 system-ui;color:#5b7ba6;text-align:center">نسخة ' + APP_VER + "</div>",
           function() {
             var inp = document.getElementById("vm-cash"), err = document.getElementById("vm-cerr"), go = document.getElementById("vm-cgo"), out = document.getElementById("vm-cout");
             out.onclick = function() {
@@ -216,6 +292,49 @@
               } catch (e) {
               }
             };
+            var cf = document.getElementById("vm-cforce");
+            if (cf) cf.onclick = function() {
+              cf.disabled = true;
+              cf.textContent = "بيحدّث…";
+              var go2 = function() {
+                try {
+                  location.replace(location.pathname + "?v=" + Date.now());
+                } catch (e) {
+                  try {
+                    location.reload();
+                  } catch (e2) {
+                  }
+                }
+              };
+              var jobs = [];
+              try {
+                if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+                  jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs) {
+                    return Promise.all(rs.map(function(r) {
+                      return r.unregister().catch(function() {
+                      });
+                    }));
+                  }).catch(function() {
+                  }));
+                }
+              } catch (e) {
+              }
+              try {
+                if (window.caches && caches.keys) {
+                  jobs.push(caches.keys().then(function(ks) {
+                    return Promise.all(ks.map(function(k) {
+                      return caches.delete(k).catch(function() {
+                      });
+                    }));
+                  }).catch(function() {
+                  }));
+                }
+              } catch (e) {
+              }
+              Promise.all(jobs).then(go2, go2);
+            };
+            verLabel2();
+            if (stale) vitals2();
             function run() {
               var __ro = false;
               try {
@@ -322,7 +441,19 @@
                 window.__vetoraRestoreHold = Date.now() + 12e4;
               } catch (e) {
               }
-              wr2("vetora_shift_v5", nxt);
+              var __wrote = wr2("vetora_shift_v5", nxt);
+              try {
+                window.__vetoraShiftWriteOk = __wrote;
+              } catch (e) {
+              }
+              if (!__wrote) {
+                try {
+                  window.__vetoraRestoreHold = 0;
+                } catch (e) {
+                }
+                say("مش قادر أحفظ التقفيل على الجهاز — التخزين مليان أو مقفول. فضّي مساحة وجرّب تاني (البيانات القديمة زي ما هي).", true);
+                return;
+              }
               try {
                 var __mkAud = function(t, tg, d, sev) {
                   return { id: "aud-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6), date: day2(), time: hhmm2(), ts: Date.now(), actionType: t, target: tg, details: d, severity: sev, by: nm };
@@ -723,8 +854,9 @@
         };
         setTimeout(tick3, 300);
       };
-      var rd = rd2, wr = wr2, day = day2, hhmm = hhmm2, pinRec = pinRec2, toast = toast2, blocked = blocked2, reload = reload2, close = close2, show = show2, stopTab = stopTab2, attIn = attIn2, codeGate = codeGate2, cashGate = cashGate2, openOwner = openOwner2, pinDialog = pinDialog2, unlockPrompt = unlockPrompt2, chrome = chrome2, tick = tick2, boot = boot2, diagPanel = diagPanel2;
+      var rd = rd2, wr = wr2, day = day2, hhmm = hhmm2, pinRec = pinRec2, toast = toast2, blocked = blocked2, reload = reload2, close = close2, show = show2, stopTab = stopTab2, attIn = attIn2, codeGate = codeGate2, verLabel = verLabel2, vitals = vitals2, cashGate = cashGate2, openOwner = openOwner2, pinDialog = pinDialog2, unlockPrompt = unlockPrompt2, chrome = chrome2, tick = tick2, boot = boot2, diagPanel = diagPanel2;
       var S = window.__vetoraStaff, M = window.__vetoraMode, P = window.VetoraPin;
+      var APP_VER = "v183";
       if (!S || !M || !P) return;
       var ov = null;
       try {
