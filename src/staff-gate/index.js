@@ -2,7 +2,7 @@
 /* the gate: no code, no opening cash, no work. Owner mode is a PIN session on top. */
 var S=window.__vetoraStaff,M=window.__vetoraMode,P=window.VetoraPin;
 /* نسخة الواجهة اللي شغالة دلوقتي. بتتطابق مع CACHE في sw.js — والاختبار بيفشل لو اختلفوا. */
-var APP_VER="v186";
+var APP_VER="v187";
 if(!S||!M||!P)return;
 function rd(k,d){try{var v=JSON.parse(localStorage.getItem(k)||"null");return v==null?d:v}catch(e){return d}}
 function wr(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
@@ -116,6 +116,21 @@ function deepLines(off){
   }catch(e){}
   return out;
 }
+/* الإنقاذ: لما القيمة مش JSON سليم — قراءة بس، بتقول السجلات الكاملة اللي اتلقطت */
+function salvageLines(off){
+  var out="";
+  try{
+    var q=off.salesSalvage?off.salesSalvage():null; if(!q||!q.rawLen) return "";
+    if(q.parseOk){
+      out+="<div style='color:#86efac'>إنقاذ: القيمة بتتفك عادي ("+q.type+(q.arrLen!=null?(" · "+q.arrLen):"")+(q.innerType?(" · جوه النص: "+q.innerType+(q.innerLen!=null?(" "+q.innerLen):"")):"")+")</div>";
+      return out;
+    }
+    out+="<div style='color:#fbbf24'>إنقاذ: القيمة مش JSON سليم ("+(q.parseErr||"")+") · خام "+Math.round(q.rawLen/1024)+" كيلو</div>";
+    out+="<div style='color:#7fa6d6'>سجلات كاملة اتلقطت: "+q.recovered+" · أول: "+(q.firstId||"?")+" "+(q.firstDate||"")+" · آخر: "+(q.lastId||"?")+" "+(q.lastDate||"")+"</div>";
+    out+="<div style='color:#7fa6d6'>بايتات بعد آخر سجل: "+Math.round((q.tailBytes||0)/1024)+" كيلو · أول '[' عند "+q.firstAt+" · المسح "+(q.scanMs||0)+" مللي</div>";
+  }catch(e){}
+  return out;
+}
 /* ملف الفواتير: عدّاد، حجم، أكبر الحقول، تكرار، وأي حاجة شكلها اختبار — على الملف الحقيقي */
 function salesLines(off){
   var out="";
@@ -183,7 +198,7 @@ function vitals(){
         "<div>الدمج: "+(mg?String(mg.why||"?"):"ما اشتغلش")+"</div>"+
         "<div>المزامنة: "+st+" · خطأ: "+(er?String(er).slice(0,90):"—")+"</div>"+
         "<div>التخزين: "+used+" · كتابة الوردية: "+wrOk+"</div>"+
-        stLines(off)+salesLines(off)+probeLines(off)+deepLines(off);
+        stLines(off)+salesLines(off)+probeLines(off)+deepLines(off)+salvageLines(off);
     }catch(e){}
   };
   paint(null);

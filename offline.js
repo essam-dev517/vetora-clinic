@@ -1035,6 +1035,83 @@
     return out;
   }
 
+
+  /* ---------- الإنقاذ (قراءة بس): لو القيمة مش JSON سليم ----------
+     بنقرا النص الخام ونحاول نلقط السجلات الكاملة بمسح عمق الأقواس من أول '['، من غير ما
+     نكتب أي حاجة ومن غير أي ضغط. الغرض: نعرف فواتيره جوّه الـblob ولا الـblob كلام ميت. */
+  function salesSalvage() {
+    var out = { rawLen: 0, parseOk: false, parseErr: '', type: 'missing', arrLen: null, innerType: '', innerLen: null,
+      recovered: 0, firstId: null, firstDate: null, lastId: null, lastDate: null, firstAt: null, lastEnd: null,
+      tailBytes: null, headGarbage: null, scanMs: 0, sample: [] };
+    var raw = null;
+    try { raw = localStorage.getItem(LS.sales); } catch (e) { out.parseErr = String((e && e.message) || e) }
+    if (raw == null) return out;
+    out.rawLen = raw.length;
+    var v = null;
+    try { v = JSON.parse(raw); out.parseOk = true } catch (e) { out.parseOk = false; out.parseErr = String((e && e.message) || e) }
+    if (out.parseOk) {
+      out.type = Array.isArray(v) ? 'array' : (typeof v === 'string' ? 'string' : (v && typeof v === 'object' ? 'object' : typeof v));
+      if (Array.isArray(v)) out.arrLen = v.length;
+      if (typeof v === 'string') {
+        try { var v2 = JSON.parse(v); out.innerType = Array.isArray(v2) ? 'array' : typeof v2; if (Array.isArray(v2)) out.innerLen = v2.length } catch (e2) { out.innerType = 'unparsable' }
+      }
+      return out;                     /* سليم: مفيش داعي نمسح حاجة */
+    }
+    out.type = 'unparsable';
+    /* المسح: عمق الأقواس مع احترام النصوص والهروب */
+    var t0 = Date.now(), i, depth = 0, inStr = false, esc = false, start = -1, count = 0, firstStart = -1, lastStart = -1, lastEnd = -1;
+    var firstObj = null, lastObj = null;
+    var opened = false;
+    for (i = 0; i < raw.length; i++) {
+      var ch = raw.charAt(i);
+      if (inStr) {
+        if (esc) { esc = false; continue }
+        if (ch === '\\') { esc = true; continue }
+        if (ch === '"') inStr = false;
+        continue;
+      }
+      if (ch === '"') { inStr = true; continue }
+      if (ch === '[' && !opened) { opened = true; out.headGarbage = i; continue }
+      if (!opened) continue;
+      if (ch === '{') {
+        if (depth === 0) start = i;
+        depth++;
+        continue;
+      }
+      if (ch === '}') {
+        depth--;
+        if (depth === 0 && start >= 0) {
+          count++;
+          if (firstStart < 0) { firstStart = start; firstObj = [start, i] }
+          lastStart = start; lastEnd = i;
+          if (out.sample.length < 3) out.sample.push(i - start);
+          start = -1;
+        }
+        continue;
+      }
+    }
+    out.recovered = count;
+    out.firstAt = firstStart >= 0 ? firstStart : null;
+    out.lastEnd = lastEnd >= 0 ? lastEnd : null;
+    out.tailBytes = lastEnd >= 0 ? (raw.length - lastEnd - 1) : raw.length;
+    var pick = function (range) {
+      if (!range) return null;
+      var piece = raw.slice(range[0], range[1] + 1);
+      try { return JSON.parse(piece) } catch (e) { return null }
+    };
+    var f = pick(firstObj), l = pick([lastStart, lastEnd]);
+    var grab = function (o, k) {
+      if (o && typeof o === 'object' && o[k] != null) return String(o[k]);
+      return null;
+    };
+    out.firstId = grab(f, 'id'); out.firstDate = grab(f, 'date');
+    out.lastId = grab(l, 'id'); out.lastDate = grab(l, 'date');
+    if (!out.firstId && firstObj) { var p1 = raw.slice(firstObj[0], firstObj[1] + 1); var m1 = p1.match(/"id"\s*:\s*"([^"]{1,60})"/); if (m1) out.firstId = m1[1] }
+    if (!out.lastId && lastStart >= 0) { var p2 = raw.slice(lastStart, lastEnd + 1); var m2 = p2.match(/"id"\s*:\s*"([^"]{1,60})"/); if (m2) out.lastId = m2[1] }
+    out.scanMs = Date.now() - t0;
+    return out;
+  }
+
   function salesAudit() {
     var arr = readJSON(LS.sales, []) || [];
     if (!Array.isArray(arr)) arr = [];
@@ -4259,6 +4336,7 @@
     salesAudit: salesAudit,
     salesProbe: salesProbe,
     salesDeep: salesDeep,
+    salesSalvage: salesSalvage,
     salesMigrate: salesMigrate,
     retryCloudBackup: retryCloudBackup,
     salesWindow: salesWindow,

@@ -242,6 +242,21 @@
         } catch (e) {
         }
         return out;
+      }, salvageLines2 = function(off) {
+        var out = "";
+        try {
+          var q = off.salesSalvage ? off.salesSalvage() : null;
+          if (!q || !q.rawLen) return "";
+          if (q.parseOk) {
+            out += "<div style='color:#86efac'>إنقاذ: القيمة بتتفك عادي (" + q.type + (q.arrLen != null ? " · " + q.arrLen : "") + (q.innerType ? " · جوه النص: " + q.innerType + (q.innerLen != null ? " " + q.innerLen : "") : "") + ")</div>";
+            return out;
+          }
+          out += "<div style='color:#fbbf24'>إنقاذ: القيمة مش JSON سليم (" + (q.parseErr || "") + ") · خام " + Math.round(q.rawLen / 1024) + " كيلو</div>";
+          out += "<div style='color:#7fa6d6'>سجلات كاملة اتلقطت: " + q.recovered + " · أول: " + (q.firstId || "?") + " " + (q.firstDate || "") + " · آخر: " + (q.lastId || "?") + " " + (q.lastDate || "") + "</div>";
+          out += "<div style='color:#7fa6d6'>بايتات بعد آخر سجل: " + Math.round((q.tailBytes || 0) / 1024) + " كيلو · أول '[' عند " + q.firstAt + " · المسح " + (q.scanMs || 0) + " مللي</div>";
+        } catch (e) {
+        }
+        return out;
       }, salesLines2 = function(off) {
         var out = "";
         try {
@@ -347,7 +362,7 @@
               if (rz) rz.style.display = urlBad ? "block" : "none";
             } catch (e) {
             }
-            box.innerHTML = "<div" + (urlBad ? ' style="color:#fb7185"' : "") + ">الرابط: " + urlTxt + "</div><div>إعداد محفوظ: " + savedTxt + " · جلسة: " + tokTxt + "</div><div>جهازك: " + fmt(dev) + "</div><div>السحابة: " + fmt(cl) + "</div><div>الصف: " + (row ? "version " + String(row.version == null ? "?" : row.version) + " · " + String(row.updated_at || "?") : "مفيش صف") + "</div><div>الدمج: " + (mg ? String(mg.why || "?") : "ما اشتغلش") + "</div><div>المزامنة: " + st + " · خطأ: " + (er ? String(er).slice(0, 90) : "—") + "</div><div>التخزين: " + used + " · كتابة الوردية: " + wrOk + "</div>" + stLines2(off) + salesLines2(off) + probeLines2(off) + deepLines2(off);
+            box.innerHTML = "<div" + (urlBad ? ' style="color:#fb7185"' : "") + ">الرابط: " + urlTxt + "</div><div>إعداد محفوظ: " + savedTxt + " · جلسة: " + tokTxt + "</div><div>جهازك: " + fmt(dev) + "</div><div>السحابة: " + fmt(cl) + "</div><div>الصف: " + (row ? "version " + String(row.version == null ? "?" : row.version) + " · " + String(row.updated_at || "?") : "مفيش صف") + "</div><div>الدمج: " + (mg ? String(mg.why || "?") : "ما اشتغلش") + "</div><div>المزامنة: " + st + " · خطأ: " + (er ? String(er).slice(0, 90) : "—") + "</div><div>التخزين: " + used + " · كتابة الوردية: " + wrOk + "</div>" + stLines2(off) + salesLines2(off) + probeLines2(off) + deepLines2(off) + salvageLines2(off);
           } catch (e) {
           }
         };
@@ -1085,9 +1100,9 @@
         };
         setTimeout(tick3, 300);
       };
-      var rd = rd2, wr = wr2, day = day2, hhmm = hhmm2, pinRec = pinRec2, toast = toast2, blocked = blocked2, reload = reload2, close = close2, show = show2, stopTab = stopTab2, attIn = attIn2, codeGate = codeGate2, verLabel = verLabel2, probeLines = probeLines2, deepLines = deepLines2, salesLines = salesLines2, stLines = stLines2, vitals = vitals2, cashGate = cashGate2, openOwner = openOwner2, pinDialog = pinDialog2, unlockPrompt = unlockPrompt2, chrome = chrome2, tick = tick2, selfHeal = selfHeal2, boot = boot2, diagPanel = diagPanel2;
+      var rd = rd2, wr = wr2, day = day2, hhmm = hhmm2, pinRec = pinRec2, toast = toast2, blocked = blocked2, reload = reload2, close = close2, show = show2, stopTab = stopTab2, attIn = attIn2, codeGate = codeGate2, verLabel = verLabel2, probeLines = probeLines2, deepLines = deepLines2, salvageLines = salvageLines2, salesLines = salesLines2, stLines = stLines2, vitals = vitals2, cashGate = cashGate2, openOwner = openOwner2, pinDialog = pinDialog2, unlockPrompt = unlockPrompt2, chrome = chrome2, tick = tick2, selfHeal = selfHeal2, boot = boot2, diagPanel = diagPanel2;
       var S = window.__vetoraStaff, M = window.__vetoraMode, P = window.VetoraPin;
-      var APP_VER = "v186";
+      var APP_VER = "v187";
       if (!S || !M || !P) return;
       var ov = null;
       try {
