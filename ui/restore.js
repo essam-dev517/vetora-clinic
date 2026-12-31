@@ -1326,16 +1326,26 @@ async function flow(file,doRestore){
   var fileAt=0;
   try{ fileAt=Date.parse(String((data.__backupMeta&&data.__backupMeta.at)||""))||0 }catch(e){ fileAt=0 }
 
-  var snap=null;
+  /* نسخة الأمان قبل الاستعادة: IndexedDB الأول (مساحة أكبر — الـlocalStorage بيخلص على البيانات
+     الكبيرة)، وبعدين localStorage كخط تاني، ولو الاتنين فشلوا بنوقف الاستعادة: ممنوع استعادة
+     من غير طريق رجوع. */
+  var snap=null, __snapWhere="";
   try{
-    snap={at:new Date().toISOString(),payload:cur2};
-    localStorage.setItem(SNAP,JSON.stringify(snap));
-    snapTake("قبل استعادة نسخة");
-  }catch(e){
-    snap=null;
-    await info("مش قادر أحفظ نسخة أمان","الجهاز مش قادر يحفظ نسخة من الوضع الحالي (الذاكرة مليانة).\nنزّل نسخة من الإعدادات الأول وبعدين جرّب تاني.");
+    var __sid=snapTake("قبل استعادة نسخة");
+    if(__sid){ snap={id:__sid}; __snapWhere="idb" }
+  }catch(e){ __snapWhere="" }
+  if(!snap){
+    try{
+      snap={at:new Date().toISOString(),payload:cur2};
+      localStorage.setItem(SNAP,JSON.stringify(snap));
+      __snapWhere="ls";
+    }catch(e){ snap=null; __snapWhere="" }
+  }
+  if(!snap){
+    await info("مش قادر أحفظ نسخة أمان","مش قادر أحفظ نسخة أمان للوضع الحالي. نزّل نسخة احتياطية يدوية من الإعدادات الأول، وبعدين ارجع استعيد.");
     return;
   }
+  try{ window.__vetoraSafetySnapWhere=__snapWhere }catch(e){}
   var dl=function(){ downloadSnapshot(cur2) };
 
   var lossTotal=diff.missingTotal+(diff.changedTotal||0)+(wouldClear.length?1:0);
@@ -1359,7 +1369,16 @@ async function flow(file,doRestore){
     if(s3.value!=="go")return;
   }
 
-  try{ doRestore(data); }catch(e){ await info("الاستعادة ما تمتش","حصلت مشكلة: "+String(e&&e.message?e.message:e)); }
+  try{
+    var __rp=doRestore(data);
+    if(__rp&&typeof __rp.then==="function"){
+      __rp.then(function(){
+        /* بعد استعادة ناجحة: نشيل النسخة القديمة الكبيرة من localStorage (اللي في IDB بتفضل
+           ضمن قايمة النسخ المحدودة — هي طريق الرجوع لو الاستعادة كانت غلط) */
+        try{ localStorage.removeItem(SNAP) }catch(e){}
+      },function(e){ try{ info("الاستعادة ما تمتش","حصلت مشكلة: "+String(e&&e.message?e.message:e)) }catch(x){} });
+    }
+  }catch(e){ await info("الاستعادة ما تمتش","حصلت مشكلة: "+String(e&&e.message?e.message:e)); }
 }
 
 
