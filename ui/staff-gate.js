@@ -198,7 +198,7 @@
         var title = stale ? "تقفيل وردية " + stale.date : "رصيد بداية اليوم";
         var sub = stale ? "الوردية اللي فتحت من يوم " + stale.date + " لسه مفتوحة. اكتب الكاش اللي عدّه عشان تتقفل، وبعدها نفتح يوم جديد." : "اكتب الكاش اللي في الدرج دلوقتي. مفيش بيع قبل ما الوردية تفتح.";
         show2(
-          '<h3 style="margin:4px 0 6px;font-size:17px;font-weight:900;text-align:center">' + title + '</h3><p style="margin:0 0 14px;font-size:12px;color:#94B8E8;line-height:1.8;text-align:center">' + sub + '</p><div style="font-size:12px;color:#7CC7FF;text-align:center;margin-bottom:10px">الشغال: ' + (who && who.name || "—") + '</div><input id="vm-cash" type="number" min="0" step="0.01" placeholder="الكاش في الدرج" style="width:100%;box-sizing:border-box;padding:13px;border-radius:12px;border:1px solid #1E498A;background:#041129;color:#fff;font-size:20px;font-weight:900;text-align:center;outline:none"><div id="vm-cerr" style="color:#fb7185;font-size:12px;min-height:18px;margin-top:8px;text-align:center"></div><button id="vm-cgo" style="width:100%;padding:13px;border-radius:12px;border:0;background:#0077FF;color:#fff;font-weight:800;font-size:15px;cursor:pointer">' + (stale ? "اقفل وافتح يوم جديد" : "فتح الوردية") + '</button><button id="vm-cout" style="width:100%;margin-top:8px;padding:10px;border-radius:12px;border:1px solid #1E498A;background:#0A224A;color:#94B8E8;font-weight:800;font-size:12px;cursor:pointer">تسجيل خروج</button>',
+          '<h3 style="margin:4px 0 6px;font-size:17px;font-weight:900;text-align:center">' + title + '</h3><p style="margin:0 0 14px;font-size:12px;color:#94B8E8;line-height:1.8;text-align:center">' + sub + '</p><div style="font-size:12px;color:#7CC7FF;text-align:center;margin-bottom:10px">الشغال: ' + (who && who.name || "—") + '</div><input id="vm-cash" type="number" min="0" step="0.01" placeholder="الكاش في الدرج" style="width:100%;box-sizing:border-box;padding:13px;border-radius:12px;border:1px solid #1E498A;background:#041129;color:#fff;font-size:20px;font-weight:900;text-align:center;outline:none"><div id="vm-cerr" style="color:#fb7185;font-size:12px;min-height:18px;margin-top:8px;text-align:center"></div><button id="vm-cgo" style="width:100%;padding:13px;border-radius:12px;border:0;background:#0077FF;color:#fff;font-weight:800;font-size:15px;cursor:pointer">' + (stale ? "اقفل وافتح يوم جديد" : "فتح الوردية") + '</button><button id="vm-cout" style="width:100%;margin-top:8px;padding:10px;border-radius:12px;border:1px solid #1E498A;background:#0A224A;color:#94B8E8;font-weight:800;font-size:12px;cursor:pointer">تسجيل خروج</button><button id="vm-cdiag" style="width:100%;margin-top:8px;padding:8px;border-radius:12px;border:1px dashed #1E498A;background:transparent;color:#7CC7FF;font-weight:800;font-size:11px;cursor:pointer">تشخيص</button>',
           function() {
             var inp = document.getElementById("vm-cash"), err = document.getElementById("vm-cerr"), go = document.getElementById("vm-cgo"), out = document.getElementById("vm-cout");
             out.onclick = function() {
@@ -363,12 +363,27 @@
                 } catch (e) {
                 }
                 try {
-                  off.syncNow("gate-open-shift").then(function() {
-                    say("اتقفلت وفتحت يوم جديد — واتزامنت مع السحابة", false);
-                    setTimeout(reload2, 900);
-                  }, function() {
-                    say("اتقفلت وفتحت يوم جديد — محفوظ على الجهاز، والمزامنة هتكمّل لما النت يرجع", true);
-                    setTimeout(reload2, 1900);
+                  var __done = function() {
+                    var st = "";
+                    try {
+                      st = String(off.state && off.state() || "");
+                    } catch (e) {
+                    }
+                    var er = "";
+                    try {
+                      er = String(off.lastError && off.lastError() || "");
+                    } catch (e) {
+                    }
+                    if (st === "live") {
+                      say("اتقفلت وفتحت يوم جديد — واتزامنت مع السحابة", false);
+                      setTimeout(reload2, 900);
+                    } else {
+                      say("اتقفلت وفتحت يوم جديد — محفوظ على الجهاز. المزامنة " + (st === "pending" ? "لسه ما وصلتش" : "فشلت") + (er ? ": " + er : ""), true);
+                      setTimeout(reload2, 2400);
+                    }
+                  };
+                  off.syncNow("gate-open-shift").then(__done, function() {
+                    __done();
                   });
                   return;
                 } catch (e) {
@@ -617,11 +632,98 @@
         }
         close2();
         chrome2();
+      }, diagPanel2 = function() {
+        var old = document.getElementById("vt-diag");
+        if (old) {
+          try {
+            old.remove();
+          } catch (e) {
+          }
+          return;
+        }
+        var box = document.createElement("div");
+        box.id = "vt-diag";
+        box.setAttribute("dir", "rtl");
+        box.style.cssText = "position:fixed;inset:8px;z-index:200050;background:rgba(2,8,20,.97);color:#fff;border:1px solid rgba(0,163,255,.5);border-radius:14px;padding:12px;overflow:auto;font:700 12px/1.7 ui-monospace,monospace";
+        var head = document.createElement("div");
+        head.style.cssText = "display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font:900 13px system-ui";
+        head.innerHTML = "<span>تشخيص الوردية (قراءة بس)</span>";
+        var x = document.createElement("button");
+        x.textContent = "إغلاق";
+        x.style.cssText = "padding:6px 12px;border-radius:8px;border:1px solid #1E498A;background:transparent;color:#94B8E8;font:800 12px system-ui";
+        x.onclick = function() {
+          try {
+            box.remove();
+          } catch (e) {
+          }
+        };
+        head.appendChild(x);
+        box.appendChild(head);
+        var body = document.createElement("div");
+        box.appendChild(body);
+        document.body.appendChild(box);
+        var rd3 = function(k, d) {
+          try {
+            var v = JSON.parse(localStorage.getItem(k) || "null");
+            return v == null ? d : v;
+          } catch (e) {
+            return d;
+          }
+        };
+        var pick = function(s) {
+          return s ? { isOpen: s.isOpen, date: s.date, openingCash: s.openingCash, openedAtMs: s.openedAtMs } : null;
+        };
+        var line = function(t, v) {
+          return "<div><b>" + t + ":</b> " + String(v) + "</div>";
+        };
+        var paint = function(row, err) {
+          var off = window.__vetoraOffline || {};
+          var dev = pick(rd3("vetora_shift_v5", null));
+          var cloud = pick(row && row.payload && row.payload.shift);
+          var mg = window.__vetoraShiftMerge || null;
+          var st = "";
+          try {
+            st = String(off.state && off.state() || "?");
+          } catch (e) {
+          }
+          var le = "";
+          try {
+            le = String(off.lastError && off.lastError() || "");
+          } catch (e) {
+          }
+          var cd = null;
+          try {
+            cd = off.isClinicDevice ? off.isClinicDevice() : null;
+          } catch (e) {
+          }
+          body.innerHTML = line("الجهاز", dev ? JSON.stringify(dev) : "مفيش") + line("السحابة", cloud ? JSON.stringify(cloud) : "مفيش") + line("الصف", row ? "updated_at=" + String(row.updated_at || "?") + " · version=" + String(row.version == null ? "?" : row.version) : "مفيش صف") + line("الدمج", mg ? mg.why + " @ " + new Date(mg.at).toLocaleTimeString("ar-EG") : "ما اشتغلش") + line("آخر مزامنة", st + (le ? " · " + le : "")) + line("جهاز العيادة", cd === null ? "?" : cd ? "أيوه" : "لأ") + (err ? line("خطأ القراءة", err) : "");
+        };
+        paint(null, "");
+        var tick3 = function() {
+          if (!document.getElementById("vt-diag")) return;
+          try {
+            var off = window.__vetoraOffline;
+            if (off && off.readRemote) {
+              off.readRemote().then(function(r) {
+                paint(r, "");
+              }, function(e) {
+                paint(null, String(e && e.message || e));
+              });
+            } else paint(null, "مفيش طبقة مزامنة");
+          } catch (e) {
+          }
+          setTimeout(tick3, 2e3);
+        };
+        setTimeout(tick3, 300);
       };
-      var rd = rd2, wr = wr2, day = day2, hhmm = hhmm2, pinRec = pinRec2, toast = toast2, blocked = blocked2, reload = reload2, close = close2, show = show2, stopTab = stopTab2, attIn = attIn2, codeGate = codeGate2, cashGate = cashGate2, openOwner = openOwner2, pinDialog = pinDialog2, unlockPrompt = unlockPrompt2, chrome = chrome2, tick = tick2, boot = boot2;
+      var rd = rd2, wr = wr2, day = day2, hhmm = hhmm2, pinRec = pinRec2, toast = toast2, blocked = blocked2, reload = reload2, close = close2, show = show2, stopTab = stopTab2, attIn = attIn2, codeGate = codeGate2, cashGate = cashGate2, openOwner = openOwner2, pinDialog = pinDialog2, unlockPrompt = unlockPrompt2, chrome = chrome2, tick = tick2, boot = boot2, diagPanel = diagPanel2;
       var S = window.__vetoraStaff, M = window.__vetoraMode, P = window.VetoraPin;
       if (!S || !M || !P) return;
       var ov = null;
+      try {
+        if (String(location.search || "").indexOf("diag=1") >= 0) setTimeout(diagPanel2, 1500);
+      } catch (e) {
+      }
       try {
         window.addEventListener("vetora-mode-changed", function() {
           try {

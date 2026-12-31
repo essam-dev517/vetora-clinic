@@ -1488,6 +1488,13 @@
     return shift;
   }
   function keepOpenShift(merged, rowPayload, localShift) {
+    var __note = function (why) {
+      try {
+        var rs0 = rowPayload && rowPayload.shift, ms0 = merged && merged.shift;
+        var pick = function (x) { return x ? { isOpen: x.isOpen, date: x.date, openingCash: x.openingCash, openedAtMs: x.openedAtMs } : null };
+        window.__vetoraShiftMerge = { why: why, at: Date.now(), device: pick(localShift), merged: pick(ms0), cloud: pick(rs0) };
+      } catch (e) {}
+    };
     try {
       var rs = rowPayload && rowPayload.shift;
       var ms = merged && merged.shift;
@@ -1497,10 +1504,12 @@
        * still holds it open may not bring it back. It takes the closed copy and its history. */
       if (rClosed && ms.isOpen && sameShift(rs, ms)) {
         merged.shift = Object.assign({}, rs, { history: unionShiftHistory(rs.history, ms.history) });
+        __note('cloud-close-same-shift');
         return merged;
       }
       if (mClosed && rs.isOpen && sameShift(ms, rs)) {
         merged.shift = Object.assign({}, ms, { history: unionShiftHistory(ms.history, rs.history) });
+        __note('device-close-same-shift');
         return merged;
       }
       /* the screen saves a new day straight to the row while this layer may still hold the old
@@ -1534,6 +1543,7 @@
         var __mine = (localShift && localShift.isOpen) ? localShift : (ms && ms.isOpen ? ms : null);
         if (__closedSame && __mine && Number(__mine.openedAtMs || 0) > Number(rs.openedAtMs || 0)) {
           merged.shift = Object.assign({}, __mine, { history: unionShiftHistory(unionShiftHistory(__mine.history, rs.history), [__closedSame]) });
+          __note('device-close-in-history');
           return merged;
         }
       } catch (eCS) {}
@@ -1545,6 +1555,7 @@
         var __early = Number(rs.openedAtMs || 0) <= Number(ms.openedAtMs || 0) ? rs : ms;
         var __late = __early === rs ? ms : rs;
         merged.shift = Object.assign({}, __early, { history: supersedeInto(__early, __late).history });
+        __note(__early === rs ? 'earliest=cloud' : 'earliest=device');
         return merged;
       }
       if (!rs.isOpen || ms.isOpen) return merged;
@@ -3742,6 +3753,10 @@
       } catch (e) { return null }
     },
     state: function () { return state; },
+    lastError: function () { try { return String(lastError || '') } catch (e) { return '' } },
+    /* نتيجة آخر دمج للوردية: مين كسب وليه — للوحة التشخيص */
+    shiftMerge: function () { try { return window.__vetoraShiftMerge || null } catch (e) { return null } },
+    isClinicDevice: function () { try { return !!isClinicDevice() } catch (e) { return null } },
     setDirty: function () { meta.dirty = true; saveMeta(); },
     readRemote: function () { return fetchRemote(); },
     /* the backup bodies, out of the payload: probe, put one, read one back, list the index */
