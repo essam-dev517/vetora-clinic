@@ -34,6 +34,24 @@ const p = await br.newPage();
 const errs = []; p.on('pageerror', (e) => errs.push(String(e).slice(0, 180)));
 p.on('dialog', async (d) => { try { await d.accept(d.type() === 'prompt' ? '482193' : undefined) } catch (e) {} });
 await seedLocalStorage(p, data);
+const openSettings = async () => {
+  /* وضع المالك في الذاكرة بس — بيتقفل مع أي reload، فبنفتحه الأول */
+  if (!(await p.evaluate(() => { try { return !!(window.__vetoraMode && window.__vetoraMode.isOwner()) } catch (e) { return false } }))) {
+    await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /افتح بكلمة المرور/.test(x.innerText || '')); if (b) b.click() });
+    await sleep(1400);
+    await p.evaluate(() => { const i = document.getElementById('vm-pin-in'); if (!i) return; const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; set.call(i, '482193'); i.dispatchEvent(new Event('input', { bubbles: true })); const g = document.getElementById('vm-pin-go'); if (g) g.click() });
+    await sleep(2600);
+  }
+  await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /المزامنة السحابية والأمان/.test(x.innerText || '')); if (b) b.click() });
+  await sleep(1800);
+  if (await p.evaluate(() => !!document.querySelector('input[type="password"]'))) {
+    await p.evaluate(() => { const ins = [...document.querySelectorAll('input[type="password"]')].filter((i) => i.getBoundingClientRect().width > 2); ins.forEach((i) => { i.value = '482193'; i.dispatchEvent(new Event('input', { bubbles: true })) }) });
+    await sleep(400);
+    await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /تأكيد ودخول/.test(x.innerText || '')); if (b) b.click() });
+    await sleep(2500);
+  }
+  return p.evaluate(() => !!document.querySelector('input[type="file"]'));
+};
 const counts = () => p.evaluate(() => ({
   clients: (JSON.parse(localStorage.getItem('vetora_clients_v5') || '[]')).length,
   sales: (JSON.parse(localStorage.getItem('vetora_sales_v5') || '[]')).length,
@@ -157,6 +175,8 @@ try {
     /* الاستعادة بتحفظ وبتعمل reload — بنستنى ونقرا أكتر من مرة */
     await sleep(6000);
     R.steps.midRestore = await counts();
+    /* الاستعادة بتحفظ في طبقة التخزين وبعدها الصفحة بتعمل reload — بنعمل التحميل بنفسنا ونقرا */
+    try { await p.reload({ waitUntil: 'domcontentloaded', timeout: 45000 }); await sleep(9500); } catch (e) {}
     R.steps.quotaTest = await p.evaluate(() => {
       const used = (function () { let n = 0; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); n += (k || '').length + (localStorage.getItem(k) || '').length } return n })();
       let writeOk = null, err = '';
@@ -178,6 +198,53 @@ try {
     check('٣. الاستعادة مش بترجّع ناقص (المخزون والمصاريف زي ما كانوا)',
       restored.inventory === before.inventory && restored.expenses === before.expenses, { before, restored });
   }
+  /* ── ٥) ملف قديم من غير petSpecies: لازم يعدّي بالتنبيه، والأقسام اللي على الجهاز تفضل ── */
+  if (bk) {
+    const oldFile = '/tmp/vetora-e2e-backup-old.json';
+    const parsedBk = JSON.parse(bk.text);
+    delete parsedBk.petSpecies;
+    fs.writeFileSync(oldFile, JSON.stringify(parsedBk));
+    const beforeOld = await counts();
+    const speciesBefore = await p.evaluate(() => (JSON.parse(localStorage.getItem('vetora_pet_species_v1') || '[]')).length);
+    /* بوّظ شوية بيانات تاني عشان نشوف الاستعادة بترجّع */
+    await p.evaluate(() => {
+      const c = JSON.parse(localStorage.getItem('vetora_clients_v5') || '[]').slice(10);
+      localStorage.setItem('vetora_clients_v5', JSON.stringify(c));
+    });
+    const settingsOpen = await openSettings();
+    const input2 = settingsOpen ? await p.$('input[type="file"]') : null;
+    if (input2) await input2.uploadFile(oldFile);
+    await sleep(2500);
+    const warnText = await p.evaluate(() => (document.body.innerText || '').replace(/\n+/g, ' | ').slice(-260));
+    const pressAny2 = async (labels) => p.evaluate((ls) => {
+      for (const l of ls) {
+        const b = [...document.querySelectorAll('button')].find((x) => (x.innerText || '').trim() === l && x.getBoundingClientRect().width > 2);
+        if (b) { b.click(); return l }
+      }
+      return null;
+    }, labels);
+    const s1 = await pressAny2(['كمّل الاستعادة', 'متابعة']);
+    await sleep(1500);
+    await p.evaluate(() => {
+      const ins = [...document.querySelectorAll('input[type="password"]')].filter((i) => i.getBoundingClientRect().width > 2);
+      ins.forEach((i) => { i.value = '482193'; i.dispatchEvent(new Event('input', { bubbles: true })) });
+    });
+    await sleep(500);
+    const s2 = await pressAny2(['تأكيد', 'تأكيد ودخول']);
+    await sleep(2500);
+    let s3 = null;
+    for (let k = 0; k < 8 && !s3; k++) {
+      await sleep(1200);
+      s3 = await pressAny2(['ابدأ الاستعادة', 'رجّع الملف ده وأنا فاهم إن اللي بعده هيضيع', 'رجّع الملف ده وأنا فاهم إن التعديلات هترجع لإصدار أقدم']);
+    }
+    try { await p.reload({ waitUntil: 'domcontentloaded', timeout: 45000 }); await sleep(9500); } catch (e) {}
+    const afterOld = await counts();
+    const speciesAfter = await p.evaluate(() => (JSON.parse(localStorage.getItem('vetora_pet_species_v1') || '[]')).length);
+    check('٥. ملف قديم من غير petSpecies: عدّى بتنبيه، والبيانات رجعت وأنواع الحيوانات فضلت على الجهاز',
+      !!s1 && !!s3 && afterOld.clients === beforeOld.clients && speciesAfter === speciesBefore && speciesAfter > 0,
+      { settingsOpen, warned: /الملف مش فيه بعض الأقسام|كمّل الاستعادة/.test(warnText), warnText: warnText.slice(-120), steps: [s1, s2, s3], beforeOld, afterOld, speciesBefore, speciesAfter });
+  }
+
   check('٤. مفيش أخطاء JS في دورة الباك أب', errs.length === 0, errs.slice(0, 3));
 } catch (e) {
   check('الدورة اتكملت من غير استثناء', false, String(e && e.message || e).slice(0, 200));
