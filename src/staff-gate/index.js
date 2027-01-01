@@ -269,6 +269,86 @@ function watchAudit(){
   }catch(e){}
 }
 try{ window.addEventListener("vetora-money-audit", function(){ try{ vitals(); }catch(e){} try{ paintAuditResult() }catch(e){} }) }catch(e){}
+/* ===== اختبار المزامنة الذاتي (قراءة فقط، بيشتغل بس ولوحة التشخيص مفتوحة) =====
+ * بيفصل حالتين مختلفين تمامًا: المتصفح رفض يبعت الطلب (فشل في مليمترات)، أو الطلب خرج وضاع/اترفض.
+ * ما بيكتبش أي حاجة، وما بيطبعش التوكن ولا جزء منه، وما بيعطّلش رسم اللوحة. */
+var __stBusy=false, __stHtml=null, __stAt=0;
+function __stNow(){ try{ return (window.performance&&performance.now)?performance.now():Date.now() }catch(e){ return Date.now() } }
+function __stFetch(url,opt,ms){
+  return new Promise(function(res,rej){
+    var done=false, ctrl=null, t=null;
+    try{ if(window.AbortController){ ctrl=new AbortController(); opt=Object.assign({},opt||{},{signal:ctrl.signal}) } }catch(e){}
+    t=setTimeout(function(){ if(done)return; done=true; try{ if(ctrl)ctrl.abort() }catch(e){}; var er=new Error('مهلة '+ms+' مللي'); er.name='TimeoutError'; rej(er) },ms);
+    Promise.resolve().then(function(){ return fetch(url,opt) }).then(function(r){ if(done)return; done=true; clearTimeout(t); res(r) },function(e){ if(done)return; done=true; clearTimeout(t); rej(e) });
+  });
+}
+async function __stOne(url,hdr,ms){
+  var t0=__stNow();
+  try{
+    var r=await __stFetch(url,{method:'GET',headers:hdr,cache:'no-store'},ms||5000);
+    return {ok:!!r.ok,status:r.status,ms:Math.round(__stNow()-t0)};
+  }catch(e){
+    return {ok:false,status:null,ms:Math.round(__stNow()-t0),name:String((e&&e.name)||'Error'),message:String((e&&e.message)||e)};
+  }
+}
+async function __stRun(off){
+  if(__stBusy) return;
+  var box=document.getElementById('vm-synctest'); if(!box) return;
+  if(__stHtml && (Date.now()-__stAt)<30000){ box.innerHTML=__stHtml; return }
+  __stBusy=true;
+  var lines=[];
+  try{
+    var cfg={},key='',base='';
+    try{ cfg=(off&&off.cloud)?off.cloud():{}; base=String((cfg&&cfg.url)||'').replace(/\/+$/,''); key=String((cfg&&cfg.key)||'') }catch(e){}
+    var url=base+'/rest/v1/';
+    var ss=null; try{ ss=JSON.parse(localStorage.getItem('vetora_auth_session_v1')||'null') }catch(e){}
+    var tok=(ss&&(ss.access_token||''))||'';
+    var parts=tok?String(tok).split('.').length:0;
+    var expPast=null;
+    if(parts===3){ try{ var pl=String(tok).split('.')[1].replace(/-/g,'+').replace(/_/g,'/'); var o=JSON.parse(atob(pl)); if(o&&o.exp) expPast=(Date.now()/1000)>Number(o.exp) }catch(e){} }
+    var hdrA={apikey:key,Accept:'application/json'}; if(tok) hdrA.authorization='Bearer '+tok;
+    var hdrB={apikey:key,Accept:'application/json'};
+    var A=await __stOne(url,hdrA,5000);
+    if(A.ok){
+      lines.push('<div style="color:#86efac">اختبار المزامنة: نجح · status '+A.status+' · '+A.ms+' مللي</div>');
+    }else if(A.status){
+      /* الطلب وصل السيرفر والسيرفر رد — دي مش مشكلة شبكة */
+      lines.push('<div style="color:#fb7185">اختبار المزامنة: السيرفر رد بـ '+A.status+' بعد '+A.ms+' مللي (الطلب وصل فعلًا)</div>');
+    }else if(A.ms<10){
+      lines.push('<div style="color:#fb7185">اختبار المزامنة: فشل قبل ما يوصل السيرفر ('+A.ms+' مللي) — المتصفح أو إضافة أمنية منعته، أو الاتصال اترفض فورًا</div>');
+      lines.push('<div style="color:#fbbf24">الخطأ: '+A.name+' — '+String(A.message).slice(0,140)+'</div>');
+    }else{
+      lines.push('<div style="color:#fb7185">اختبار المزامنة: الطلب خرج وما جاش رد بعد '+A.ms+' مللي — ضاع في الشبكة أو السيرفر ما ردّش</div>');
+      lines.push('<div style="color:#fbbf24">الخطأ: '+A.name+' — '+String(A.message).slice(0,140)+'</div>');
+    }
+    lines.push('<div style="color:#9ec5ff">الجلسة: '+(tok?'موجودة':'مفيش')+' · التوكن '+(parts===3?'٣ أجزاء':(parts?parts+' جزء':'—'))+' · الصلاحية '+(expPast===null?'مش معروفة':(expPast?'فاتت':'سارية'))+'</div>');
+    lines.push('<div style="color:#7fa6d6">الهيدرز اللي بيبعتها: '+Object.keys(hdrA).join(' · ')+'</div>');
+    if(!A.ok){
+      var B=await __stOne(url,hdrB,5000);
+      lines.push('<div style="'+(B.ok?'color:#86efac':'color:#fb7185')+'">إعادة المحاولة بدون authorization: '+(B.ok?('نجحت · status '+B.status+' · '+B.ms+' مللي'):('فشلت · '+(B.status?('status '+B.status):B.name)+' · '+B.ms+' مللي'))+'</div>');
+    }
+    var online=(typeof navigator!=='undefined'&&typeof navigator.onLine==='boolean')?navigator.onLine:null;
+    var corsOk=false, corsErr='';
+    try{ await __stFetch(base+'/rest/v1/?apikey='+encodeURIComponent(key),{method:'GET',mode:'no-cors',cache:'no-store'},5000); corsOk=true }
+    catch(e){ corsErr=String((e&&e.name)||e) }
+    lines.push('<div style="color:#9ec5ff">اتصال المتصفح: '+(online===null?'مش معروف':(online?'متصل':'مفصول'))+' · طلب no-cors لنفس الهوست: '+(corsOk?'وصل':'فشل ('+corsErr+')')+'</div>');
+    if(!corsOk) lines.push('<div style="color:#fbbf24">يعني المنع قبل ما الطلب يخرج من الجهاز</div>');
+    var N=await __stOne('https://www.google.com/generate_204',{},5000);
+    lines.push('<div style="'+(N.ok?'color:#86efac':'color:#fb7185')+'">هوست محايد (google generate_204): '+(N.ok?('نجح · '+N.ms+' مللي'):('فشل · '+N.ms+' مللي · '+N.name))+'</div>');
+  }catch(e){
+    lines.push('<div style="color:#fbbf24">اختبار المزامنة نفسه وقع: '+String((e&&e.message)||e).slice(0,100)+'</div>');
+  }
+  __stBusy=false;
+  __stHtml=lines.join('')+'<div style="color:#5b7ba6">قراءة فقط · اتشغّل لأن اللوحة مفتوحة · '+(new Date()).toLocaleTimeString('ar-EG')+'</div>';
+  __stAt=Date.now();
+  var b2=document.getElementById('vm-synctest'); if(b2) b2.innerHTML=__stHtml;
+}
+function syncTestLines(off){
+  setTimeout(function(){ try{ __stRun(off) }catch(e){} },80);
+  if(__stHtml && (Date.now()-__stAt)<30000) return '<div id="vm-synctest" style="margin-top:6px;padding:6px;border:1px dashed rgba(30,73,138,.6);border-radius:8px;text-align:right;direction:rtl">'+__stHtml+'</div>';
+  return '<div id="vm-synctest" style="margin-top:6px;padding:6px;border:1px dashed rgba(30,73,138,.6);border-radius:8px;color:#9ec5ff;text-align:right;direction:rtl">اختبار المزامنة الذاتي بيشتغل دلوقتي…</div>';
+}
+
 function vitals(){
   var box=document.getElementById("vm-vitals"); if(!box) return;
   var rd=function(k,d){try{var v=JSON.parse(localStorage.getItem(k)||"null");return v==null?d:v}catch(e){return d}};
@@ -678,6 +758,11 @@ try{
   else { money.innerHTML="<div style='color:#fbbf24'>التدقيق لسه شغال…</div>"; try{ watchAudit() }catch(e){} }
 }catch(e){}
 box.appendChild(money);
+var stBox=document.createElement("div"); stBox.id="vm-synctest";
+stBox.style.cssText="margin-top:8px;padding-top:8px;border-top:1px solid rgba(30,73,138,.6);text-align:right;direction:rtl;color:#9ec5ff";
+stBox.innerHTML="اختبار المزامنة الذاتي بيشتغل دلوقتي…";
+box.appendChild(stBox);
+setTimeout(function(){ try{ __stRun(window.__vetoraOffline||{}) }catch(e){} },120);
 setTimeout(function(){
   try{
     var m=document.getElementById("vm-money");

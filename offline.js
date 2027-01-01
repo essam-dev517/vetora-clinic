@@ -598,7 +598,7 @@
     var s = authSession();
     if (!s || !s.refresh_token) return Promise.resolve(null);
     var cfg = cloudCfg();
-    refreshing = origFetch(cfg.url + '/auth/v1/token?grant_type=refresh_token', {
+    refreshing = netFetch(cfg.url + '/auth/v1/token?grant_type=refresh_token', {
       method: 'POST',
       headers: { apikey: cfg.key, 'Content-Type': 'application/json' },
       body: JSON.stringify({ refresh_token: s.refresh_token })
@@ -2197,7 +2197,7 @@
     if (branch !== BRANCH_SHARED && !roleAllowedOwner()) throw new Error('الجهاز ده مش مالك — مش مسموح يقرا بيانات المالك');
     var tok = await token();
     if (!tok) throw new Error('مفيش جلسة دخول');
-    var res = await origFetch(tableUrl(wsQuery(branch)), { headers: headers({ Accept: 'application/json' }, tok), cache: 'no-store' });
+    var res = await netFetch(tableUrl(wsQuery(branch)), { headers: headers({ Accept: 'application/json' }, tok), cache: 'no-store' });
     if (!res.ok) {
       // the version column is missing until the SQL migration is run: fall back and remember it
       if (res.status === 400 && meta.hasVer !== false) { meta.hasVer = false; meta.verOffAt = Date.now(); saveMeta(); return fetchRemote(branch); }
@@ -2227,7 +2227,7 @@
     if (meta.hasVer && expectVer !== null && expectVer !== undefined) {
       // write only if the row is still the version this device read; no match means another device won
       var q = '?workspace_id=eq.' + encodeURIComponent(workspaceId()) + '&branch_id=eq.' + encodeURIComponent(branch) + '&version=eq.' + encodeURIComponent(String(expectVer));
-      var res = await origFetch(tableUrl(q), {
+      var res = await netFetch(tableUrl(q), {
         method: 'PATCH',
         headers: headers({ Prefer: 'return=representation' }, tok),
         body: JSON.stringify({ payload: payload, updated_at: stamp, updated_by: who, version: Number(expectVer) + 1 })
@@ -2246,7 +2246,7 @@
       // the same row first makes this one fail instead of being overwritten by it
       var ins = { workspace_id: workspaceId(), branch_id: branch, payload: payload, updated_at: stamp, updated_by: who };
       if (meta.hasVer) ins.version = 0;
-      var r1 = await origFetch(tableUrl(''), {
+      var r1 = await netFetch(tableUrl(''), {
         method: 'POST',
         headers: headers({ Prefer: 'return=representation' }, tok),
         body: JSON.stringify(ins)
@@ -2715,7 +2715,7 @@
     });
     var res = null, netErr = null;
     try {
-      res = await origFetch(cloudCfg().url + '/rest/v1/rpc/vetora_restore', {
+      res = await netFetch(cloudCfg().url + '/rest/v1/rpc/vetora_restore', {
         method: 'POST', headers: headers({}, tok), body: body, cache: 'no-store'
       });
     } catch (e2) { netErr = e2 }
@@ -3668,6 +3668,43 @@
     });
   }
 
+
+  /* ---------- بوابة الشبكة: طلب واحد في الهواء + مهلة + backoff ----------
+   * المشكلة اللي بتتحل هنا: على جهاز فيه إنترنت بيفصل، التطبيق كان بيبعت طلبات سحابة ورا بعضها
+   * بفروق مليمترات، وده بيبان للراوتر أو لبروكسي الشبكة كإغراق فبيقطع الاتصال أسرع.
+   * القاعدة: (١) مفيش طلبين في الهواء في نفس اللحظة، (٢) بعد أي فشل شبكة بنستنى ٢ ثانية،
+   * وبعدها ٥، وبعدها ١٥ (سقف)، وأول نجاح بيصفّر العدّاد، (٣) كل طلب ليه مهلة ٢٠ ثانية
+   * عشان الاتصال النص-مفتوح يقول «فشل» بدل ما يعلّق على «مزامنة…» للأبد. */
+  var NET_TIMEOUT_MS = 20000;
+  var NET_BACKOFF_MS = [2000, 5000, 15000];
+  var netFails = 0, netNextAt = 0, netInFlight = false;
+  function netInfo() {
+    return { fails: netFails, waitMs: Math.max(0, netNextAt - Date.now()), inFlight: netInFlight,
+      backoff: NET_BACKOFF_MS.slice(0, netFails) };
+  }
+  function netReset() { netFails = 0; netNextAt = 0; }
+  async function netFetch(url, init) {
+    if (!origFetch) throw new Error('مفيش fetch');
+    var left = netNextAt - Date.now();
+    if (left > 0) { var eb = new Error('backoff ' + Math.round(left / 1000) + ' ث'); eb.name = 'BackoffError'; throw eb }
+    while (netInFlight) { await new Promise(function (r) { setTimeout(r, 120) }) }
+    netInFlight = true;
+    var opt = Object.assign({}, init || {}), ctrl = null, to = null;
+    try { if (window.AbortController) { ctrl = new AbortController(); opt.signal = ctrl.signal } } catch (e) {}
+    to = setTimeout(function () { try { if (ctrl) ctrl.abort() } catch (e) {} }, NET_TIMEOUT_MS);
+    try {
+      var r = await origFetch(url, opt);
+      if (r && r.status >= 500) { netFails = Math.min(netFails + 1, NET_BACKOFF_MS.length); netNextAt = Date.now() + NET_BACKOFF_MS[Math.min(netFails - 1, NET_BACKOFF_MS.length - 1)]; return r }
+      netReset();
+      return r;
+    } catch (err) {
+      netFails = Math.min(netFails + 1, NET_BACKOFF_MS.length);
+      netNextAt = Date.now() + NET_BACKOFF_MS[Math.min(netFails - 1, NET_BACKOFF_MS.length - 1)];
+      throw err;
+    } finally {
+      clearTimeout(to); netInFlight = false;
+    }
+  }
   /* ---------- fetch interception ---------- */
   function isStateUrl(url) { return typeof url === 'string' && url.indexOf(TABLE) !== -1; }
 
@@ -4208,7 +4245,7 @@
       if (!tok) return;
       var q = '?select=payload-%3Edevices,payload-%3Esignout&workspace_id=eq.' + encodeURIComponent(workspaceId()) +
         '&branch_id=eq.' + encodeURIComponent(BRANCH) + '&limit=1';
-      var res = await origFetch(tableUrl(q), { headers: headers({ Accept: 'application/json' }, tok), cache: 'no-store' });
+      var res = await netFetch(tableUrl(q), { headers: headers({ Accept: 'application/json' }, tok), cache: 'no-store' });
       if (!res.ok) return;
       var rows = await res.json();
       var r = Array.isArray(rows) ? rows[0] : rows;
@@ -4586,7 +4623,7 @@
       var tok = await token();
       if (!tok) state = 'error';
       else {
-        var res = await origFetch(bkUrl('?select=id&limit=1'), { headers: headers({ Accept: 'application/json' }, tok), cache: 'no-store' });
+        var res = await netFetch(bkUrl('?select=id&limit=1'), { headers: headers({ Accept: 'application/json' }, tok), cache: 'no-store' });
         if (res.ok) state = 'yes';
         else if (res.status === 404) state = 'no-table';
         else if (res.status === 400) {
@@ -4606,7 +4643,7 @@
       clinic_id: workspaceId(), id: entry.id, day: entry.day, at: entry.at,
       reason: entry.reason || null, bytes: bkBytes(entry.payload), payload: entry.payload
     };
-    var res = await origFetch(bkUrl('?on_conflict=clinic_id,id'), {
+    var res = await netFetch(bkUrl('?on_conflict=clinic_id,id'), {
       method: 'POST',
       headers: headers({ Prefer: 'resolution=merge-duplicates,return=minimal' }, tok),
       body: JSON.stringify(row)
@@ -4623,7 +4660,7 @@
     if (!tok) throw new Error('مفيش جلسة دخول');
     var q = '?select=id,day,at,reason,bytes,payload&clinic_id=eq.' + encodeURIComponent(workspaceId()) +
             '&id=eq.' + encodeURIComponent(id) + '&limit=1';
-    var res = await origFetch(bkUrl(q), { headers: headers({ Accept: 'application/json' }, tok), cache: 'no-store' });
+    var res = await netFetch(bkUrl(q), { headers: headers({ Accept: 'application/json' }, tok), cache: 'no-store' });
     if (!res.ok) throw new Error('backup read ' + res.status);
     var rows = await res.json();
     var row = Array.isArray(rows) ? rows[0] : rows;
@@ -4633,7 +4670,7 @@
     var tok = await token();
     if (!tok) return [];
     var q = '?select=id,day,at,reason,bytes&clinic_id=eq.' + encodeURIComponent(workspaceId()) + '&order=at.desc';
-    var res = await origFetch(bkUrl(q), { headers: headers({ Accept: 'application/json' }, tok), cache: 'no-store' });
+    var res = await netFetch(bkUrl(q), { headers: headers({ Accept: 'application/json' }, tok), cache: 'no-store' });
     if (!res.ok) return [];
     var rows = await res.json();
     return Array.isArray(rows) ? rows : [];
@@ -4674,6 +4711,8 @@
     shiftDrill: shiftDrill,
     shiftRepair: shiftRepair,
     shiftMoneyAudit: shiftMoneyAudit,
+    netInfo: netInfo,
+    netReset: netReset,
     shiftMoneyAuditState: shiftMoneyAuditState,
     unionHistory: unionShiftHistory,
     shiftRepairState: shiftRepairState,

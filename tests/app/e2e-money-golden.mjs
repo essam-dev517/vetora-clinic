@@ -9,7 +9,14 @@ const PUP='/home/sandbox/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer
 const puppeteer=(await import(PUP)).default;
 const REPO=process.env.REPO||'/tmp/cash-wd', PORT=Number(process.env.PORT||30611), SHOTS=process.env.SHOTS||'/downloads';
 const T={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.svg':'image/svg+xml'};
-const srv=http.createServer((q,r)=>{let u=decodeURIComponent((q.url||'/').split('?')[0]); if(u.indexOf('/rest/v1/')===0){r.writeHead(503);return r.end('no')} if(u==='/')u='/index.html'; const f=path.join(REPO,u); if(!f.startsWith(REPO)||!fs.existsSync(f)||fs.statSync(f).isDirectory()){r.writeHead(404);return r.end('no')} r.writeHead(200,{'Content-Type':T[path.extname(f)]||'application/octet-stream','Cache-Control':'no-store'}); fs.createReadStream(f).pipe(r)});
+/* السحابة في الاختبار ده صحية: صف فاضي وقراءة ناجحة — عشان بوابة الشبكة (طلب واحد + backoff)
+ * ما تدخلش في طريق الفحوص وتخلي الاختبار يستنى بدل ما يقيس. */
+const srv=http.createServer((q,r)=>{let u=decodeURIComponent((q.url||'/').split('?')[0]);
+  if(u.indexOf('/rest/v1/')===0){
+    if(q.method==='GET'){ r.writeHead(200,{'Content-Type':'application/json'}); return r.end(JSON.stringify([{payload:{},updated_at:new Date().toISOString(),version:1}])) }
+    r.writeHead(200,{'Content-Type':'application/json'}); return r.end('[]');
+  }
+  if(u==='/')u='/index.html'; const f=path.join(REPO,u); if(!f.startsWith(REPO)||!fs.existsSync(f)||fs.statSync(f).isDirectory()){r.writeHead(404);return r.end('no')} r.writeHead(200,{'Content-Type':T[path.extname(f)]||'application/octet-stream','Cache-Control':'no-store'}); fs.createReadStream(f).pipe(r)});
 await new Promise(r=>srv.listen(PORT,'127.0.0.1',r));
 const br=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:'new',args:['--no-sandbox'],defaultViewport:{width:1280,height:1400}});
 const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
