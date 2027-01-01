@@ -3683,15 +3683,28 @@
       backoff: NET_BACKOFF_MS.slice(0, netFails) };
   }
   function netReset() { netFails = 0; netNextAt = 0; }
+  /* الإشارة اللي جاية من اللي طالب الطلب (fetch الخارجي). من غيرها، abort من برّه بيضيع
+   * والطلب بيفضل معلّق للأبد — وده اللي كان بيخلي «مزامنة…» ما تخلصش. */
+  var netSignal = null;
   async function netFetch(url, init) {
     if (!origFetch) throw new Error('مفيش fetch');
+    var ext = (init && init.signal) || netSignal || null;
+    if (ext && ext.aborted) { var ea = new Error('aborted'); ea.name = 'AbortError'; throw ea }
     var left = netNextAt - Date.now();
     if (left > 0) { var eb = new Error('backoff ' + Math.round(left / 1000) + ' ث'); eb.name = 'BackoffError'; throw eb }
-    while (netInFlight) { await new Promise(function (r) { setTimeout(r, 120) }) }
+    while (netInFlight) {
+      if (ext && ext.aborted) { var eq = new Error('aborted'); eq.name = 'AbortError'; throw eq }
+      await new Promise(function (r) { setTimeout(r, 120) });
+    }
     netInFlight = true;
     var opt = Object.assign({}, init || {}), ctrl = null, to = null;
     try { if (window.AbortController) { ctrl = new AbortController(); opt.signal = ctrl.signal } } catch (e) {}
-    to = setTimeout(function () { try { if (ctrl) ctrl.abort() } catch (e) {} }, NET_TIMEOUT_MS);
+    /* إشارة اللي طالب الطلب بتوصل لنفس الـcontroller، فـabort من برّه بيقطع الشبكة فعلًا */
+    try {
+      if (ext && ctrl) ext.addEventListener('abort', function () { try { ctrl.abort() } catch (e) {} }, { once: true });
+    } catch (e) {}
+    var timedOut = false;
+    to = setTimeout(function () { timedOut = true; try { if (ctrl) ctrl.abort() } catch (e) {} }, NET_TIMEOUT_MS);
     try {
       var r = await origFetch(url, opt);
       if (r && r.status >= 500) { netFails = Math.min(netFails + 1, NET_BACKOFF_MS.length); netNextAt = Date.now() + NET_BACKOFF_MS[Math.min(netFails - 1, NET_BACKOFF_MS.length - 1)]; return r }
@@ -3700,6 +3713,11 @@
     } catch (err) {
       netFails = Math.min(netFails + 1, NET_BACKOFF_MS.length);
       netNextAt = Date.now() + NET_BACKOFF_MS[Math.min(netFails - 1, NET_BACKOFF_MS.length - 1)];
+      /* مهلة = السيرفر ما ردّش: لازم تبان كخطأ حقيقي في الشاشة، مش تفضل «مزامنة…» */
+      if (timedOut) {
+        try { lastError = 'مهلة ' + Math.round(NET_TIMEOUT_MS / 1000) + ' ثانية: السيرفر ما ردّش خالص'; setState('error') } catch (e2) {}
+        var et = new Error('مهلة ' + Math.round(NET_TIMEOUT_MS / 1000) + ' ثانية'); et.name = 'TimeoutError'; throw et;
+      }
       throw err;
     } finally {
       clearTimeout(to); netInFlight = false;
@@ -3707,18 +3725,32 @@
   }
   /* ---------- fetch interception ---------- */
   function isStateUrl(url) { return typeof url === 'string' && url.indexOf(TABLE) !== -1; }
+  function isCloudUrl(url) {
+    if (typeof url !== 'string') return false;
+    if (url.indexOf('/rest/v1/') !== -1) return true;
+    if (url.indexOf('/auth/v1/') !== -1) return true;
+    var base = '';
+    try { base = String((cloudCfg() || {}).url || '') } catch (e) {}
+    return !!base && url.indexOf(base) === 0;
+  }
 
   if (origFetch) {
     window.fetch = function (input, init) {
       var url = typeof input === 'string' ? input : (input && input.url) || '';
       var method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
-      if (!isStateUrl(url)) return origFetch(input, init);
+      var sig = (init && init.signal) || null;
+      if (!isStateUrl(url)) {
+        /* أي رابط سحابة تاني (نسخ احتياطي، rpc، توكن) لازم يعدّي من نفس البوابة، وإلا يبقى
+         * مساره بلا مهلة وبلا backoff */
+        if (isCloudUrl(url)) return netFetch(input, init);
+        return origFetch(input, init);
+      }
       // reads go through the same queue as writes: a read that resolved while a sale was
       // being saved used to hand the app a state without that sale, and the next save then
       // pushed that gap to the cloud
-      if (method === 'GET') return serial(function () { return handleRead(input, init); });
-      if (method === 'POST' || method === 'PATCH' || method === 'PUT') return serial(function () { return handleWrite(input, init); });
-      return origFetch(input, init);
+      if (method === 'GET') return serial(function () { netSignal = sig; return handleRead(input, init).then(function (r) { netSignal = null; return r }, function (e) { netSignal = null; throw e }) });
+      if (method === 'POST' || method === 'PATCH' || method === 'PUT') return serial(function () { netSignal = sig; return handleWrite(input, init).then(function (r) { netSignal = null; return r }, function (e) { netSignal = null; throw e }) });
+      return netFetch(input, init);
     };
   }
 
