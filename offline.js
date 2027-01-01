@@ -1168,6 +1168,25 @@
     }
     return out;
   }
+  /* مقارنة نصّين: الأصل مقابل اللي على الجهاز — نفس القواعد للنسخة الحالية وللنسخة السابقة */
+  function __auditAgainst(origRaw, curShift) {
+    var origShift = null;
+    try { origShift = JSON.parse(origRaw) } catch (e) { return null }
+    var orig = __flatHistory(origShift), cur = __flatHistory(curShift);
+    var curByKey = {};
+    for (var i = 0; i < cur.flat.length; i++) curByKey[cur.flat[i].key] = cur.flat[i].rec;
+    var missing = [], diffs = [];
+    for (var j = 0; j < orig.flat.length; j++) {
+      var o = orig.flat[j], r = o.rec, now = curByKey[o.key];
+      if (!now) { missing.push({ id: r.id != null ? r.id : null, date: r.date || null, openingCash: r.openingCash, actualCash: r.actualCash, expectedCash: r.expectedCash }); continue }
+      var mo = __moneyOf(r), mn = __moneyOf(now);
+      for (var f in mo) { if (!Object.prototype.hasOwnProperty.call(mo, f)) continue; if (String(mo[f]) !== String(mn[f])) diffs.push({ id: r.id != null ? r.id : null, date: r.date || null, field: f, was: mo[f], now: mn[f] }) }
+    }
+    var cents = function (v) { return Math.round(Number(v || 0) * 100) };
+    var sumOf = function (list) { var t = 0; for (var z = 0; z < list.length; z++) t += cents(list[z].rec.actualCash); return t };
+    return { original: orig.flat.length, present: cur.flat.length, missing: missing, diffs: diffs,
+      totalBefore: sumOf(orig.flat), totalAfter: sumOf(cur.flat), bytes: origRaw.length };
+  }
   var __moneyAudit = { state: 'idle' };
   function shiftMoneyAuditState() { return __moneyAudit; }
   async function shiftMoneyAudit() {
@@ -1203,6 +1222,14 @@
     }
     res.missing = missing;
     res.diffs = diffs;
+    /* النسخة السابقة: بتظهر بس لو المفتاح موجود (أول إقلاع بعد التغيير) */
+    try {
+      var prevRaw = await idbGet('shift-safety-prev');
+      if (typeof prevRaw === 'string' && prevRaw.length) {
+        var pa = __auditAgainst(prevRaw, curShift);
+        if (pa) res.prev = { original: pa.original, present: pa.present, missing: pa.missing, diffs: pa.diffs, totalBefore: pa.totalBefore, totalAfter: pa.totalAfter, bytes: prevRaw.length };
+      }
+    } catch (e) {}
     /* ٢) عدّ الفريد + التكرار في الحالي + سلسلة الرصيد + الإجمالي قبل/بعد */
     var keysSeen = {}, dupNow = 0;
     for (var q2 = 0; q2 < cur.flat.length; q2++) {
@@ -1299,18 +1326,28 @@
   }
   /* نسخة أمان للوردية في IndexedDB: بتتكتب وتتقرأ وتتقارن بايت ببايت. مفيش أي كتابة على localStorage. */
   var __shiftSafety = { state: 'idle' };
+  var __shiftSafetyPrev = null;
   async function shiftSafetyCopy() {
-    var raw = null;
+    var raw = null, __readAt = Date.now();
     try { raw = localStorage.getItem(LS.shift) } catch (e) { __shiftSafety = { state: 'error', why: String((e && e.message) || e) }; return __shiftSafety }
     if (raw == null) { __shiftSafety = { state: 'empty' }; return __shiftSafety }
     try {
+      /* تدوير: النسخة اللي كانت موجودة بتتحفظ في shift-safety-prev قبل ما نكتب الجديدة،
+         عشان يفضل عندنا الملف اللي قبل آخر إقلاع كمان. */
+      try {
+        var prev = await idbGet('shift-safety-v187');
+        if (typeof prev === 'string' && prev.length && fnv1a(prev) !== fnv1a(raw)) {
+          await idbPut('shift-safety-prev', prev);
+          __shiftSafetyPrev = { bytes: prev.length, hash: fnv1a(prev) };
+        }
+      } catch (e0) {}
       await idbPut('shift-safety-v187', raw);
       var back = await idbGet('shift-safety-v187');
       var same = (typeof back === 'string') && back.length === raw.length && fnv1a(back) === fnv1a(raw);
-      __shiftSafety = same ? { state: 'ok', kb: Math.round(raw.length / 1024), bytes: raw.length }
-        : { state: 'mismatch', kb: Math.round(raw.length / 1024), got: (back && back.length) || 0 };
+      __shiftSafety = same ? { state: 'ok', kb: Math.round(raw.length / 1024), bytes: raw.length, at: Date.now(), readAt: __readAt }
+        : { state: 'mismatch', kb: Math.round(raw.length / 1024), got: (back && back.length) || 0, at: Date.now() };
     } catch (e) {
-      __shiftSafety = { state: 'error', why: String((e && e.message) || e) };
+      __shiftSafety = { state: 'error', why: String((e && e.message) || e), at: Date.now() };
     }
     return __shiftSafety;
   }
@@ -4382,6 +4419,9 @@
   }
 
   function boot() {
+    /* نسخة أمان الوردية الأولى: لازم تاخد الملف قبل أي حاجة تقدر تغيّره (المزامنة، الفرد، أي حفظ).
+       ملفوفة في try/catch: فشل النسخة ما يوقفش الإقلاع ولا اللوحة أبدًا. */
+    try { shiftSafetyCopy().catch(function () {}) } catch (e) {}
     setState(online() ? 'idle' : 'offline');
     ui();
     // always pull once on boot: a device whose storage was cleared, or that never synced,

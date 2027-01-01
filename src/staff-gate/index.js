@@ -2,7 +2,7 @@
 /* the gate: no code, no opening cash, no work. Owner mode is a PIN session on top. */
 var S=window.__vetoraStaff,M=window.__vetoraMode,P=window.VetoraPin;
 /* نسخة الواجهة اللي شغالة دلوقتي. بتتطابق مع CACHE في sw.js — والاختبار بيفشل لو اختلفوا. */
-var APP_VER="v189";
+var APP_VER="v190";
 if(!S||!M||!P)return;
 function rd(k,d){try{var v=JSON.parse(localStorage.getItem(k)||"null");return v==null?d:v}catch(e){return d}}
 function wr(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
@@ -140,6 +140,17 @@ function moneyAuditLines(off){
       });
     } else out+="<div style='color:#86efac'>سلسلة الرصيد: متصلة ("+(a.chainChecked||0)+" وصلة)</div>";
     out+="<div style='color:#7fa6d6'>الأصل "+Math.round((a.safetyBytes||0)/1024)+" كيلو · الحالي "+Math.round((a.currentBytes||0)/1024)+" كيلو</div>";
+    /* النسخة السابقة: بتظهر بس لو موجودة (يعني الإقلاع ده غيّر الملف عن اللي قبله) */
+    if(a.prev){
+      var pv=a.prev;
+      out+="<div style='color:#c4b5fd'>النسخة السابقة: "+pv.original+" سجل · ناقص "+pv.missing.length+" · فرق "+pv.diffs.length+" · إجمالي قبل "+((pv.totalBefore||0)/100).toLocaleString("en-US")+" · بعد "+((pv.totalAfter||0)/100).toLocaleString("en-US")+"</div>";
+      (pv.missing||[]).slice(0,4).forEach(function(m){
+        out+="<div style='color:#fb7185'>سابق ناقص: "+(m.id||"?")+" · "+(m.date||"?")+" · فتح "+(m.openingCash==null?"?":m.openingCash)+" · فعلي "+(m.actualCash==null?"?":m.actualCash)+"</div>";
+      });
+      (pv.diffs||[]).slice(0,4).forEach(function(x){
+        out+="<div style='color:#fbbf24'>سابق فرق: "+(x.id||"?")+" · "+x.field+" كان "+x.was+" بقى "+x.now+"</div>";
+      });
+    }
   }catch(e){}
   return out;
 }

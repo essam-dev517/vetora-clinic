@@ -266,6 +266,16 @@
             });
           } else out += "<div style='color:#86efac'>سلسلة الرصيد: متصلة (" + (a.chainChecked || 0) + " وصلة)</div>";
           out += "<div style='color:#7fa6d6'>الأصل " + Math.round((a.safetyBytes || 0) / 1024) + " كيلو · الحالي " + Math.round((a.currentBytes || 0) / 1024) + " كيلو</div>";
+          if (a.prev) {
+            var pv = a.prev;
+            out += "<div style='color:#c4b5fd'>النسخة السابقة: " + pv.original + " سجل · ناقص " + pv.missing.length + " · فرق " + pv.diffs.length + " · إجمالي قبل " + ((pv.totalBefore || 0) / 100).toLocaleString("en-US") + " · بعد " + ((pv.totalAfter || 0) / 100).toLocaleString("en-US") + "</div>";
+            (pv.missing || []).slice(0, 4).forEach(function(m) {
+              out += "<div style='color:#fb7185'>سابق ناقص: " + (m.id || "?") + " · " + (m.date || "?") + " · فتح " + (m.openingCash == null ? "?" : m.openingCash) + " · فعلي " + (m.actualCash == null ? "?" : m.actualCash) + "</div>";
+            });
+            (pv.diffs || []).slice(0, 4).forEach(function(x) {
+              out += "<div style='color:#fbbf24'>سابق فرق: " + (x.id || "?") + " · " + x.field + " كان " + x.was + " بقى " + x.now + "</div>";
+            });
+          }
         } catch (e) {
         }
         return out;
@@ -1233,7 +1243,7 @@
       };
       var rd = rd2, wr = wr2, day = day2, hhmm = hhmm2, pinRec = pinRec2, toast = toast2, blocked = blocked2, reload = reload2, close = close2, show = show2, stopTab = stopTab2, attIn = attIn2, codeGate = codeGate2, verLabel = verLabel2, probeLines = probeLines2, deepLines = deepLines2, moneyAuditLines = moneyAuditLines2, shiftLines = shiftLines2, salvageLines = salvageLines2, salesLines = salesLines2, stLines = stLines2, paintAuditResult = paintAuditResult2, watchAudit = watchAudit2, vitals = vitals2, cashGate = cashGate2, openOwner = openOwner2, pinDialog = pinDialog2, unlockPrompt = unlockPrompt2, chrome = chrome2, tick = tick2, selfHeal = selfHeal2, boot = boot2, diagPanel = diagPanel2;
       var S = window.__vetoraStaff, M = window.__vetoraMode, P = window.VetoraPin;
-      var APP_VER = "v189";
+      var APP_VER = "v190";
       if (!S || !M || !P) return;
       var ov = null;
       var __auditPainted = false, __auditTries = 0;
