@@ -72,6 +72,10 @@
           mount && mount();
         } catch (e) {
         }
+        try {
+          rearmAudit2();
+        } catch (e) {
+        }
       }, stopTab2 = function() {
         try {
           document.addEventListener("keydown", function(e) {
@@ -367,25 +371,33 @@
         } catch (e) {
         }
         return out;
+      }, auditStateNow2 = function() {
+        try {
+          var off = window.__vetoraOffline || {};
+          return off.shiftMoneyAuditState ? off.shiftMoneyAuditState() : null;
+        } catch (e) {
+          return null;
+        }
       }, paintAuditResult2 = function() {
         try {
           var off = window.__vetoraOffline || {};
-          var st = off.shiftMoneyAuditState ? off.shiftMoneyAuditState() : null;
+          var st = auditStateNow2();
           if (!st || st.state === "idle") return false;
           var html = moneyAuditLines2(off);
           if (!html) return false;
+          __auditSeen = st;
           var box = document.getElementById("vm-vitals");
-          if (box && box.innerText && box.innerText.indexOf("تدقيق الفلوس") >= 0) {
-            __auditPainted = true;
-            return true;
-          }
-          if (box && !box.getAttribute("data-audit")) {
-            box.setAttribute("data-audit", "1");
-            var d = document.createElement("div");
-            d.style.cssText = "margin-top:6px;padding-top:6px;border-top:1px solid rgba(30,73,138,.6)";
-            d.innerHTML = html;
-            box.appendChild(d);
-            __auditPainted = true;
+          if (box) {
+            if (box.innerText && box.innerText.indexOf("تدقيق الفلوس") >= 0) {
+              __auditPainted = true;
+            } else if (!box.getAttribute("data-audit")) {
+              box.setAttribute("data-audit", "1");
+              var d = document.createElement("div");
+              d.style.cssText = "margin-top:6px;padding-top:6px;border-top:1px solid rgba(30,73,138,.6)";
+              d.innerHTML = html;
+              box.appendChild(d);
+              __auditPainted = true;
+            }
           }
           var panel = document.getElementById("vm-money");
           if (panel) {
@@ -397,10 +409,24 @@
           return false;
         }
       }, watchAudit2 = function() {
+        var gen = __auditGen;
+        (function step() {
+          try {
+            if (gen !== __auditGen) return;
+            if (paintAuditResult2()) return;
+            if (__auditTries++ > 60) return;
+            setTimeout(step, 500);
+          } catch (e) {
+          }
+        })();
+      }, rearmAudit2 = function() {
         try {
-          if (paintAuditResult2()) return;
-          if (__auditTries++ > 60) return;
-          setTimeout(watchAudit2, 500);
+          __auditGen++;
+          __auditPainted = false;
+          __auditTries = 0;
+          var b = document.getElementById("vm-vitals");
+          if (b) b.removeAttribute("data-audit");
+          watchAudit2();
         } catch (e) {
         }
       }, __stNow2 = function() {
@@ -632,15 +658,52 @@
               }
               var base = String(cfg.url || "").replace(/\/+$/, ""), hdr = { "apikey": String(cfg.key || "") };
               var show3 = function(tag, u) {
+                var rf = null;
                 try {
-                  fetch(u, { headers: hdr, cache: "no-store" }).then(function(r) {
-                    put(tag + ": HTTP " + r.status);
-                  }, function(e) {
-                    put(tag + ": " + String(e && e.name || "Error") + " — " + String(e && e.message || e));
-                  });
+                  rf = off5 && off5.rawFetch || null;
                 } catch (e) {
-                  put(tag + ": " + String(e && e.name || "Error") + " — " + String(e && e.message || e));
+                  rf = null;
                 }
+                if (!rf) {
+                  put(tag + ": مفيش دالة اتصال مباشرة — حدّث البرنامج");
+                  return;
+                }
+                var done = false, ctrl = null, to = null, t0 = Date.now();
+                var finish = function(t) {
+                  if (done) return;
+                  done = true;
+                  try {
+                    clearTimeout(to);
+                  } catch (e) {
+                  }
+                  ;
+                  put(tag + ": " + t);
+                };
+                try {
+                  if (window.AbortController) {
+                    ctrl = new AbortController();
+                  }
+                } catch (e) {
+                }
+                to = setTimeout(function() {
+                  try {
+                    if (ctrl) ctrl.abort();
+                  } catch (e) {
+                  }
+                  ;
+                  finish("مهلة ١٠ ثانية: السحابة ما ردّتش");
+                }, 1e4);
+                var opt = { headers: hdr, cache: "no-store" };
+                if (ctrl) opt.signal = ctrl.signal;
+                Promise.resolve().then(function() {
+                  return rf(u, opt);
+                }).then(function(r) {
+                  finish("HTTP " + r.status + " · " + (Date.now() - t0) + " مللي");
+                }, function(e) {
+                  var nm = String(e && e.name || "Error"), ms = String(e && e.message || e);
+                  if (nm === "AbortError") finish("مهلة ١٠ ثانية: السحابة ما ردّتش");
+                  else finish("فشل الاتصال (" + nm + ")" + (ms ? " — " + ms.slice(0, 80) : ""));
+                });
               };
               put("اختبار الاتصال…");
               show3("health", base + "/auth/v1/health");
@@ -1347,12 +1410,12 @@
         };
         setTimeout(tick3, 300);
       };
-      var rd = rd2, wr = wr2, day = day2, hhmm = hhmm2, pinRec = pinRec2, toast = toast2, blocked = blocked2, reload = reload2, close = close2, show = show2, stopTab = stopTab2, attIn = attIn2, codeGate = codeGate2, verLabel = verLabel2, probeLines = probeLines2, deepLines = deepLines2, moneyAuditLines = moneyAuditLines2, shiftLines = shiftLines2, salvageLines = salvageLines2, salesLines = salesLines2, stLines = stLines2, paintAuditResult = paintAuditResult2, watchAudit = watchAudit2, __stNow = __stNow2, __stFetch = __stFetch2, syncTestLines = syncTestLines2, vitals = vitals2, cashGate = cashGate2, openOwner = openOwner2, pinDialog = pinDialog2, unlockPrompt = unlockPrompt2, chrome = chrome2, tick = tick2, selfHeal = selfHeal2, boot = boot2, diagPanel = diagPanel2;
+      var rd = rd2, wr = wr2, day = day2, hhmm = hhmm2, pinRec = pinRec2, toast = toast2, blocked = blocked2, reload = reload2, close = close2, show = show2, stopTab = stopTab2, attIn = attIn2, codeGate = codeGate2, verLabel = verLabel2, probeLines = probeLines2, deepLines = deepLines2, moneyAuditLines = moneyAuditLines2, shiftLines = shiftLines2, salvageLines = salvageLines2, salesLines = salesLines2, stLines = stLines2, auditStateNow = auditStateNow2, paintAuditResult = paintAuditResult2, watchAudit = watchAudit2, rearmAudit = rearmAudit2, __stNow = __stNow2, __stFetch = __stFetch2, syncTestLines = syncTestLines2, vitals = vitals2, cashGate = cashGate2, openOwner = openOwner2, pinDialog = pinDialog2, unlockPrompt = unlockPrompt2, chrome = chrome2, tick = tick2, selfHeal = selfHeal2, boot = boot2, diagPanel = diagPanel2;
       var S = window.__vetoraStaff, M = window.__vetoraMode, P = window.VetoraPin;
-      var APP_VER = "v192";
+      var APP_VER = "v194";
       if (!S || !M || !P) return;
       var ov = null;
-      var __auditPainted = false, __auditTries = 0;
+      var __auditPainted = false, __auditTries = 0, __auditGen = 0, __auditSeen = null;
       try {
         window.addEventListener("vetora-money-audit", function() {
           try {

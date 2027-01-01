@@ -2,7 +2,7 @@
 /* the gate: no code, no opening cash, no work. Owner mode is a PIN session on top. */
 var S=window.__vetoraStaff,M=window.__vetoraMode,P=window.VetoraPin;
 /* نسخة الواجهة اللي شغالة دلوقتي. بتتطابق مع CACHE في sw.js — والاختبار بيفشل لو اختلفوا. */
-var APP_VER="v192";
+var APP_VER="v194";
 if(!S||!M||!P)return;
 function rd(k,d){try{var v=JSON.parse(localStorage.getItem(k)||"null");return v==null?d:v}catch(e){return d}}
 function wr(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
@@ -23,6 +23,8 @@ function show(html,mount){
   ov.innerHTML='<div style="max-width:440px;width:100%;background:#061838;border:1px solid rgba(0,163,255,.4);border-radius:18px;padding:24px;color:#fff;box-shadow:0 0 50px rgba(0,119,255,.25)">'+html+'</div>';
   document.body.appendChild(ov);
   try{mount&&mount()}catch(e){}
+  /* الترتيب مش مضمون: التدقيق ممكن يخلص قبل البوابة أو بعدها — بنسلّح الرسم في الحالتين */
+  try{ rearmAudit() }catch(e){}
 }
 function stopTab(){
   try{document.addEventListener("keydown",function(e){if(e.key==="Tab"&&ov){e.preventDefault()}},true)}catch(e){}
@@ -238,23 +240,31 @@ function stLines(off){
 }
 /* التدقيق بيخلص بعد ما البوابة بتترسم (٣.٥ ثانية)، فمحتاجين نرسم نتيجته على الشاشة وقت ما توصل:
    بنضيف السطور على #vm-vitals لو موجود (من غير ما نعيد بناء البوكس)، وبنجدد لوحة التشخيص لو مفتوحة. */
-var __auditPainted=false, __auditTries=0;
+var __auditPainted=false, __auditTries=0, __auditGen=0, __auditSeen=null;
+function auditStateNow(){
+  try{ var off=window.__vetoraOffline||{}; return off.shiftMoneyAuditState?off.shiftMoneyAuditState():null }catch(e){ return null }
+}
+/* الرسم مستقل عن الترتيب: لو البوابة اترسمت قبل التدقيق بنستنى وصوله، ولو اتعاد بناؤها بعد
+   ما اترسم بنعيد التسليح. مفيش رسم كل تِك: بنرسم مرة، وبنسكت لما الحالة توصل. */
 function paintAuditResult(){
   try{
     var off=window.__vetoraOffline||{};
-    var st=off.shiftMoneyAuditState?off.shiftMoneyAuditState():null;
+    var st=auditStateNow();
     if(!st||st.state==="idle") return false;
     var html=moneyAuditLines(off);
     if(!html) return false;
+    __auditSeen=st;
     var box=document.getElementById("vm-vitals");
-    if(box&&box.innerText&&box.innerText.indexOf("تدقيق الفلوس")>=0){ __auditPainted=true; return true }
-    if(box&&!box.getAttribute("data-audit")){
-      box.setAttribute("data-audit","1");
-      var d=document.createElement("div");
-      d.style.cssText="margin-top:6px;padding-top:6px;border-top:1px solid rgba(30,73,138,.6)";
-      d.innerHTML=html;
-      box.appendChild(d);
-      __auditPainted=true;
+    if(box){
+      if(box.innerText&&box.innerText.indexOf("تدقيق الفلوس")>=0){ __auditPainted=true }
+      else if(!box.getAttribute("data-audit")){
+        box.setAttribute("data-audit","1");
+        var d=document.createElement("div");
+        d.style.cssText="margin-top:6px;padding-top:6px;border-top:1px solid rgba(30,73,138,.6)";
+        d.innerHTML=html;
+        box.appendChild(d);
+        __auditPainted=true;
+      }
     }
     var panel=document.getElementById("vm-money");
     if(panel){ panel.innerHTML=html; __auditPainted=true }
@@ -262,10 +272,22 @@ function paintAuditResult(){
   }catch(e){ return false }
 }
 function watchAudit(){
+  var gen=__auditGen;
+  (function step(){
+    try{
+      if(gen!==__auditGen) return;                       /* جيل أقدم: اتعاد التسليح، فبطل */
+      if(paintAuditResult()) return;
+      if(__auditTries++>60) return;                      /* ~٣٠ ثانية وبعدها بطل */
+      setTimeout(step,500);
+    }catch(e){}
+  })();
+}
+/* كل رسم للبوابة بيعيد التسليح: الصندوق الجديد مفيهوش data-audit، والفلاج القديم مايمنعش الرسم */
+function rearmAudit(){
   try{
-    if(paintAuditResult()) return;
-    if(__auditTries++>60) return;                       /* ~٣٠ ثانية وبعدها بطل */
-    setTimeout(watchAudit,500);
+    __auditGen++; __auditPainted=false; __auditTries=0;
+    var b=document.getElementById("vm-vitals"); if(b) b.removeAttribute("data-audit");
+    watchAudit();
   }catch(e){}
 }
 try{ window.addEventListener("vetora-money-audit", function(){ try{ vitals(); }catch(e){} try{ paintAuditResult() }catch(e){} }) }catch(e){}
@@ -429,10 +451,23 @@ function cashGate(stale){
       var off5=window.__vetoraOffline||{}, cfg={url:"?",key:""};
       try{ cfg=off5.cloud?off5.cloud():cfg }catch(e){}
       var base=String(cfg.url||"").replace(/\/+$/,""), hdr={"apikey":String(cfg.key||"")};
+      /* اختبار بيد الشخص: محاولة واحدة على الشبكة الحقيقية، من غير بوابة الـbackoff ومن غير أي
+         إعادة محاولة — عشان يقول الحقيقة (HTTP أو سبب الفشل) مش حالة البوابة. */
       var show=function(tag,u){
-        try{
-          fetch(u,{headers:hdr,cache:"no-store"}).then(function(r){ put(tag+": HTTP "+r.status) },function(e){ put(tag+": "+String((e&&e.name)||"Error")+" — "+String((e&&e.message)||e)) });
-        }catch(e){ put(tag+": "+String((e&&e.name)||"Error")+" — "+String((e&&e.message)||e)) }
+        var rf=null; try{ rf=(off5&&off5.rawFetch)||null }catch(e){ rf=null }
+        if(!rf){ put(tag+": مفيش دالة اتصال مباشرة — حدّث البرنامج"); return }
+        var done=false, ctrl=null, to=null, t0=Date.now();
+        var finish=function(t){ if(done)return; done=true; try{ clearTimeout(to) }catch(e){}; put(tag+": "+t) };
+        try{ if(window.AbortController){ ctrl=new AbortController() } }catch(e){}
+        to=setTimeout(function(){ try{ if(ctrl) ctrl.abort() }catch(e){}; finish("مهلة ١٠ ثانية: السحابة ما ردّتش") },10000);
+        var opt={headers:hdr,cache:"no-store"}; if(ctrl) opt.signal=ctrl.signal;
+        Promise.resolve().then(function(){ return rf(u,opt) }).then(function(r){
+          finish("HTTP "+r.status+" · "+(Date.now()-t0)+" مللي");
+        },function(e){
+          var nm=String((e&&e.name)||"Error"), ms=String((e&&e.message)||e);
+          if(nm==="AbortError") finish("مهلة ١٠ ثانية: السحابة ما ردّتش");
+          else finish("فشل الاتصال ("+nm+")"+(ms?(" — "+ms.slice(0,80)):""));
+        });
       };
       put("اختبار الاتصال…");
       show("health", base+"/auth/v1/health");

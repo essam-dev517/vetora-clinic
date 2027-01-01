@@ -4752,6 +4752,8 @@
     canon: auditCanon
   };
   window.__vetoraOffline = {
+    /* fetch خام لاختبار الاتصال اليدوي: بره بوابة الشبكة (مفيش backoff ولا طابور) */
+    rawFetch: origFetch,
     /* الرابط والمفتاح المحلولين للسحابة (المحفوظ وإلا الافتراضي) — مصدر واحد لكل الوحدات */
     cloud: cloudCfg,
     storage: storageReport,
