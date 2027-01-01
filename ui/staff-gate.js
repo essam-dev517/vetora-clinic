@@ -1176,16 +1176,23 @@
             money.innerHTML = moneyAuditLines2(window.__vetoraOffline || {});
           } else {
             money.innerHTML = "<div style='color:#fbbf24'>التدقيق لسه شغال…</div>";
-            setTimeout(function() {
-              try {
-                paintAuditResult2();
-              } catch (e) {
-              }
-            }, 500);
+            try {
+              watchAudit2();
+            } catch (e) {
+            }
           }
         } catch (e) {
         }
         box.appendChild(money);
+        setTimeout(function() {
+          try {
+            var m = document.getElementById("vm-money");
+            if (m && String(m.innerText || "").indexOf("لسه شغال") >= 0) {
+              m.innerHTML = "<div style='color:#fb7185'>التدقيق ما وصلش — اقفل اللوحة وافتحها تاني</div>";
+            }
+          } catch (e) {
+          }
+        }, 3e4);
         document.body.appendChild(box);
         var rd3 = function(k, d) {
           try {
@@ -1243,7 +1250,7 @@
       };
       var rd = rd2, wr = wr2, day = day2, hhmm = hhmm2, pinRec = pinRec2, toast = toast2, blocked = blocked2, reload = reload2, close = close2, show = show2, stopTab = stopTab2, attIn = attIn2, codeGate = codeGate2, verLabel = verLabel2, probeLines = probeLines2, deepLines = deepLines2, moneyAuditLines = moneyAuditLines2, shiftLines = shiftLines2, salvageLines = salvageLines2, salesLines = salesLines2, stLines = stLines2, paintAuditResult = paintAuditResult2, watchAudit = watchAudit2, vitals = vitals2, cashGate = cashGate2, openOwner = openOwner2, pinDialog = pinDialog2, unlockPrompt = unlockPrompt2, chrome = chrome2, tick = tick2, selfHeal = selfHeal2, boot = boot2, diagPanel = diagPanel2;
       var S = window.__vetoraStaff, M = window.__vetoraMode, P = window.VetoraPin;
-      var APP_VER = "v190";
+      var APP_VER = "v191";
       if (!S || !M || !P) return;
       var ov = null;
       var __auditPainted = false, __auditTries = 0;

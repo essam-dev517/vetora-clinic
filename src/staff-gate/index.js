@@ -2,7 +2,7 @@
 /* the gate: no code, no opening cash, no work. Owner mode is a PIN session on top. */
 var S=window.__vetoraStaff,M=window.__vetoraMode,P=window.VetoraPin;
 /* نسخة الواجهة اللي شغالة دلوقتي. بتتطابق مع CACHE في sw.js — والاختبار بيفشل لو اختلفوا. */
-var APP_VER="v190";
+var APP_VER="v191";
 if(!S||!M||!P)return;
 function rd(k,d){try{var v=JSON.parse(localStorage.getItem(k)||"null");return v==null?d:v}catch(e){return d}}
 function wr(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
@@ -658,9 +658,17 @@ money.style.cssText="margin-top:8px;padding-top:8px;border-top:1px solid rgba(30
 try{
   var mst=(window.__vetoraOffline&&window.__vetoraOffline.shiftMoneyAuditState)?window.__vetoraOffline.shiftMoneyAuditState():null;
   if(mst&&mst.state!=="idle"){ money.innerHTML=moneyAuditLines(window.__vetoraOffline||{}) }
-  else { money.innerHTML="<div style='color:#fbbf24'>التدقيق لسه شغال…</div>"; setTimeout(function(){ try{ paintAuditResult() }catch(e){} }, 500) }
+  else { money.innerHTML="<div style='color:#fbbf24'>التدقيق لسه شغال…</div>"; try{ watchAudit() }catch(e){} }
 }catch(e){}
 box.appendChild(money);
+setTimeout(function(){
+  try{
+    var m=document.getElementById("vm-money");
+    if(m && String(m.innerText||"").indexOf("لسه شغال")>=0){
+      m.innerHTML="<div style='color:#fb7185'>التدقيق ما وصلش — اقفل اللوحة وافتحها تاني</div>";
+    }
+  }catch(e){}
+}, 30000);
 document.body.appendChild(box);
 var rd=function(k,d){try{var v=JSON.parse(localStorage.getItem(k)||"null");return v==null?d:v}catch(e){return d}};
 var pick=function(s){ return s?{isOpen:s.isOpen,date:s.date,openingCash:s.openingCash,openedAtMs:s.openedAtMs}:null };
