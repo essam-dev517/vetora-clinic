@@ -1203,6 +1203,34 @@
     }
     res.missing = missing;
     res.diffs = diffs;
+    /* ٢) عدّ الفريد + التكرار في الحالي + سلسلة الرصيد + الإجمالي قبل/بعد */
+    var keysSeen = {}, dupNow = 0;
+    for (var q2 = 0; q2 < cur.flat.length; q2++) {
+      var kk2 = cur.flat[q2].key;
+      if (keysSeen[kk2]) dupNow++; else keysSeen[kk2] = 1;
+    }
+    res.duplicatedNow = dupNow;
+    var cents = function (v) { return Math.round(Number(v || 0) * 100) };
+    var sumOf = function (list) { var t = 0; for (var z = 0; z < list.length; z++) t += cents(list[z].rec.actualCash); return t };
+    res.totalBefore = sumOf(orig.flat);
+    res.totalAfter = sumOf(cur.flat);
+    /* السلسلة: كل وردية تقفل بفعلي، واللي بعدها بتفتح بيه. بنرتب زمنيًا ونقارن. */
+    var byTime = orig.flat.slice().sort(function (a, b) {
+      var ta = Number(a.rec.openedAtMs || 0) || Date.parse(String(a.rec.date || '') + 'T' + String(a.rec.openedAt || '00:00') + ':00Z') || 0;
+      var tb = Number(b.rec.openedAtMs || 0) || Date.parse(String(b.rec.date || '') + 'T' + String(b.rec.openedAt || '00:00') + ':00Z') || 0;
+      return ta - tb;
+    });
+    var breaks = [];
+    for (var c2 = 0; c2 + 1 < byTime.length; c2++) {
+      var a2 = byTime[c2].rec, b2 = byTime[c2 + 1].rec;
+      if (a2.actualCash == null || b2.openingCash == null) continue;
+      if (cents(a2.actualCash) !== cents(b2.openingCash)) {
+        breaks.push({ fromId: a2.id != null ? a2.id : null, fromDate: a2.date || null, fromCash: a2.actualCash,
+          toId: b2.id != null ? b2.id : null, toDate: b2.date || null, toOpening: b2.openingCash });
+      }
+    }
+    res.chainBreaks = breaks;
+    res.chainChecked = Math.max(0, byTime.length - 1);
     res.checkedAt = new Date().toISOString();
     res.state = 'ok';
     __moneyAudit = res;

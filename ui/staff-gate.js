@@ -258,6 +258,13 @@
           (a.diffs || []).slice(0, 6).forEach(function(x) {
             out += "<div style='color:#fbbf24'>فرق: " + (x.id || "?") + " · " + x.field + " كان " + x.was + " بقى " + x.now + "</div>";
           });
+          out += "<div style='color:#9ec5ff'>فريد في الأصل: " + a.original + " · موجود دلوقتي: " + a.present + " · مكرر في الحالي: " + (a.duplicatedNow || 0) + "</div>";
+          out += "<div style='color:#9ec5ff'>الإجمالي: قبل " + ((a.totalBefore || 0) / 100).toLocaleString("en-US") + " · بعد " + ((a.totalAfter || 0) / 100).toLocaleString("en-US") + "</div>";
+          if (a.chainBreaks && a.chainBreaks.length) {
+            a.chainBreaks.slice(0, 5).forEach(function(x) {
+              out += "<div style='color:#fbbf24'>كسر في السلسلة: " + (x.fromId || "?") + " فعلي " + x.fromCash + " ≠ " + (x.toId || "?") + " فتح " + x.toOpening + "</div>";
+            });
+          } else out += "<div style='color:#86efac'>سلسلة الرصيد: متصلة (" + (a.chainChecked || 0) + " وصلة)</div>";
           out += "<div style='color:#7fa6d6'>الأصل " + Math.round((a.safetyBytes || 0) / 1024) + " كيلو · الحالي " + Math.round((a.currentBytes || 0) / 1024) + " كيلو</div>";
         } catch (e) {
         }
