@@ -103,7 +103,8 @@ const cart=await ev(()=>{const t=document.body.innerText; const i=t.indexOf('إ�
    الخانة بتتقري بصريًا لكن التطبيق مش بيحسبها، فالـsplit مش داخل الاختبار وهاقوله صريح) */
 const pay1=await ev((cashPart)=>{
   const set=(el,v)=>{const s=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set; s.call(el,String(v)); el.dispatchEvent(new Event('input',{bubbles:true})); el.dispatchEvent(new Event('change',{bubbles:true}))};
-  const nums=[...document.querySelectorAll('input[type=number]')].filter(x=>x.getBoundingClientRect().width>0);
+  /* v193 دخّل خانة خصم من نوع number قبل خانة الدفع — بنستثنيها بالـid عشان الفحص يفضل على خانة الدفع */
+  const nums=[...document.querySelectorAll('input[type=number]')].filter(x=>x.getBoundingClientRect().width>0&&x.id!=='vt-disc-val');
   if(nums[1]) set(nums[1], cashPart);
   const t=document.body.innerText; const i=t.indexOf('المتبقي على العميل');
   return {n:nums.length, paid:nums[1]?nums[1].value:null, remainLine:i<0?null:t.slice(i,i+28).replace(/\n+/g,' ')};
