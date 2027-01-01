@@ -3448,7 +3448,10 @@
         badgeEl.style.cursor = 'pointer';
         badgeEl.onclick = function () { try { if (panelEl) panelClose(); else panelOpen() } catch (e) {} };
       }
+      /* النشاط الحالي (state) حاجة، وآخر نتيجة حقيقية حاجة تانية: محاولة جديدة ما تمحيش فشل
+       * لسه ما اتحلّش — الشارة بتفضل تقول فشل لحد ما طلب ينجح فعلًا. */
       var st = (state === 'pending' && navigator.onLine === false) ? 'offline' : state;
+      if (lastError && (st === 'syncing' || st === 'live')) st = 'error';
       var conf = {
         live: { s: 'كله متزامن', t: 'كله متزامن', bg: 'rgba(16,185,129,.16)', bd: 'rgba(16,185,129,.5)', fg: '#6ee7b7', dot: '#10b981' },
         syncing: { s: 'بيزامن', t: 'بيزامن — استنى لحظة', bg: 'rgba(59,130,246,.16)', bd: 'rgba(59,130,246,.5)', fg: '#93c5fd', dot: '#3b82f6' },
@@ -3535,8 +3538,7 @@
     var __clinicDev = isClinicDevice();
     if (__ro || !__clinicDev) {
       busy = true;
-      /* لو آخر نتيجة حقيقية فشل، الحالة تفضل فشل لحد ما ينجح فعلًا */
-    if (!lastError) setState('syncing');
+      setState('syncing');
       try {
         /* an employee device may not read the owner row: it reads the shared one instead */
         var __brRo = roleAllowedOwner() ? BRANCH : BRANCH_SHARED;

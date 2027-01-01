@@ -380,7 +380,8 @@ function vitals(){
         "<div>السحابة: "+fmt(cl)+"</div>"+
         "<div>الصف: "+(row?("version "+String(row.version==null?"?":row.version)+" · "+String(row.updated_at||"?")):"مفيش صف")+"</div>"+
         "<div>الدمج: "+(mg?String(mg.why||"?"):"ما اشتغلش")+"</div>"+
-        "<div>المزامنة: "+st+" · خطأ: "+(er?String(er).slice(0,90):"—")+"</div>"+
+        "<div>المزامنة دلوقتي: "+st+"</div>"+
+        "<div>آخر نتيجة حقيقية: "+(er?String(er).slice(0,110):"مفيش فشل مسجّل")+"</div>"+
         (function(){ try{ var ni=(off&&off.netInfo)?off.netInfo():null; if(ni&&ni.waitMs>200) return "<div style='color:#94B8E8'>إعادة محاولة بعد "+Math.ceil(ni.waitMs/1000)+" ثانية</div>"; }catch(e){} return "" })()+
         "<div>التخزين: "+used+" · كتابة الوردية: "+wrOk+"</div>"+
         stLines(off)+salesLines(off)+probeLines(off)+deepLines(off)+salvageLines(off)+shiftLines(off)+moneyAuditLines(off);
@@ -789,7 +790,8 @@ var paint=function(row,err){
     line("السحابة", cloud?JSON.stringify(cloud):"مفيش")+
     line("الصف", row?("updated_at="+String(row.updated_at||"?")+" · version="+String(row.version==null?"?":row.version)):"مفيش صف")+
     line("الدمج", mg?(mg.why+" @ "+new Date(mg.at).toLocaleTimeString("ar-EG")):"ما اشتغلش")+
-    line("آخر مزامنة", st+(le?(" · "+le):""))+
+    line("المزامنة دلوقتي", st)+
+    line("آخر نتيجة حقيقية", le?String(le).slice(0,120):"مفيش فشل مسجّل")+
     (function(){ try{ var ni=(window.__vetoraOffline&&window.__vetoraOffline.netInfo)?window.__vetoraOffline.netInfo():null; if(ni&&ni.waitMs>200) return line("إعادة محاولة بعد", Math.ceil(ni.waitMs/1000)+" ثانية"); }catch(e){} return "" })()+
     line("جهاز العيادة", cd===null?"?":(cd?"أيوه":"لأ"))+
     (err?line("خطأ القراءة",err):"");
