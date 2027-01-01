@@ -2,7 +2,7 @@
 /* the gate: no code, no opening cash, no work. Owner mode is a PIN session on top. */
 var S=window.__vetoraStaff,M=window.__vetoraMode,P=window.VetoraPin;
 /* نسخة الواجهة اللي شغالة دلوقتي. بتتطابق مع CACHE في sw.js — والاختبار بيفشل لو اختلفوا. */
-var APP_VER="v191";
+var APP_VER="v192";
 if(!S||!M||!P)return;
 function rd(k,d){try{var v=JSON.parse(localStorage.getItem(k)||"null");return v==null?d:v}catch(e){return d}}
 function wr(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
@@ -134,6 +134,9 @@ function moneyAuditLines(off){
     });
     out+="<div style='color:#9ec5ff'>فريد في الأصل: "+a.original+" · موجود دلوقتي: "+a.present+" · مكرر في الحالي: "+(a.duplicatedNow||0)+"</div>";
     out+="<div style='color:#9ec5ff'>الإجمالي: قبل "+((a.totalBefore||0)/100).toLocaleString("en-US")+" · بعد "+((a.totalAfter||0)/100).toLocaleString("en-US")+"</div>";
+    (a.chainExplained||[]).slice(0,5).forEach(function(x){
+      out+="<div style='color:#86efac'>سلسلة مشروحة: قفلت "+x.fromCash+" · سحب "+x.withdrawn+" · فتح "+x.toOpening+" ("+(x.fromDate||"?")+" → "+(x.toDate||"?")+")</div>";
+    });
     if(a.chainBreaks&&a.chainBreaks.length){
       a.chainBreaks.slice(0,5).forEach(function(x){
         out+="<div style='color:#fbbf24'>كسر في السلسلة: "+(x.fromId||"?")+" فعلي "+x.fromCash+" ≠ "+(x.toId||"?")+" فتح "+x.toOpening+"</div>";
@@ -315,6 +318,7 @@ function cashGate(stale){
     '<p style="margin:0 0 14px;font-size:12px;color:#94B8E8;line-height:1.8;text-align:center">'+sub+'</p>'+
     '<div style="font-size:12px;color:#7CC7FF;text-align:center;margin-bottom:10px">الشغال: '+((who&&who.name)||"—")+'</div>'+
     '<input id="vm-cash" type="number" min="0" step="0.01" placeholder="الكاش في الدرج" style="width:100%;box-sizing:border-box;padding:13px;border-radius:12px;border:1px solid #1E498A;background:#041129;color:#fff;font-size:20px;font-weight:900;text-align:center;outline:none">'+
+    (stale?'<div style="margin-top:10px;font-size:11px;color:#94B8E8;text-align:right">سحب نقدية من الدرج (اختياري)</div><input id="vm-wd" type="number" min="0" step="0.01" placeholder="المبلغ اللي خرج من الدرج" style="width:100%;box-sizing:border-box;padding:11px;border-radius:12px;border:1px solid #1E498A;background:#041129;color:#fff;font-size:16px;font-weight:800;text-align:center;outline:none;margin-top:4px"><input id="vm-wdnote" type="text" maxlength="60" placeholder="ملاحظة (اختياري)" style="width:100%;box-sizing:border-box;padding:9px;border-radius:12px;border:1px solid #1E498A;background:#041129;color:#fff;font-size:12px;font-weight:700;text-align:right;outline:none;margin-top:6px">':'' )+
     '<div id="vm-cerr" style="color:#fb7185;font-size:12px;min-height:18px;margin-top:8px;text-align:center"></div>'+
     '<button id="vm-cgo" style="width:100%;padding:13px;border-radius:12px;border:0;background:#0077FF;color:#fff;font-weight:800;font-size:15px;cursor:pointer">'+(stale?"اقفل وافتح يوم جديد":"فتح الوردية")+'</button>'+
     '<button id="vm-cout" style="width:100%;margin-top:8px;padding:10px;border-radius:12px;border:1px solid #1E498A;background:#0A224A;color:#94B8E8;font-weight:800;font-size:12px;cursor:pointer">تسجيل خروج</button><button id="vm-cdiag" style="width:100%;margin-top:8px;padding:8px;border-radius:12px;border:1px dashed #1E498A;background:transparent;color:#7CC7FF;font-weight:800;font-size:11px;cursor:pointer">تشخيص</button><button id="vm-cforce" style="width:100%;margin-top:8px;padding:8px;border-radius:12px;border:1px solid #1E498A;background:transparent;color:#94B8E8;font-weight:800;font-size:11px;cursor:pointer">تحديث البرنامج</button>'+(stale?'<button id="vm-ctest" style="width:100%;margin-top:8px;padding:8px;border-radius:12px;border:1px solid #1E498A;background:transparent;color:#7CC7FF;font-weight:800;font-size:11px;cursor:pointer">اختبار الاتصال بالسحابة</button><button id="vm-cprune" style="width:100%;margin-top:8px;padding:8px;border-radius:12px;border:1px solid #1E498A;background:transparent;color:#7CC7FF;font-weight:800;font-size:11px;cursor:pointer">تفضية المساحة الزايدة</button><button id="vm-creset" style="width:100%;margin-top:8px;padding:8px;border-radius:12px;border:1px dashed #7f1d1d;background:transparent;color:#fb7185;font-weight:800;font-size:11px;cursor:pointer;display:none">إرجاع رابط السحابة الافتراضي</button><div id="vm-cnet" style="margin-top:8px;padding:8px;border-radius:10px;background:rgba(10,34,74,.6);border:1px solid rgba(30,73,138,.6);font:700 10px/1.7 ui-monospace,monospace;color:#7CC7FF;text-align:right;direction:rtl;display:none"></div><div id="vm-vitals" style="margin-top:10px;padding:8px;border-radius:10px;background:rgba(10,34,74,.6);border:1px solid rgba(30,73,138,.6);font:700 10px/1.8 ui-monospace,monospace;color:#7fa6d6;text-align:right;direction:rtl"></div>':'')+'<div id="vm-ver" style="margin-top:8px;font:700 10px/1.6 system-ui;color:#5b7ba6;text-align:center">نسخة '+APP_VER+'</div>',
@@ -385,6 +389,14 @@ function cashGate(stale){
       }
       var v=Number(inp.value);
       if(!isFinite(v)||v<0){err.textContent="اكتب رقم صحيح";return}
+      /* حارس مش قاعدة: الدرج الفاضي بيتأكد قبل الفتح، وما بيمنعش فتح مؤكد أبدًا */
+      if(!stale&&v===0&&!window.__vmZeroOk){
+        err.innerHTML='الدرج فاضي فعلاً؟ <button id="vm-zero-ok" style="margin-right:6px;padding:6px 10px;border-radius:9px;border:0;background:#0077FF;color:#fff;font:800 12px system-ui;cursor:pointer">أيوه، افتح الوردية</button>';
+        var zb=document.getElementById("vm-zero-ok");
+        if(zb) zb.onclick=function(){ window.__vmZeroOk=true; try{ run() }catch(e){} };
+        return;
+      }
+      window.__vmZeroOk=false;
       var sh=rd("vetora_shift_v5",{})||{};
       var hist=Array.isArray(sh.history)?sh.history.slice():[];
       /* تنضيف وقائي: أي سجل جوّه الهيستوري ما يشيلش history */
@@ -419,6 +431,11 @@ function cashGate(stale){
         var __ref=__rf?[]:__gRd("vetora_movements_v1").filter(function(m){return m&&m.type==="refund"&&__gWin(m)});
         var __exp=Number((Number(stale.openingCash||0)+__cs+Number(stale.debtCollectionsCash||0)-__de-__sc-__refundCash).toFixed(2));
         closed.isOpen=false;closed.closedAt=hhmm();closed.closedAtMs=Date.now();closed.actualCash=v;closed.closedBy="gate";
+        /* سحب النقدية: حقل إضافي على سجل التقفيل بس. لو المستخدم ما كتبش حاجة الحقل ما بيتكتبش
+           خالص، فالسجلات القديمة والجديدة من غير سحب بيفضلوا بنفس الشكل بالحرف. */
+        var __wdEl=document.getElementById("vm-wd"), __wdNEl=document.getElementById("vm-wdnote");
+        var __wd=__wdEl?Number(__wdEl.value):NaN;
+        if(isFinite(__wd)&&__wd>0){ closed.cashWithdrawn=Number(__wd.toFixed(2)); var __wn=__wdNEl?String(__wdNEl.value||"").trim():""; if(__wn) closed.cashWithdrawnNote=__wn.slice(0,60) }
         closed.expectedCash=__exp;closed.diff=Number((Number(v)-__exp).toFixed(2));
         closed.cashSales=Number(__cs.toFixed(2));closed.visaTotal=Number(__vs.toFixed(2));closed.instapayTotal=Number(__is.toFixed(2));
         closed.expensesTotal=Number(__de.toFixed(2));closed.supplierCash=Number(__sc.toFixed(2));

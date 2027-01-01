@@ -27639,6 +27639,17 @@ function __DaysArchive({
                               h.actualCash === null || h.actualCash === undefined ? "—" : R(h.actualCash),
                               " • الفرق ",
                               h.diff === null || h.diff === undefined ? "—" : R(h.diff),
+                              /* سحب النقدية: بيظهر بس لو السجل فيه الحقل (السجلات القديمة زي ما هي) */
+                              h.cashWithdrawn === null || h.cashWithdrawn === undefined
+                                ? null
+                                : o.jsxs("span", {
+                                    children: [
+                                      " • سحب نقدية ",
+                                      R(h.cashWithdrawn),
+                                      " • المتبقي في الدرج ",
+                                      R(Number(h.actualCash || 0) - Number(h.cashWithdrawn || 0)),
+                                    ],
+                                  }),
                             ],
                           },
                           h.id,

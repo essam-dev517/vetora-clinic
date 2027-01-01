@@ -1247,16 +1247,24 @@
       var tb = Number(b.rec.openedAtMs || 0) || Date.parse(String(b.rec.date || '') + 'T' + String(b.rec.openedAt || '00:00') + ':00Z') || 0;
       return ta - tb;
     });
-    var breaks = [];
+    var breaks = [], explained = [];
     for (var c2 = 0; c2 + 1 < byTime.length; c2++) {
       var a2 = byTime[c2].rec, b2 = byTime[c2 + 1].rec;
       if (a2.actualCash == null || b2.openingCash == null) continue;
-      if (cents(a2.actualCash) !== cents(b2.openingCash)) {
+      /* المتوقع للفتح اللي بعده = اللي اتقفل ناقص اللي اتسحب من الدرج (صفر لو الحقل مش موجود) */
+      var wd = cents(a2.cashWithdrawn);
+      var expectOpen = cents(a2.actualCash) - wd;
+      if (expectOpen !== cents(b2.openingCash)) {
         breaks.push({ fromId: a2.id != null ? a2.id : null, fromDate: a2.date || null, fromCash: a2.actualCash,
+          fromWithdrawn: a2.cashWithdrawn == null ? null : a2.cashWithdrawn, expectedOpening: expectOpen / 100,
           toId: b2.id != null ? b2.id : null, toDate: b2.date || null, toOpening: b2.openingCash });
+      } else if (wd > 0) {
+        explained.push({ fromId: a2.id != null ? a2.id : null, fromDate: a2.date || null, fromCash: a2.actualCash,
+          withdrawn: a2.cashWithdrawn, toId: b2.id != null ? b2.id : null, toDate: b2.date || null, toOpening: b2.openingCash });
       }
     }
     res.chainBreaks = breaks;
+    res.chainExplained = explained;
     res.chainChecked = Math.max(0, byTime.length - 1);
     res.checkedAt = new Date().toISOString();
     res.state = 'ok';
