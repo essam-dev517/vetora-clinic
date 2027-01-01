@@ -48,6 +48,29 @@
       /* نفس إشارة الشاشة القديمة: الحيوان المسجّل زيارة منزلية بيتعلّم في القايمة */
       (c.pets || []).forEach(function (p) { var o = el('option', '', String(p.name || '') + (p.place === 'home' ? ' — زيارة منزلية' : '')); o.value = String(p.id || ''); pet.appendChild(o) });
       var fee = inp('القيمة (ج.م)', 'number', '');
+      /* الخصم هنا بنفس شكل الكاشير: مبلغ أو نسبة، قروش صحيحة، وما بيبقاش سالب */
+      var discVal = inp('خصم (اختياري)', 'number', '');
+      discVal.id = 'vt-case-disc-val';
+      var discType = el('select', 'padding:7px 9px;border-radius:8px;border:1px solid #1E498A;background:#041129;color:#fff;font:700 12px system-ui');
+      discType.id = 'vt-case-disc-type';
+      [['amount', 'خصم مبلغ (ج.م)'], ['percentage', 'خصم نسبة (%)']].forEach(function (k) { var o = el('option', '', k[1]); o.value = k[0]; discType.appendChild(o) });
+      var discLine = el('div', 'font:800 11px system-ui;color:#94B8E8;min-height:14px', '');
+      discLine.id = 'vt-case-disc-line';
+      var __caseCents = function () {
+        var cents = Math.round((Number(fee.value) || 0) * 100);
+        var raw = String(discVal.value || '').trim();
+        if (!raw) return { cents: 0, net: cents };
+        var num = Number(raw);
+        if (!isFinite(num) || num <= 0) return { cents: 0, net: cents };
+        var c = discType.value === 'percentage' ? Math.round((cents * Math.min(100, num)) / 100) : Math.round(num * 100);
+        c = Math.max(0, Math.min(cents, c));
+        return { cents: c, net: cents - c };
+      };
+      var __casePaint = function () {
+        var r = __caseCents();
+        discLine.textContent = r.cents > 0 ? ('قبل الخصم ' + money(r.net / 100 + r.cents / 100) + ' · خصم ' + money(r.cents / 100) + ' · الصافي ' + money(r.net / 100) + ' ج.م') : '';
+      };
+      try { fee.oninput = __casePaint; discVal.oninput = __casePaint; discType.onchange = __casePaint } catch (e) {}
       var method = el('select', 'padding:7px 9px;border-radius:8px;border:1px solid #1E498A;background:#041129;color:#fff;font:700 12px system-ui');
       ['كاش', 'فيزا', 'إنستاباي'].forEach(function (m) { var o = el('option', '', m); o.value = m; method.appendChild(o) });
       var note = inp('ملاحظة', 'text', '');
@@ -55,18 +78,21 @@
       var err = el('div', 'color:#fb7185;font:800 11px system-ui;min-height:14px', '');
       var save = el('button', 'padding:8px;border-radius:9px;border:0;background:#0077FF;color:#fff;font:800 12px system-ui;cursor:pointer', 'سجّل الزيارة');
       var cancel = el('button', 'padding:8px;border-radius:9px;border:1px solid #1E498A;background:transparent;color:#94B8E8;font:800 12px system-ui;cursor:pointer', 'إلغاء');
-      [t, date, pet, kind, fee, method, addr, note, err, save, cancel].forEach(function (x) { wrap.appendChild(x) });
+      [t, date, pet, kind, fee, discVal, discType, discLine, method, addr, note, err, save, cancel].forEach(function (x) { wrap.appendChild(x) });
       box.appendChild(wrap);
       cancel.onclick = function () { after && after() };
       save.onclick = function () {
         var f = Number(fee.value) || 0;
         if (!(f > 0)) { err.textContent = 'اكتب قيمة الزيارة'; return }
+        var __dc = __caseCents();
         var petName = '';
         (c.pets || []).forEach(function (p) { if (String(p.id) === String(pet.value)) petName = String(p.name || '') });
         var row = {
           id: 'hv-' + Date.now(), date: String(date.value || today()), clientId: String(c.id || ''), clientName: String(c.name || ''),
           petId: String(pet.value || ''), petName: petName, address: String(addr.value || '').trim(), doctor: '',
-          kind: String(kind.value || 'كشف منزلي'), fee: f, method: String(method.value || 'كاش'), note: String(note.value || '').trim(),
+          kind: String(kind.value || 'كشف منزلي'), fee: __dc.net / 100,
+          ...(__dc.cents > 0 ? { discount: __dc.cents / 100, discountType: discType.value === 'percentage' ? 'percentage' : 'amount', discountValue: Number(discVal.value), totalBeforeDiscount: f } : {}),
+          method: String(method.value || 'كاش'), note: String(note.value || '').trim(),
           saleIds: [], status: 'paid', paidAt: new Date().toISOString(), by: who(), place: 'home', fromCaseFlow: true,
         };
         if (!saveHome(row)) { err.textContent = 'مش قدرت أحفظ — جرّب تاني'; return }

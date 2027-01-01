@@ -23232,6 +23232,13 @@ function yb() {
         });
       });
       ri = __acc.p;
+      /* الخصم بيقلل الربح زي ما بيقلل الفاتورة: الربح = Σ(سعر×كمية − تكلفة) − خصم الفاتورة.
+         الخصم مكتوب مرة واحدة على الفاتورة (والمرتجعات مش داخلة في Ne)، فمفيش ازدواج. */
+      Ne.forEach((G) => {
+        const __dv = Number(G.discount || 0);
+        if (__dv > 0) ri -= __dv;
+      });
+      ri = Number(ri.toFixed(2));
       const qp = z.reduce((G, J) => G + Number(J.totalLoss || 0), 0),
         Fu = z
           .filter((G) => inP(G))
@@ -25307,9 +25314,24 @@ function bb({
     [__svc, __setSvc] = E.useState(null),
     [__svcP, __setSvcP] = E.useState(""),
     M = E.useMemo(() => t.reduce((S, z) => S + z.price * z.qty, 0), [t]);
+  /* الخصم: مبلغ أو نسبة، محسوب بالقروش وبمكمل صحيح، وما بيبقاش سالب ولا كسر قرش.
+     قاعدة التقريب: المبلغ → round(value×100) قرش · النسبة → round(إجمالي القروش × النسبة ÷ 100)
+     ثم نحصره بين ٠ وإجمالي الفاتورة، والإجمالي النهائي = إجمالي القروش − قروش الخصم. */
+  const [__discV, __setDiscV] = E.useState("");
+  const [__discT, __setDiscT] = E.useState("مبلغ");
+  const __discCents = E.useMemo(() => {
+    const cents = Math.round(Number(M || 0) * 100);
+    const raw = String(__discV || "").trim();
+    if (!raw) return 0;
+    const num = Number(raw);
+    if (!isFinite(num) || num <= 0) return 0;
+    const c = __discT === "نسبة" ? Math.round((cents * Math.min(100, num)) / 100) : Math.round(num * 100);
+    return Math.max(0, Math.min(cents, c));
+  }, [M, __discV, __discT]);
+  const MT = (Math.round(Number(M || 0) * 100) - __discCents) / 100;
   E.useEffect(() => {
-    j(M > 0 ? String(M) : "");
-  }, [M]);
+    j(MT > 0 ? String(MT) : "");
+  }, [MT]);
   const Z = (S) => {
       if (S.quantity <= 0) {
         m("نفذت الكمية من المخزن!", "error");
@@ -25524,8 +25546,8 @@ function bb({
           return;
         }
       }
-      const S = v === "" ? M : Math.min(M, Math.max(0, Number(v))),
-        z = M - S;
+      const S = v === "" ? MT : Math.min(MT, Math.max(0, Number(v))),
+        z = MT - S;
       if (z > 0 && !r) {
         m(
           "يجب اختيار العميل أولاً لتسجيل المبلغ المتبقي (الآجل) على حسابه",
@@ -25568,7 +25590,8 @@ function bb({
         cashierName: __cashierOf(__sh).name,
         cashierId: __cashierOf(__sh).id,
         items: t,
-        total: M,
+        total: MT,
+        ...(__discCents > 0 ? { discount: __discCents / 100, discountType: __discT === "نسبة" ? "percentage" : "amount", discountValue: Number(__discV), totalBeforeDiscount: M } : {}),
         paid: S,
         remaining: z,
         paymentMethod: p,
@@ -25628,6 +25651,9 @@ function bb({
         n(""),
         __setP2(""),
         __setA2(""),
+        /* الخصم بيخص الفاتورة اللي اتصدرت بس — الفاتورة اللي بعدها بتبدأ من غير خصم */
+        __setDiscV(""),
+        __setDiscT("مبلغ"),
         m(`تم إصدار الفاتورة ${le.invoiceNum} وتحديث المخزن تلقائياً`),
         h && h(le));
     },
@@ -26275,6 +26301,60 @@ function bb({
                 ],
               }),
               o.jsxs("div", {
+                className:
+                  "mt-3 grid grid-cols-[1fr_auto] gap-2 items-end bg-[#030D21] p-3 rounded-xl border border-[#1E498A]/60",
+                children: [
+                  o.jsxs("div", {
+                    children: [
+                      o.jsx("label", {
+                        className: "block text-[11px] font-bold text-[#94B8E8]",
+                        children: "خصم (اختياري)",
+                      }),
+                      o.jsx("input", {
+                        id: "vt-disc-val",
+                        type: "number",
+                        min: "0",
+                        step: "0.01",
+                        value: __discV,
+                        onChange: (S) => __setDiscV(S.target.value),
+                        placeholder: "٠",
+                        className:
+                          "w-full mt-1 px-2.5 py-1.5 rounded-lg vetora-input font-extrabold text-sm",
+                      }),
+                    ],
+                  }),
+                  o.jsxs("div", {
+                    className: "flex gap-1",
+                    children: [
+                      o.jsx("button", {
+                        id: "vt-disc-amount",
+                        type: "button",
+                        onClick: () => __setDiscT("مبلغ"),
+                        className: `px-3 py-2 rounded-lg border text-xs font-bold ${__discT === "مبلغ" ? "vetora-btn-primary text-white" : "bg-[#030D21] border-[#1E498A]/60 text-[#94B8E8]"}`,
+                        children: "ج.م",
+                      }),
+                      o.jsx("button", {
+                        id: "vt-disc-pct",
+                        type: "button",
+                        onClick: () => __setDiscT("نسبة"),
+                        className: `px-3 py-2 rounded-lg border text-xs font-bold ${__discT === "نسبة" ? "vetora-btn-primary text-white" : "bg-[#030D21] border-[#1E498A]/60 text-[#94B8E8]"}`,
+                        children: "%",
+                      }),
+                    ],
+                  }),
+                ],
+              }),
+              __discCents > 0 &&
+                o.jsxs("div", {
+                  id: "vt-disc-line",
+                  className:
+                    "mt-1 flex items-center justify-between text-[11px] font-bold text-[#94B8E8]",
+                  children: [
+                    o.jsx("span", { children: "قبل الخصم " + R(M) }),
+                    o.jsx("span", { children: "خصم " + R(__discCents / 100) }),
+                  ],
+                }),
+              o.jsxs("div", {
                 className: "mt-5 pt-4 border-t border-[#1E498A]/50 space-y-3",
                 children: [
                   o.jsxs("div", {
@@ -26284,7 +26364,7 @@ function bb({
                       o.jsx("span", { children: "إجمالي الفاتورة:" }),
                       o.jsx("span", {
                         className: "vetora-hi-n text-xl",
-                        children: R(M),
+                        children: R(MT),
                       }),
                     ],
                   }),
@@ -26325,7 +26405,7 @@ function bb({
                           o.jsx("input", {
                             type: "number",
                             min: "0",
-                            max: M,
+                            max: MT,
                             value: v,
                             onChange: (S) => j(S.target.value),
                             className:
@@ -26342,8 +26422,8 @@ function bb({
                             children: "المتبقي على العميل",
                           }),
                           o.jsx("span", {
-                            className: `block mt-1 text-sm font-extrabold ${M - (Number(v) || 0) > 0 ? "text-rose-400" : "text-emerald-400"}`,
-                            children: R(Math.max(0, M - (Number(v) || 0))),
+                            className: `block mt-1 text-sm font-extrabold ${MT - (Number(v) || 0) > 0 ? "text-rose-400" : "text-emerald-400"}`,
+                            children: R(Math.max(0, MT - (Number(v) || 0))),
                           }),
                         ],
                       }),
@@ -27333,6 +27413,9 @@ function __DaysArchive({
           d.unkN = (d.unkN || 0) + 1;
         }
       });
+      /* الخصم بيقلل الربح زي ما بيقلل الفاتورة: gross = Σ(سعر×كمية) − Σتكلفة − الخصم.
+         الخصم مكتوب مرة واحدة على الفاتورة، فمفيش أي خطر إنه يتحسب مرتين. */
+      if (Number(v.discount || 0) > 0) d.gross -= Number(v.discount);
     });
     ex.forEach((v) => {
       const d = g(v.date);
@@ -39123,6 +39206,22 @@ function Ab({ sale: t, clinicProfile: e = On, onClose: r }) {
             o.jsxs("div", {
               className: "space-y-1 text-xs font-extrabold",
               children: [
+                Number(t.discount || 0) > 0 &&
+                  o.jsxs("div", {
+                    className: "flex justify-between text-[11px] font-bold",
+                    children: [
+                      o.jsx("span", { children: "خصم " + (t.discountType === "percentage" ? "(" + t.discountValue + "%)" : "") }),
+                      o.jsxs("span", { children: [t.discount, " ج.م"] }),
+                    ],
+                  }),
+                Number(t.discount || 0) > 0 &&
+                  o.jsxs("div", {
+                    className: "flex justify-between text-[11px] font-bold",
+                    children: [
+                      o.jsx("span", { children: "قبل الخصم:" }),
+                      o.jsxs("span", { children: [t.totalBeforeDiscount, " ج.م"] }),
+                    ],
+                  }),
                 o.jsxs("div", {
                   className: "flex justify-between text-sm",
                   children: [
