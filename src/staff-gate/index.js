@@ -222,6 +222,39 @@ function stLines(off){
   }catch(e){}
   return out;
 }
+/* التدقيق بيخلص بعد ما البوابة بتترسم (٣.٥ ثانية)، فمحتاجين نرسم نتيجته على الشاشة وقت ما توصل:
+   بنضيف السطور على #vm-vitals لو موجود (من غير ما نعيد بناء البوكس)، وبنجدد لوحة التشخيص لو مفتوحة. */
+var __auditPainted=false, __auditTries=0;
+function paintAuditResult(){
+  try{
+    var off=window.__vetoraOffline||{};
+    var st=off.shiftMoneyAuditState?off.shiftMoneyAuditState():null;
+    if(!st||st.state==="idle") return false;
+    var html=moneyAuditLines(off);
+    if(!html) return false;
+    var box=document.getElementById("vm-vitals");
+    if(box&&box.innerText&&box.innerText.indexOf("تدقيق الفلوس")>=0){ __auditPainted=true; return true }
+    if(box&&!box.getAttribute("data-audit")){
+      box.setAttribute("data-audit","1");
+      var d=document.createElement("div");
+      d.style.cssText="margin-top:6px;padding-top:6px;border-top:1px solid rgba(30,73,138,.6)";
+      d.innerHTML=html;
+      box.appendChild(d);
+      __auditPainted=true;
+    }
+    var panel=document.getElementById("vm-money");
+    if(panel){ panel.innerHTML=html; __auditPainted=true }
+    return __auditPainted;
+  }catch(e){ return false }
+}
+function watchAudit(){
+  try{
+    if(paintAuditResult()) return;
+    if(__auditTries++>60) return;                       /* ~٣٠ ثانية وبعدها بطل */
+    setTimeout(watchAudit,500);
+  }catch(e){}
+}
+try{ window.addEventListener("vetora-money-audit", function(){ try{ vitals(); }catch(e){} try{ paintAuditResult() }catch(e){} }) }catch(e){}
 function vitals(){
   var box=document.getElementById("vm-vitals"); if(!box) return;
   var rd=function(k,d){try{var v=JSON.parse(localStorage.getItem(k)||"null");return v==null?d:v}catch(e){return d}};
@@ -329,6 +362,7 @@ function cashGate(stale){
     };
     verLabel();
     if(stale) vitals();
+    try{ watchAudit() }catch(e){}
     function run(){
       /* جهاز مش جهاز العيادة (وضع العرض/قراءة فقط): الكتابة محلية وهتضيع مع أول مزامنة،
          فبنقول للمستخدم من الأول بدل ما يحاول في صمت ويرجع لنفس البوابة. */
@@ -608,6 +642,14 @@ var x=document.createElement("button"); x.textContent="إغلاق"; x.style.cssT
 x.onclick=function(){ try{box.remove()}catch(e){} };
 head.appendChild(x); box.appendChild(head);
 var body=document.createElement("div"); box.appendChild(body);
+var money=document.createElement("div"); money.id="vm-money";
+money.style.cssText="margin-top:8px;padding-top:8px;border-top:1px solid rgba(30,73,138,.6)";
+try{
+  var mst=(window.__vetoraOffline&&window.__vetoraOffline.shiftMoneyAuditState)?window.__vetoraOffline.shiftMoneyAuditState():null;
+  if(mst&&mst.state!=="idle"){ money.innerHTML=moneyAuditLines(window.__vetoraOffline||{}) }
+  else { money.innerHTML="<div style='color:#fbbf24'>التدقيق لسه شغال…</div>"; setTimeout(function(){ try{ paintAuditResult() }catch(e){} }, 500) }
+}catch(e){}
+box.appendChild(money);
 document.body.appendChild(box);
 var rd=function(k,d){try{var v=JSON.parse(localStorage.getItem(k)||"null");return v==null?d:v}catch(e){return d}};
 var pick=function(s){ return s?{isOpen:s.isOpen,date:s.date,openingCash:s.openingCash,openedAtMs:s.openedAtMs}:null };

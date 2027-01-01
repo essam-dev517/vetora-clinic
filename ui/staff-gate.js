@@ -354,6 +354,42 @@
         } catch (e) {
         }
         return out;
+      }, paintAuditResult2 = function() {
+        try {
+          var off = window.__vetoraOffline || {};
+          var st = off.shiftMoneyAuditState ? off.shiftMoneyAuditState() : null;
+          if (!st || st.state === "idle") return false;
+          var html = moneyAuditLines2(off);
+          if (!html) return false;
+          var box = document.getElementById("vm-vitals");
+          if (box && box.innerText && box.innerText.indexOf("تدقيق الفلوس") >= 0) {
+            __auditPainted = true;
+            return true;
+          }
+          if (box && !box.getAttribute("data-audit")) {
+            box.setAttribute("data-audit", "1");
+            var d = document.createElement("div");
+            d.style.cssText = "margin-top:6px;padding-top:6px;border-top:1px solid rgba(30,73,138,.6)";
+            d.innerHTML = html;
+            box.appendChild(d);
+            __auditPainted = true;
+          }
+          var panel = document.getElementById("vm-money");
+          if (panel) {
+            panel.innerHTML = html;
+            __auditPainted = true;
+          }
+          return __auditPainted;
+        } catch (e) {
+          return false;
+        }
+      }, watchAudit2 = function() {
+        try {
+          if (paintAuditResult2()) return;
+          if (__auditTries++ > 60) return;
+          setTimeout(watchAudit2, 500);
+        } catch (e) {
+        }
       }, vitals2 = function() {
         var box = document.getElementById("vm-vitals");
         if (!box) return;
@@ -582,6 +618,10 @@
             };
             verLabel2();
             if (stale) vitals2();
+            try {
+              watchAudit2();
+            } catch (e) {
+            }
             function run() {
               var __ro = false;
               try {
@@ -1117,6 +1157,25 @@
         box.appendChild(head);
         var body = document.createElement("div");
         box.appendChild(body);
+        var money = document.createElement("div");
+        money.id = "vm-money";
+        money.style.cssText = "margin-top:8px;padding-top:8px;border-top:1px solid rgba(30,73,138,.6)";
+        try {
+          var mst = window.__vetoraOffline && window.__vetoraOffline.shiftMoneyAuditState ? window.__vetoraOffline.shiftMoneyAuditState() : null;
+          if (mst && mst.state !== "idle") {
+            money.innerHTML = moneyAuditLines2(window.__vetoraOffline || {});
+          } else {
+            money.innerHTML = "<div style='color:#fbbf24'>التدقيق لسه شغال…</div>";
+            setTimeout(function() {
+              try {
+                paintAuditResult2();
+              } catch (e) {
+              }
+            }, 500);
+          }
+        } catch (e) {
+        }
+        box.appendChild(money);
         document.body.appendChild(box);
         var rd3 = function(k, d) {
           try {
@@ -1172,11 +1231,25 @@
         };
         setTimeout(tick3, 300);
       };
-      var rd = rd2, wr = wr2, day = day2, hhmm = hhmm2, pinRec = pinRec2, toast = toast2, blocked = blocked2, reload = reload2, close = close2, show = show2, stopTab = stopTab2, attIn = attIn2, codeGate = codeGate2, verLabel = verLabel2, probeLines = probeLines2, deepLines = deepLines2, moneyAuditLines = moneyAuditLines2, shiftLines = shiftLines2, salvageLines = salvageLines2, salesLines = salesLines2, stLines = stLines2, vitals = vitals2, cashGate = cashGate2, openOwner = openOwner2, pinDialog = pinDialog2, unlockPrompt = unlockPrompt2, chrome = chrome2, tick = tick2, selfHeal = selfHeal2, boot = boot2, diagPanel = diagPanel2;
+      var rd = rd2, wr = wr2, day = day2, hhmm = hhmm2, pinRec = pinRec2, toast = toast2, blocked = blocked2, reload = reload2, close = close2, show = show2, stopTab = stopTab2, attIn = attIn2, codeGate = codeGate2, verLabel = verLabel2, probeLines = probeLines2, deepLines = deepLines2, moneyAuditLines = moneyAuditLines2, shiftLines = shiftLines2, salvageLines = salvageLines2, salesLines = salesLines2, stLines = stLines2, paintAuditResult = paintAuditResult2, watchAudit = watchAudit2, vitals = vitals2, cashGate = cashGate2, openOwner = openOwner2, pinDialog = pinDialog2, unlockPrompt = unlockPrompt2, chrome = chrome2, tick = tick2, selfHeal = selfHeal2, boot = boot2, diagPanel = diagPanel2;
       var S = window.__vetoraStaff, M = window.__vetoraMode, P = window.VetoraPin;
       var APP_VER = "v189";
       if (!S || !M || !P) return;
       var ov = null;
+      var __auditPainted = false, __auditTries = 0;
+      try {
+        window.addEventListener("vetora-money-audit", function() {
+          try {
+            vitals2();
+          } catch (e) {
+          }
+          try {
+            paintAuditResult2();
+          } catch (e) {
+          }
+        });
+      } catch (e) {
+      }
       try {
         selfHeal2();
       } catch (e) {

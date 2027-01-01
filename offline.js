@@ -4597,7 +4597,13 @@
   /* v189: قراءة فقط. لا نسخة أمان جديدة ولا تصليح تلقائي — الكتابة الوحيدة في التاريخ كانت
      في v187/v188، والنسخة الأصلية موجودة في IndexedDB من ساعتها. التدقيق بيقرا ويطبع. */
   setTimeout(function () {
-    try { shiftMoneyAudit().then(function (r) { try { window.__vetoraShiftMoneyAudit = r } catch (e) {} }, function () {}); } catch (e) {}
+    try {
+      shiftMoneyAudit().then(function (r) {
+        try { window.__vetoraShiftMoneyAudit = r } catch (e) {}
+        /* البوابة بتترسم قبل ما التدقيق يخلص — بنبلّغ الواجهة عشان ترسم نتيجته على طول */
+        try { window.dispatchEvent(new CustomEvent('vetora-money-audit', { detail: r })) } catch (e) {}
+      }, function () {});
+    } catch (e) {}
   }, 3500);
 
   window.__vetoraAudit = {
