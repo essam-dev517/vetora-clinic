@@ -3166,6 +3166,8 @@
   /* a failure that only lives in memory is gone on the next reload, and the device then looks
    * clean while it still owes the cloud a write: keep it in the meta the badge reads at boot */
   function setLastError(msg) {
+    /* رسالة «استنى X ثانية» مش نتيجة: ما تكتبش فوق آخر فشل حقيقي */
+    if (/backoff/i.test(String(msg || ''))) { netRetryMs = netRetryLeft(); return lastError }
     lastError = String(msg || '');
     try { meta.lastError = lastError || null; saveMeta() } catch (e) {}
     return lastError;
@@ -3533,7 +3535,8 @@
     var __clinicDev = isClinicDevice();
     if (__ro || !__clinicDev) {
       busy = true;
-      setState('syncing');
+      /* لو آخر نتيجة حقيقية فشل، الحالة تفضل فشل لحد ما ينجح فعلًا */
+    if (!lastError) setState('syncing');
       try {
         /* an employee device may not read the owner row: it reads the shared one instead */
         var __brRo = roleAllowedOwner() ? BRANCH : BRANCH_SHARED;
@@ -3557,8 +3560,11 @@
           : '';
         setState('live');
       } catch (eRo) {
-        lastError = (!__clinicDev ? 'عرض فقط: ' : 'قراءة فقط: ') + String(eRo && eRo.message ? eRo.message : eRo);
-        setState('pending');
+        if (isBackoffErr(eRo)) { netRetryMs = netRetryLeft() }
+        else {
+          lastError = (!__clinicDev ? 'عرض فقط: ' : 'قراءة فقط: ') + String(eRo && eRo.message ? eRo.message : eRo);
+          setState('pending');
+        }
       } finally { busy = false }
       return;
     }
@@ -3596,7 +3602,10 @@
                device dirty: the row stays behind with nothing else to retry it, and the badge must
                not claim everything is in sync while it is not (V-06, V-07) */
             __sharedFailed = true;
-            setLastError('الصف المشترك: ' + String(e2 && e2.message ? e2.message : e2));
+            /* backoff مش فشل حقيقي: ما يكتبش فوق رسالة الخطأ اللي الشخص محتاج يشوفها */
+            if (isBackoffErr(e2)) { netRetryMs = netRetryLeft() } else {
+              setLastError('الصف المشترك: ' + String(e2 && e2.message ? e2.message : e2));
+            }
             if (meta.qtyPending) { meta.dirty = true; saveMeta() }
           }
           if (meta.qtyPending) { meta.dirty = true; saveMeta() }
@@ -3644,6 +3653,13 @@
       setState('live');
       if (!(typeof __sharedFailed !== 'undefined' && __sharedFailed)) clearLastError();
     } catch (e) {
+      /* «استنى X ثانية وبعدين جرّب» مش فشل: لو كتبناه فوق الخطأ الحقيقي، الرسالة اللي الشخص
+       * محتاج يشوفها بتختفي وتظهر بدالها كلمة backoff، والشاشة تفضل تترعش بين حالتين. */
+      if (isBackoffErr(e)) {
+        netRetryMs = netRetryLeft();
+        return;
+      }
+      netRetryMs = 0;
       setLastError(String(e && e.message ? e.message : e));
       meta.dirty = true;
       saveMeta();
@@ -3679,19 +3695,22 @@
   var NET_BACKOFF_MS = [2000, 5000, 15000];
   var netFails = 0, netNextAt = 0, netInFlight = false;
   function netInfo() {
-    return { fails: netFails, waitMs: Math.max(0, netNextAt - Date.now()), inFlight: netInFlight,
+    return { fails: netFails, waitMs: Math.max(0, netNextAt - Date.now()), retryMs: Math.max(0, netNextAt - Date.now()), inFlight: netInFlight,
       backoff: NET_BACKOFF_MS.slice(0, netFails) };
   }
   function netReset() { netFails = 0; netNextAt = 0; }
   /* الإشارة اللي جاية من اللي طالب الطلب (fetch الخارجي). من غيرها، abort من برّه بيضيع
    * والطلب بيفضل معلّق للأبد — وده اللي كان بيخلي «مزامنة…» ما تخلصش. */
   var netSignal = null;
+  var netRetryMs = 0;
+  function isBackoffErr(e) { return !!(e && e.name === 'BackoffError') }
+  function netRetryLeft() { return Math.max(0, netNextAt - Date.now()) }
   async function netFetch(url, init) {
     if (!origFetch) throw new Error('مفيش fetch');
     var ext = (init && init.signal) || netSignal || null;
     if (ext && ext.aborted) { var ea = new Error('aborted'); ea.name = 'AbortError'; throw ea }
     var left = netNextAt - Date.now();
-    if (left > 0) { var eb = new Error('backoff ' + Math.round(left / 1000) + ' ث'); eb.name = 'BackoffError'; throw eb }
+    if (left > 0) { netRetryMs = left; var eb = new Error('backoff ' + Math.round(left / 1000) + ' ث'); eb.name = 'BackoffError'; throw eb }
     while (netInFlight) {
       if (ext && ext.aborted) { var eq = new Error('aborted'); eq.name = 'AbortError'; throw eq }
       await new Promise(function (r) { setTimeout(r, 120) });
@@ -4744,6 +4763,7 @@
     shiftRepair: shiftRepair,
     shiftMoneyAudit: shiftMoneyAudit,
     netInfo: netInfo,
+    retryInMs: function () { return isBackoffErr(null) ? 0 : netRetryLeft() },
     netReset: netReset,
     shiftMoneyAuditState: shiftMoneyAuditState,
     unionHistory: unionShiftHistory,

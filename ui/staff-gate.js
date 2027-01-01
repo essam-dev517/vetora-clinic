@@ -520,7 +520,14 @@
               if (rz) rz.style.display = urlBad ? "block" : "none";
             } catch (e) {
             }
-            box.innerHTML = "<div" + (urlBad ? ' style="color:#fb7185"' : "") + ">الرابط: " + urlTxt + "</div><div>إعداد محفوظ: " + savedTxt + " · جلسة: " + tokTxt + "</div><div>جهازك: " + fmt(dev) + "</div><div>السحابة: " + fmt(cl) + "</div><div>الصف: " + (row ? "version " + String(row.version == null ? "?" : row.version) + " · " + String(row.updated_at || "?") : "مفيش صف") + "</div><div>الدمج: " + (mg ? String(mg.why || "?") : "ما اشتغلش") + "</div><div>المزامنة: " + st + " · خطأ: " + (er ? String(er).slice(0, 90) : "—") + "</div><div>التخزين: " + used + " · كتابة الوردية: " + wrOk + "</div>" + stLines2(off) + salesLines2(off) + probeLines2(off) + deepLines2(off) + salvageLines2(off) + shiftLines2(off) + moneyAuditLines2(off);
+            box.innerHTML = "<div" + (urlBad ? ' style="color:#fb7185"' : "") + ">الرابط: " + urlTxt + "</div><div>إعداد محفوظ: " + savedTxt + " · جلسة: " + tokTxt + "</div><div>جهازك: " + fmt(dev) + "</div><div>السحابة: " + fmt(cl) + "</div><div>الصف: " + (row ? "version " + String(row.version == null ? "?" : row.version) + " · " + String(row.updated_at || "?") : "مفيش صف") + "</div><div>الدمج: " + (mg ? String(mg.why || "?") : "ما اشتغلش") + "</div><div>المزامنة: " + st + " · خطأ: " + (er ? String(er).slice(0, 90) : "—") + "</div>" + (function() {
+              try {
+                var ni = off && off.netInfo ? off.netInfo() : null;
+                if (ni && ni.waitMs > 200) return "<div style='color:#94B8E8'>إعادة محاولة بعد " + Math.ceil(ni.waitMs / 1e3) + " ثانية</div>";
+              } catch (e) {
+              }
+              return "";
+            })() + "<div>التخزين: " + used + " · كتابة الوردية: " + wrOk + "</div>" + stLines2(off) + salesLines2(off) + probeLines2(off) + deepLines2(off) + salvageLines2(off) + shiftLines2(off) + moneyAuditLines2(off);
           } catch (e) {
           }
         };
@@ -1313,7 +1320,14 @@
             cd = off.isClinicDevice ? off.isClinicDevice() : null;
           } catch (e) {
           }
-          body.innerHTML = line("الجهاز", dev ? JSON.stringify(dev) : "مفيش") + line("السحابة", cloud ? JSON.stringify(cloud) : "مفيش") + line("الصف", row ? "updated_at=" + String(row.updated_at || "?") + " · version=" + String(row.version == null ? "?" : row.version) : "مفيش صف") + line("الدمج", mg ? mg.why + " @ " + new Date(mg.at).toLocaleTimeString("ar-EG") : "ما اشتغلش") + line("آخر مزامنة", st + (le ? " · " + le : "")) + line("جهاز العيادة", cd === null ? "?" : cd ? "أيوه" : "لأ") + (err ? line("خطأ القراءة", err) : "");
+          body.innerHTML = line("الجهاز", dev ? JSON.stringify(dev) : "مفيش") + line("السحابة", cloud ? JSON.stringify(cloud) : "مفيش") + line("الصف", row ? "updated_at=" + String(row.updated_at || "?") + " · version=" + String(row.version == null ? "?" : row.version) : "مفيش صف") + line("الدمج", mg ? mg.why + " @ " + new Date(mg.at).toLocaleTimeString("ar-EG") : "ما اشتغلش") + line("آخر مزامنة", st + (le ? " · " + le : "")) + (function() {
+            try {
+              var ni = window.__vetoraOffline && window.__vetoraOffline.netInfo ? window.__vetoraOffline.netInfo() : null;
+              if (ni && ni.waitMs > 200) return line("إعادة محاولة بعد", Math.ceil(ni.waitMs / 1e3) + " ثانية");
+            } catch (e) {
+            }
+            return "";
+          })() + line("جهاز العيادة", cd === null ? "?" : cd ? "أيوه" : "لأ") + (err ? line("خطأ القراءة", err) : "");
         };
         paint(null, "");
         var tick3 = function() {
