@@ -34,6 +34,26 @@ const p = await br.newPage();
 const errs = []; p.on('pageerror', (e) => errs.push(String(e).slice(0, 180)));
 p.on('dialog', async (d) => { try { await d.accept(d.type() === 'prompt' ? '482193' : undefined) } catch (e) {} });
 await seedLocalStorage(p, data);
+/* مين بيكتب على مفاتيح الأنواع؟ بنسجّل كل كتابة مع الـstack بتاعها في sessionStorage
+   عشان تفضل موجودة بعد الـreload — ده اللي بيقول أي كتابة غيّرت الرقم. */
+await p.evaluateOnNewDocument(() => {
+  try {
+    const proto = window.Storage && window.Storage.prototype;
+    if (!proto || proto.__vtHooked) return;
+    const orig = proto.setItem;
+    proto.setItem = function (k, v) {
+      try {
+        if (String(k) === 'vetora_pet_species_v1') {
+          let n = 0; try { const a = JSON.parse(String(v)); n = Array.isArray(a) ? a.length : -1 } catch (e) { n = -2 }
+          const rec = { at: Date.now(), len: String(v).length, n: n, stack: String(new Error().stack || '').split('\n').slice(1, 7).join(' | ').slice(0, 500) };
+          try { const prev = JSON.parse(sessionStorage.getItem('__spW') || '[]'); prev.push(rec); sessionStorage.setItem('__spW', JSON.stringify(prev.slice(-40))) } catch (e) {}
+        }
+      } catch (e) {}
+      return orig.call(this, k, v);
+    };
+    proto.__vtHooked = 1;
+  } catch (e) {}
+});
 const dismissMig = async () => {
   /* سؤال ترحيل الزيارات القديمة ممكن يرجع بعد الاستعادة (البيانات رجعت لإصدار أقدم) — بنقوله «مش دلوقتي».
      بعد أي reload الإطار بيبقى detached لحظة، فبنستعمل evalRetry مش evaluate عاري. */
@@ -46,44 +66,38 @@ const dismissMig = async () => {
   return true;
 };
 const openSettings = async () => {
-  await dismissMig();
-  const unlock = async () => {
+  /* نفس خطوات الجزء الأول بالحرف: مودال الترحيل → وضع المالك → الشاشة → بوابة كلمة المرور.
+     مفيش اختصار، لأن الاختصار هو اللي كان مخبّي القسم ٥. */
+  const isOwner = () => evalRetry(() => { try { return !!(window.__vetoraMode && window.__vetoraMode.isOwner()) } catch (e) { return false } });
+  const unlockOwner = async () => {
     await evalRetry(() => { const b = [...document.querySelectorAll('button')].find((x) => /افتح بكلمة المرور/.test(x.innerText || '')); if (b) b.click() });
-    await sleep(1500);
-    await evalRetry(() => {
-      const ins = [...document.querySelectorAll('input')].filter((i) => i.getBoundingClientRect().width > 2);
-      ins.forEach((i) => { if (i.type === 'password' || /كلمة/.test(i.placeholder || '') || i.id === 'vm-pin-in') i.value = '482193' });
-      ins.forEach((i) => i.dispatchEvent(new Event('input', { bubbles: true })));
-    });
-    await sleep(400);
-    await evalRetry(() => {
-      const b = [...document.querySelectorAll('button')].find((x) => /تأكيد ودخول|^دخول$|^تأكيد$/.test((x.innerText || '').trim()));
-      if (b) b.click();
-    });
-    await sleep(2800);
-    return evalRetry(() => { try { return !!(window.__vetoraMode && window.__vetoraMode.isOwner()) } catch (e) { return false } });
+    await sleep(1300);
+    await evalRetry(() => { const i = document.getElementById('vm-pin-in'); if (!i) return; const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; set.call(i, '482193'); i.dispatchEvent(new Event('input', { bubbles: true })); const g = document.getElementById('vm-pin-go'); if (g) g.click() });
+    await sleep(2500);
+    return isOwner();
   };
-  if (!(await evalRetry(() => { try { return !!(window.__vetoraMode && window.__vetoraMode.isOwner()) } catch (e) { return false } }))) await unlock();
-  /* شاشة الإعدادات: بنفتحها، ولو طلعت بوابة كلمة مرور بنعدّيها، وبنعيد المحاولة مرتين */
   for (let attempt = 0; attempt < 4; attempt++) {
     await dismissMig();
-    if (!(await evalRetry(() => { try { return !!(window.__vetoraMode && window.__vetoraMode.isOwner()) } catch (e) { return false } }))) await unlock();
+    if (!(await isOwner())) await unlockOwner();
     await evalRetry(() => { const b = [...document.querySelectorAll('button')].find((x) => /المزامنة السحابية والأمان/.test(x.innerText || '')); if (b) b.click() });
     await sleep(2600);
     if (await evalRetry(() => !!document.querySelector('input[type="file"]'))) return true;
-    const gate = await evalRetry(() => !!document.querySelector('input[type="password"]'));
-    if (gate) {
+    /* بوابة كلمة مرور الشاشة: بنكتب في كل حقل باسورد ظاهر وبندوس «تأكيد ودخول» */
+    if (await evalRetry(() => !!document.querySelector('input[type="password"]'))) {
       await evalRetry(() => {
         const ins = [...document.querySelectorAll('input[type="password"]')].filter((i) => i.getBoundingClientRect().width > 2);
-        ins.forEach((i) => { i.value = '482193'; i.dispatchEvent(new Event('input', { bubbles: true })) });
+        const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+        ins.forEach((i) => { set.call(i, '482193'); i.dispatchEvent(new Event('input', { bubbles: true })) });
       });
-      await sleep(500);
+      await sleep(600);
       await evalRetry(() => { const b = [...document.querySelectorAll('button')].find((x) => /تأكيد ودخول|^تأكيد$|^دخول$/.test((x.innerText || '').trim())); if (b) b.click() });
       await sleep(2600);
+      if (await evalRetry(() => !!document.querySelector('input[type="file"]'))) return true;
     }
   }
   return evalRetry(() => !!document.querySelector('input[type="file"]'));
 };
+
 /* الاستعادة بتعمل reload بنفسها، فقراءة الصفحة في النص بترمي «Execution context destroyed».
    settle() بيستنى مستند مستقر، وevalRetry بيعيد المحاولة بدل ما يسقط الاختبار. */
 const settle = async (ms) => {
@@ -283,6 +297,7 @@ try {
        قبل الاستعادة عشان نقارن البايتات بعدها — مش بنقرا رسالة على الشاشة. */
     const missingKeys = Object.keys(JSON.parse(bk.text)).filter((k) => !(k in parsedBk));
     const speciesRawBefore = await evalRetry(() => localStorage.getItem('vetora_pet_species_v1'));
+    const speciesIdsBefore = await evalRetry(() => (JSON.parse(localStorage.getItem('vetora_pet_species_v1') || '[]')).map((r) => String((r && (r.id || r.species)) || '')).slice(0, 8));
     const lsSnap = () => evalRetry(() => { const o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/^vetora_/.test(String(k))) o[k] = localStorage.getItem(k) } return o });
     const lsBefore = await lsSnap();
     const speciesBefore = await evalRetry(() => (JSON.parse(localStorage.getItem('vetora_pet_species_v1') || '[]')).length);
@@ -333,6 +348,8 @@ try {
     const afterOld = await counts();
     const speciesAfter = await evalRetry(() => (JSON.parse(localStorage.getItem('vetora_pet_species_v1') || '[]')).length);
     const speciesRawAfter = await evalRetry(() => localStorage.getItem('vetora_pet_species_v1'));
+    const speciesIdsAfter = await evalRetry(() => (JSON.parse(localStorage.getItem('vetora_pet_species_v1') || '[]')).map((r) => String((r && (r.id || r.species)) || '')).slice(0, 8));
+    R.steps.speciesWrites = await evalRetry(() => { try { return JSON.parse(sessionStorage.getItem('__spW') || '[]') } catch (e) { return [] } });
     const lsAfter = await evalRetry(() => { const o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/^vetora_/.test(String(k))) o[k] = localStorage.getItem(k) } return o });
     /* أي مفتاح كان موجود قبل الاستعادة واختفى بعدها = قسم اتمسح */
     const keptKeys = Object.keys(lsBefore).filter((k) => !(k in lsAfter));
@@ -342,6 +359,7 @@ try {
         && missingKeys.length > 0 && speciesRawAfter === speciesRawBefore && !!speciesRawAfter && keptKeys.length === 0,
       { settingsOpen, warned: /الملف مش فيه بعض الأقسام|كمّل الاستعادة/.test(warnText), steps: [s1, s2, s3], beforeOld, afterOld,
         missingKeys, speciesBefore, speciesAfter, speciesBytesSame: speciesRawAfter === speciesRawBefore,
+        speciesIdsBefore, speciesIdsAfter, speciesWrites: R.steps.speciesWrites,
         keptKeys, changedKeys: changedKeys.slice(0, 8) });
   }
 
