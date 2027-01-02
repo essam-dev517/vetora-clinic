@@ -34729,7 +34729,11 @@ function Nb({
             paidAmount: "",
             expiryDate: "",
           });
-          l(`تمت إضافة ${S} على "${__old.name}" بمتوسط سعر شراء ${R(__avg)}`);
+          ae.confirmSave(
+            [de.INVENTORY, de.PAYABLES, "vetora_movements_v1"],
+            `تمت إضافة ${S} على "${__old.name}" بمتوسط سعر شراء ${R(__avg)}`,
+            l,
+          );
           return;
         }
       }
@@ -34838,7 +34842,11 @@ function Nb({
           paymentSource: "درج الكاش",
           expiryDate: "",
         }),
-        l(`تمت إضافة "${ue.name}" وتسجيل الدفع من (${f.paymentSource})`));
+        ae.confirmSave(
+          [de.INVENTORY, de.PAYABLES, "vetora_movements_v1"],
+          `تمت إضافة "${ue.name}" وتسجيل الدفع من (${f.paymentSource})`,
+          l,
+        ));
     },
     X = (_) => {
       i(
