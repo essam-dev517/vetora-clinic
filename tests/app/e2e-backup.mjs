@@ -38,20 +38,21 @@ await seedLocalStorage(p, data);
    عشان تفضل موجودة بعد الـreload — ده اللي بيقول أي كتابة غيّرت الرقم. */
 await p.evaluateOnNewDocument(() => {
   try {
-    const proto = window.Storage && window.Storage.prototype;
-    if (!proto || proto.__vtHooked) return;
-    const orig = proto.setItem;
-    proto.setItem = function (k, v) {
-      try {
-        if (String(k) === 'vetora_pet_species_v1') {
-          let n = 0; try { const a = JSON.parse(String(v)); n = Array.isArray(a) ? a.length : -1 } catch (e) { n = -2 }
-          const rec = { at: Date.now(), len: String(v).length, n: n, stack: String(new Error().stack || '').split('\n').slice(1, 7).join(' | ').slice(0, 500) };
-          try { const prev = JSON.parse(sessionStorage.getItem('__spW') || '[]'); prev.push(rec); sessionStorage.setItem('__spW', JSON.stringify(prev.slice(-40))) } catch (e) {}
-        }
-      } catch (e) {}
-      return orig.call(this, k, v);
-    };
-    proto.__vtHooked = 1;
+    const KEY = 'vetora_pet_species_v1';
+    const gen = Math.round((window.performance && performance.timeOrigin) || Date.now());
+    const stackOf = () => String(new Error().stack || '').split('\n').slice(2, 7).join(' | ').slice(0, 420);
+    const nOf = (v) => { try { const a = JSON.parse(String(v)); return Array.isArray(a) ? a.length : -1 } catch (e) { return -2 } };
+    const push = (o) => { try { const a = JSON.parse(sessionStorage.getItem('__spW') || '[]'); a.push(o); sessionStorage.setItem('__spW', JSON.stringify(a.slice(-120))) } catch (e) {} };
+    const log = (kind, v, extra) => push(Object.assign({ gen, at: Date.now(), kind, n: nOf(v), len: String(v == null ? '' : v).length, stack: stackOf() }, extra || {}));
+    const P = window.Storage && window.Storage.prototype;
+    if (P && !P.__spH) {
+      const set = P.setItem, get = P.getItem, rem = P.removeItem, clr = P.clear;
+      P.setItem = function (k, v) { if (String(k) === KEY) log('set', v); return set.call(this, k, v) };
+      P.getItem = function (k) { if (String(k) === KEY) log('get', '', { got: nOf(get.call(this, k)) }); return get.call(this, k) };
+      P.removeItem = function (k) { if (String(k) === KEY) log('remove', ''); return rem.call(this, k) };
+      P.clear = function () { log('clear', ''); return clr.call(this) };
+      P.__spH = 1;
+    }
   } catch (e) {}
 });
 const dismissMig = async () => {
@@ -328,7 +329,11 @@ try {
       }
       return null;
     }, labels);
-    const s1 = await pressAny2(['كمّل الاستعادة', 'متابعة']);
+    /* بعد تنبيه الأقسام الناقصة الفلو الحقيقي بيكمّل على «ملخص الملف قبل الاستعادة» (متابعة)،
+       وبعدها كلمة المرور. الخطوة دي كانت ناقصة فالقسم ٥ ماكانش بيكمّل الاستعادة أصلًا. */
+    const s1 = await pressAny2(['كمّل الاستعادة']);
+    await sleep(1500);
+    const s1b = await pressAny2(['متابعة']);
     await sleep(1500);
     await p.evaluate(() => {
       const ins = [...document.querySelectorAll('input[type="password"]')].filter((i) => i.getBoundingClientRect().width > 2);
@@ -357,7 +362,7 @@ try {
     check('٥. ملف قديم من غير petSpecies: عدّى بتنبيه، والبيانات رجعت، والأقسام اللي الملف مش شايلها فضلت زي ما هي بالبايت',
       !!s1 && !!s3 && afterOld.clients === beforeOld.clients && speciesAfter === speciesBefore && speciesAfter > 0
         && missingKeys.length > 0 && speciesRawAfter === speciesRawBefore && !!speciesRawAfter && keptKeys.length === 0,
-      { settingsOpen, warned: /الملف مش فيه بعض الأقسام|كمّل الاستعادة/.test(warnText), steps: [s1, s2, s3], beforeOld, afterOld,
+      { settingsOpen, warned: /الملف مش فيه بعض الأقسام|كمّل الاستعادة/.test(warnText), steps: [s1, s1b, s2, s3], beforeOld, afterOld,
         missingKeys, speciesBefore, speciesAfter, speciesBytesSame: speciesRawAfter === speciesRawBefore,
         speciesIdsBefore, speciesIdsAfter, speciesWrites: R.steps.speciesWrites,
         keptKeys, changedKeys: changedKeys.slice(0, 8) });
