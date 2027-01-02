@@ -2,7 +2,7 @@
 /* the gate: no code, no opening cash, no work. Owner mode is a PIN session on top. */
 var S=window.__vetoraStaff,M=window.__vetoraMode,P=window.VetoraPin;
 /* نسخة الواجهة اللي شغالة دلوقتي. بتتطابق مع CACHE في sw.js — والاختبار بيفشل لو اختلفوا. */
-var APP_VER="v195";
+var APP_VER="v196";
 if(!S||!M||!P)return;
 function rd(k,d){try{var v=JSON.parse(localStorage.getItem(k)||"null");return v==null?d:v}catch(e){return d}}
 function wr(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}

@@ -555,6 +555,9 @@ async function restoreFromSnap(id,wrap){
   if(!ok||ok.value!=="go")return;
   var pin=await askPin(); if(!pin)return;
   snapTake("قبل استعادة نسخة");
+  var __heldSnap=false;
+  try{ if(window.__vetoraMode&&typeof window.__vetoraMode.hold==="function"){ window.__vetoraMode.hold("restore-snap"); __heldSnap=true } }catch(e){}
+  try{
   var fn=window.__vetoraDoRestore;
   var canApp=!!(window.__vetoraOffline&&window.__vetoraOffline.replaceAll);
   try{if(window.__mvRestoreOpt)window.__mvRestoreOpt(sp.payload)}catch(e){}
@@ -568,6 +571,7 @@ async function restoreFromSnap(id,wrap){
     if(wrap&&wrap.parentNode)wrap.parentNode.removeChild(wrap);
     location.reload();
   }catch(e){await info("الاستعادة ما تمتش","حصلت مشكلة: "+String(e&&e.message?e.message:e))}
+  }finally{ if(__heldSnap){ try{ window.__vetoraMode.release() }catch(e){} } }
 }
 /* a shop with no copy of its data off the phone is one lost phone away from losing everything.
    This notice was a full-width bar pinned over the page: it sat on top of the drawer card at 430
@@ -799,12 +803,15 @@ window.__vetoraBackupNotice=backupNotice;
    say so plainly until the sync actually lands it there */
 (function(){
   try{
-    if(sessionStorage.getItem("vetora_restore_local_only")!=="1") return;
+    var __raw=sessionStorage.getItem("vetora_restore_local_only");
+    if(!__raw) return;
     sessionStorage.removeItem("vetora_restore_local_only");
+    var __kind="offline", __why="", __st=0;
+    try{ var __o=JSON.parse(__raw); if(__o&&typeof __o==="object"){ __kind=String(__o.kind||"offline"); __why=String(__o.why||""); __st=Number(__o.status||0) } }catch(e){}
     var el=document.createElement("div");
     el.setAttribute("dir","rtl");
     el.style.cssText="position:fixed;left:10px;right:10px;top:8px;z-index:100005;background:rgba(120,53,15,.96);border:1px solid rgba(245,158,11,.7);color:#FDE68A;border-radius:12px;padding:10px 12px;font:800 12px system-ui;line-height:1.7;text-align:center;box-shadow:0 6px 18px rgba(0,0,0,.35)";
-    el.textContent="الاستعادة اتمت على الجهاز ده بس — لسه ما وصلتش للسحابة. أول ما النت يرجع هتطلع لوحدها.";
+    el.textContent="الاستعادة اتمت على الجهاز ده بس — لسه ما وصلتش للسحابة"+(__kind==="cloud-down"?(" (السيرفر ما ردّش"+(__st?(" — status "+__st):"")+")"):" (مفيش نت)")+". المزامنة هتحاول لوحدها، وأول ما تنجح السحابة تبقى زي الجهاز. ما تعملش استعادة لنفس الملف على جهاز تاني قبل كده.";
     var x=document.createElement("button");
     x.textContent="تمام";
     x.style.cssText="margin-inline-start:8px;background:#FDE68A;color:#7c2d12;border:0;border-radius:8px;padding:2px 10px;font:800 11px system-ui;cursor:pointer";
@@ -814,6 +821,23 @@ window.__vetoraBackupNotice=backupNotice;
     window.addEventListener("online",function(){ if(el.parentNode) el.parentNode.removeChild(el) });
   }catch(e){}
 })();
+/* a hold that hit its cap means the idle lock came back while a restore may still have been
+   running: that is a failure, and it is announced the same way a failed restore is */
+window.addEventListener("vetora-hold-capped",function(){
+  try{
+    var el=document.createElement("div");
+    el.setAttribute("dir","rtl");
+    el.style.cssText="position:fixed;left:10px;right:10px;top:8px;z-index:100006;background:rgba(127,29,29,.96);border:1px solid rgba(248,113,113,.7);color:#FEE2E2;border-radius:12px;padding:10px 12px;font:800 12px system-ui;line-height:1.7;text-align:center;box-shadow:0 6px 18px rgba(0,0,0,.35)";
+    el.textContent="الاستعادة طولت أكتر من ١٠ دقايق، والقفل التلقائي رجع شغال. لو الاستعادة لسه بتشتغل: سجّل دخول تاني ولا تقفل الصفحة لحد ما تخلص، ولو خلصت بعد كده راجع البيانات.";
+    var x=document.createElement("button");
+    x.textContent="تمام";
+    x.style.cssText="margin-inline-start:8px;background:#FEE2E2;color:#7f1d1d;border:0;border-radius:8px;padding:2px 10px;font:800 11px system-ui;cursor:pointer";
+    x.onclick=function(){ if(el.parentNode) el.parentNode.removeChild(el) };
+    el.appendChild(x);
+    document.body.appendChild(el);
+    try{ if(window.__vetoraOffline&&window.__vetoraOffline.setLastError) window.__vetoraOffline.setLastError("الاستعادة طولت والقفل رجع شغال — راجع البيانات") }catch(e){}
+  }catch(e){}
+});
 document.addEventListener("vetora-backup-saved",function(){try{backupNotice()}catch(e){}});
 setTimeout(function(){try{backupNotice()}catch(e){}},7000);
 setInterval(function(){try{backupNotice()}catch(e){}},60000);
@@ -1440,6 +1464,34 @@ async function askPin(){
   return null;
 }
 
+/* what a restore that landed on this device only has to say out loud. The safety of it is not
+   this text: it is the pendingReplace guard, which refuses to replace the cloud row without the
+   owner's word when another device recorded work after the backup. The text exists so he knows
+   the cloud has not caught up and does not restore the same file on a second device meanwhile. */
+function restoreLocalOnlyText(res){
+  var cd=res&&res.__restoreCloudDown?res.__restoreCloudDown:null;
+  var kind=cd?"cloud-down":"offline";
+  var why=cd?(cd.status?("السيرفر رد بـ status "+cd.status):String(cd.why||"").slice(0,120)):"الجهاز مش متصل بالنت";
+  return {
+    kind:kind,
+    title:"الاستعادة تمت على الجهاز ده بس",
+    body:[
+      "بيانات الملف رجعت على الجهاز ده بالكامل، وهي اللي شغالة عليه دلوقتي.",
+      "السحابة لسه ما لحقتش: "+(kind==="cloud-down"?"الاتصال بالسيرفر فشل — "+why:"مفيش نت دلوقتي")+".",
+      "المزامنة هتحاول لوحدها، وأول ما تنجح السحابة تبقى زي الجهاز. لو السحابة اتغيرت بعد النسخة دي، البرنامج هيوقف ويسألك قبل ما يستبدلها — مش هيستبدل شغل حد من غير كلامك.",
+      "ما تعملش استعادة لنفس الملف على جهاز تاني قبل ما المزامنة تنجح — كده ممكن تستعيد فوق شغل اتسجل هناك."
+    ].join("\n")
+  };
+}
+async function restoreLocalOnlyNotice(res){
+  try{
+    if(!res) return;
+    if(!(res.__restoredLocallyOnly||res.__restoreCloudDown)) return;
+    var t=restoreLocalOnlyText(res);
+    await info(t.title,t.body);
+  }catch(e){}
+}
+
 async function flow(file,doRestore){
   if(!file){ return; }
   if(window.__vetoraCaps && !window.__vetoraCaps.can("restore")){ await info("الاستعادة للمالك بس","استعادة نسخة بتستبدل كل البيانات اللي على الجهاز — دي للمالك بس."); return; }
@@ -1571,16 +1623,21 @@ async function flow(file,doRestore){
     if(s3.value!=="go")return;
   }
 
+  /* the idle lock must not fire in the middle of a restore: a long one runs with no input at all */
+  var __held=false;
+  try{ if(window.__vetoraMode&&typeof window.__vetoraMode.hold==="function"){ window.__vetoraMode.hold("restore"); __held=true } }catch(e){}
   try{
     var __rp=doRestore(data);
-    if(__rp&&typeof __rp.then==="function"){
-      __rp.then(function(){
-        /* بعد استعادة ناجحة: نشيل النسخة القديمة الكبيرة من localStorage (اللي في IDB بتفضل
-           ضمن قايمة النسخ المحدودة — هي طريق الرجوع لو الاستعادة كانت غلط) */
-        try{ localStorage.removeItem(SNAP) }catch(e){}
-      },function(e){ try{ info("الاستعادة ما تمتش","حصلت مشكلة: "+String(e&&e.message?e.message:e)) }catch(x){} });
-    }
-  }catch(e){ await info("الاستعادة ما تمتش","حصلت مشكلة: "+String(e&&e.message?e.message:e)); }
+    var __res=(__rp&&typeof __rp.then==="function")?await __rp:__rp;
+    /* بعد استعادة ناجحة: نشيل النسخة القديمة الكبيرة من localStorage (اللي في IDB بتفضل
+       ضمن قايمة النسخ المحدودة — هي طريق الرجوع لو الاستعادة كانت غلط) */
+    try{ localStorage.removeItem(SNAP) }catch(e){}
+    await restoreLocalOnlyNotice(__res);
+  }catch(e){
+    await info("الاستعادة ما تمتش","حصلت مشكلة: "+String(e&&e.message?e.message:e));
+  }finally{
+    if(__held){ try{ window.__vetoraMode.release() }catch(e){} }
+  }
 }
 
 

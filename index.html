@@ -7,16 +7,37 @@
   /* the device runs in employee mode. Owner mode is a session held in memory only:
      it ends on exit, on idle, and on any reload. Nothing about it is stored. */
   var M="employee", T=null, IDLE=1200000;
+  /* v196: a restore runs for minutes with no input at all, so the idle timer used to be able to
+     fire in the middle of one and leave the owner with a restore that failed for no visible
+     reason. A hold pauses the timer without changing the duration; the cap keeps a stuck hold
+     from leaving owner mode open forever, and when the cap trips it is announced, never silent. */
+  var HOLD=0, HOLDT=null, HOLD_CAP=600000;
   function ms(){try{var v=Number(localStorage.getItem("vetora_owner_idle_ms")||0);return v>0?v:IDLE}catch(e){return IDLE}}
   function nudge(why){try{if(why==="idle")window.__vetoraIdleLockAt=Date.now()}catch(e){};try{window.dispatchEvent(new CustomEvent("vetora-staff-changed"))}catch(e){}}
-  function kick(){try{clearTimeout(T)}catch(e){};T=null;if(M!=="owner")return;T=setTimeout(function(){lock("idle")},ms())}
+  function kick(){try{clearTimeout(T)}catch(e){};T=null;if(M!=="owner")return;if(HOLD>0)return;T=setTimeout(function(){lock("idle")},ms())}
+  function hold(why){
+    HOLD++;
+    try{clearTimeout(T)}catch(e){};T=null;
+    try{ if(HOLDT) clearTimeout(HOLDT) }catch(e){}
+    HOLDT=setTimeout(function(){
+      HOLD=0; HOLDT=null;
+      try{ window.dispatchEvent(new CustomEvent("vetora-hold-capped",{detail:{why:String(why||"")}})) }catch(e){}
+      try{ if(M==="owner") kick() }catch(e){}
+    },HOLD_CAP);
+    return HOLD;
+  }
+  function release(){
+    HOLD=Math.max(0,HOLD-1);
+    if(HOLD===0){ try{ if(HOLDT) clearTimeout(HOLDT) }catch(e){}; HOLDT=null; kick() }
+    return HOLD;
+  }
   function act(){if(M==="owner")kick()}
   function lock(why){if(M!=="owner")return;M="employee";try{clearTimeout(T)}catch(e){};T=null;
     try{window.dispatchEvent(new CustomEvent("vetora-mode-changed",{detail:{mode:"employee",why:why||"exit"}}))}catch(e){};nudge(why||"exit")}
   function unlock(){M="owner";kick();
     try{window.dispatchEvent(new CustomEvent("vetora-mode-changed",{detail:{mode:"owner",why:"unlock"}}))}catch(e){};nudge()}
   try{["click","keydown","touchstart","mousemove","scroll"].forEach(function(ev){document.addEventListener(ev,act,true)})}catch(e){}
-  return {get:function(){return M},isOwner:function(){return M==="owner"},unlock:unlock,lock:lock,idleMs:ms};
+  return {get:function(){return M},isOwner:function(){return M==="owner"},unlock:unlock,lock:lock,idleMs:ms,hold:hold,release:release,holding:function(){return HOLD}};
 })();</script><script>window.__vetoraCaps=(function(){
   /* one capability table: who may do what. Labels, buttons and console calls all ask this. */
   /* أربع قيم: مالك، موظف (الكود القديم)، دكتور، مساعد.
@@ -24144,13 +24165,22 @@ function yb() {
                 try {
                   sessionStorage.setItem("vetora_restore_ok", "1");
                 } catch (__e) {}
-                var __offRestore = (typeof navigator !== "undefined" && navigator.onLine === false);
+                /* v196: the restore itself says whether it landed locally only, and why. Asking
+                   navigator.onLine said "the cloud took it" on a machine whose server was down. */
+                var __cdR = !!(Ne && Ne.__restoreCloudDown);
+                var __offRestore = __cdR || !!(Ne && Ne.__restoredLocallyOnly);
                 try {
-                  if (__offRestore) sessionStorage.setItem("vetora_restore_local_only", "1");
+                  if (__offRestore) sessionStorage.setItem("vetora_restore_local_only", JSON.stringify({
+                    kind: __cdR ? "cloud-down" : "offline",
+                    why: __cdR && Ne.__restoreCloudDown ? String(Ne.__restoreCloudDown.why || "").slice(0, 120) : "",
+                    status: __cdR && Ne.__restoreCloudDown ? Number(Ne.__restoreCloudDown.status || 0) : 0
+                  }));
                 } catch (__e) {}
                 Be(
                   __offRestore
-                    ? "تمت الاستعادة على الجهاز ده بالكامل — النت مش موجود دلوقتي، وأول ما يرجع هتطلع للسحابة لوحدها. الصفحة هتتحدّث دلوقتي"
+                    ? (__cdR
+                        ? "تمت الاستعادة على الجهاز ده بس — السيرفر ما ردّش" + (Ne.__restoreCloudDown && Ne.__restoreCloudDown.status ? (" (status " + Ne.__restoreCloudDown.status + ")") : "") + ". السحابة هتلحق لوحدها لما ترجع، وما تعملش استعادة لنفس الملف على جهاز تاني قبل كده"
+                        : "تمت الاستعادة على الجهاز ده بالكامل — النت مش موجود دلوقتي، وأول ما يرجع هتطلع للسحابة لوحدها. ما تعملش استعادة لنفس الملف على جهاز تاني قبل كده")
                     : "تمت الاستعادة بالكامل — اللي مش في الملف اتشال من السحابة. الصفحة هتتحدّث دلوقتي",
                   "success",
                 );

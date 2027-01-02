@@ -4075,6 +4075,7 @@
   // backup reads as "deleted here", and then push the file as it is.
   function replaceAll(payload) {
     return serial(async function () {
+      try {
       /* when the backup file was made, if the file says so. A restore must be judged against
          the moment the BACKUP was taken, not against the moment the owner queued the restore:
          a sale another device recorded between those two moments is work the card promises to
@@ -4141,8 +4142,9 @@
         }
         __seal.c[sc] = smap;
       }
+      /* v196: the flag follows the restore itself (cleared in the finally around this body),
+         not a fixed 20 seconds that ran out mid-write on a slow restore. */
       restoring = true;
-      setTimeout(function () { restoring = false; }, 20000);
       var next = {};
       /* قسم مش موجود في الملف: القسم اللي على الجهاز يفضل زي ما هو — الاستعادة بملف قديم
          ما تمسحش حاجة موجودة، بتنقّص بس. (قبل كده كان بيتحوّل لقائمة فاضية = مسح صامت) */
@@ -4157,7 +4159,23 @@
         else if (__before && __before[OBJS[j]] && typeof __before[OBJS[j]] === 'object') next[OBJS[j]] = __before[OBJS[j]];
         else next[OBJS[j]] = null;
       }
-      var row = __offlineRestore ? null : await fetchRemote();
+      /* v196: the read failing is not a reason to abandon the restore. A device that thinks it
+         is online but cannot reach the server used to lose the whole restore here, before a byte
+         was written. The file is the device's truth now, and the cloud replace is owed
+         (meta.pendingReplace) - and that owed replace asks before overwriting work another device
+         recorded after the backup (the pendingReplace guard in the merge). What changes is only
+         how loudly we say it, and the record of WHY it went local. */
+      var row = null, __cloudDown = false, __cloudWhy = '', __cloudStatus = 0;
+      if (!__offlineRestore) {
+        try { row = await fetchRemote() }
+        catch (eC) {
+          __cloudDown = true;
+          __cloudWhy = String((eC && eC.message) || eC);
+          var __mSt = /read\s+(\d{3})/.exec(__cloudWhy);
+          if (__mSt) __cloudStatus = Number(__mSt[1]);
+          __offlineRestore = true;
+        }
+      }
       /* a restore must not throw away the backups this device already holds: the copy taken
        * just before a restore is the only way back from the wrong file, so the list is a
        * union (this device's newest first, then the file's, then the cloud's), capped at 8 */
@@ -4242,8 +4260,41 @@
         } catch (e0) {}
       })();
       // write locally first: if the push fails the device still shows the restored data
-      for (var k = 0; k < ARRAYS.length; k++) writeJSON(LS[ARRAYS[k]], next[ARRAYS[k]]);
-      for (var m = 0; m < OBJS.length; m++) writeJSON(LS[OBJS[m]], next[OBJS[m]]);
+      var __wErr = null;
+      try {
+        for (var k = 0; k < ARRAYS.length; k++) writeJSON(LS[ARRAYS[k]], next[ARRAYS[k]]);
+        for (var m = 0; m < OBJS.length; m++) writeJSON(LS[OBJS[m]], next[OBJS[m]]);
+      } catch (eW) { __wErr = eW }
+      if (__wErr) {
+        /* a restore that wrote half the file is worse than one that refused: put the device back
+           the way it was before the first byte, then say it out loud. The pre-restore safety
+           snapshot is not touched, so there is a second way back if the rollback itself fails. */
+        var __rolled = false;
+        try {
+          if (__before) {
+            for (var rk = 0; rk < ARRAYS.length; rk++) {
+              var rv = __before[ARRAYS[rk]];
+              writeJSON(LS[ARRAYS[rk]], Array.isArray(rv) ? rv : []);
+            }
+            for (var rm = 0; rm < OBJS.length; rm++) {
+              var ro = __before[OBJS[rm]];
+              writeJSON(LS[OBJS[rm]], (ro && typeof ro === 'object' && !Array.isArray(ro)) ? ro : null);
+            }
+            __rolled = true;
+          }
+        } catch (eR) { __rolled = false }
+        restoring = false;
+        meta.dirty = true;
+        try { saveMeta() } catch (eS) {}
+        var __wMsg = __rolled
+          ? 'الاستعادة ما تمتش: التخزين رفض جزء من الكتابة، ورجّعت الجهاز لحالته اللي قبلها — بياناتك القديمة زي ما كانت. نزّل نسخة احتياطية وجرّب تاني.'
+          : 'الاستعادة ما تمتش: التخزين رفض جزء من الكتابة، ومعرفناش نرجّع الحالة القديمة كلها. نسخة الأمان اللي اتاخدت قبل الاستعادة موجودة في «النسخ التلقائية» — ارجعها من هناك.';
+        setLastError(__wMsg);
+        try { setState('error') } catch (eT) {}
+        var __wFull = new Error(__wMsg + ' (' + String((__wErr && __wErr.message) || __wErr).slice(0, 80) + ')');
+        __wFull.restorePartial = true;
+        throw __wFull;
+      }
       if (__offlineRestore) {
         /* no connection: the file is the device's truth now, and the first sync after the
          * connection returns carries it to the cloud because the base equals the file */
@@ -4253,12 +4304,25 @@
         /* the file is the device's truth, not the cloud's: mark the push that is owed so the
            next sync writes it as a whole replace instead of merging it with what the cloud
            still holds (which brought every restored-away row straight back) */
-        meta.pendingReplace = { at: Date.now(), backupAt: __backupAt || null, src: __isWipePayload ? 'wipe' : 'restore' };
-        lastError = '';
+        meta.pendingReplace = { at: Date.now(), backupAt: __backupAt || null, src: __isWipePayload ? 'wipe' : 'restore', why: __cloudDown ? 'cloud-down' : 'offline' };
+        /* the record says which it was: no connection at all, or a server that did not answer.
+           The recovery is the same, the trust is not - so it is written down, not guessed later */
+        meta.restoreLocal = {
+          at: Date.now(),
+          kind: __cloudDown ? 'cloud-down' : 'offline',
+          why: __cloudDown ? __cloudWhy : '',
+          status: __cloudStatus || 0,
+          backupAt: __backupAt || null,
+          src: __isWipePayload ? 'wipe' : 'restore'
+        };
+        lastError = __cloudDown
+          ? 'الاستعادة اتعملت على الجهاز ده بس: السيرفر ما ردّش (' + (__cloudStatus ? ('status ' + __cloudStatus) : __cloudWhy.slice(0, 60)) + ') — السحابة هتلحق بعدين'
+          : '';
         saveMeta();
         setState('pending');
         restoring = false;
         next.__restoredLocallyOnly = true;
+        next.__restoreCloudDown = __cloudDown ? { why: __cloudWhy, status: __cloudStatus } : null;
         return next;
       }
       /* the same guard online. A restore replaces the whole row, so anything another device
@@ -4330,6 +4394,7 @@
       saveMeta();
       setState('live');
       return next;
+      } finally { restoring = false }
     });
   }
 
@@ -4800,6 +4865,8 @@
     rawFetch: origFetch,
     /* نفس مكالمة المزامنة الحقيقية، قراءة واحدة، من غير توكن في النتيجة */
     syncProbe: syncProbe,
+    /* عشان شريط فشل (زي قفل رجع شغال وسط استعادة) يوصل لحالة الخطأ اللي التطبيق بيعرضها */
+    setLastError: setLastError,
     /* الرابط والمفتاح المحلولين للسحابة (المحفوظ وإلا الافتراضي) — مصدر واحد لكل الوحدات */
     cloud: cloudCfg,
     storage: storageReport,
