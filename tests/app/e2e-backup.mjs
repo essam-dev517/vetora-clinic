@@ -28,13 +28,36 @@ const server = http.createServer((req, res) => {
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const APP_URL = 'http://127.0.0.1:' + server.address().port + '/index.html';
 
+/* سحابة وهمية بترد على /rest/v1/ و/auth/v1/. من غيرها الاستعادة بترفض قبل أي كتابة:
+   replaceAll بيقرا من السحابة الأول (offline.js:4116) ولو الطلب رمی بيرفض الاستعادة كلها. */
+const cloudRows = new Map();
+const cloud = http.createServer((req, res) => {
+  const u = (req.url || '/');
+  if (u.indexOf('/rest/v1/') !== 0 && u.indexOf('/auth/v1/') !== 0) { res.statusCode = 404; return res.end('nf') }
+  let body = '';
+  req.on('data', (c) => { body += c });
+  req.on('end', () => {
+    res.setHeader('Content-Type', 'application/json');
+    if (req.method === 'GET') {
+      const id = (u.match(/id=eq\.([^&]+)/) || [])[1];
+      const rows = id ? (cloudRows.has(decodeURIComponent(id)) ? [cloudRows.get(decodeURIComponent(id))] : []) : [...cloudRows.values()];
+      return res.end(JSON.stringify(rows));
+    }
+    try { const row = JSON.parse(body || '{}'); if (row && row.id) cloudRows.set(String(row.id), row) } catch (e) {}
+    res.statusCode = 201;
+    res.end('{}');
+  });
+});
+await new Promise((r) => cloud.listen(0, '127.0.0.1', r));
+const CLOUD_URL = 'http://127.0.0.1:' + cloud.address().port;
+
 const data = buildBig();
 const br = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox'], defaultViewport: { width: 1450, height: 1200 } });
 const p = await br.newPage();
 const errs = []; p.on('pageerror', (e) => errs.push(String(e).slice(0, 180)));
 p.on('dialog', async (d) => { try { await d.accept(d.type() === 'prompt' ? '482193' : undefined) } catch (e) {} });
 /* مرة واحدة في التاب: بعد كده الحالة اللي التطبيق بناها هي اللي تفضل عبر الـreload */
-await seedLocalStorage(p, data, { once: true });
+await seedLocalStorage(p, data, { once: true, onceKey: 'qa_bk_seeded' });
 /* مين بيكتب على مفاتيح الأنواع؟ بنسجّل كل كتابة مع الـstack بتاعها في sessionStorage
    عشان تفضل موجودة بعد الـreload — ده اللي بيقول أي كتابة غيّرت الرقم. */
 await p.evaluateOnNewDocument(() => {
@@ -134,6 +157,12 @@ try {
   await p.goto(APP_URL, { waitUntil: 'domcontentloaded', timeout: 45000 });
   await fixtureCheck(p, R, 'e2e-backup');
   await sleep(9000);
+  /* الـfixture بيحط سحابة على 8791 ومحدش بيرد عليها — بنوجّهها للسحابة الوهمية بتاعتنا
+     ونعمل reload عشان التطبيق يقلع بيها. من غير الخطوة دي الاستعادة بترفض قبل أي كتابة. */
+  R.steps.cloudUrl = CLOUD_URL;
+  await evalRetry((u) => { localStorage.setItem('vetora_cloud_cfg_v5', JSON.stringify({ url: u, anonKey: 'k', key: 'k', enabled: true })); return true }, CLOUD_URL);
+  await p.reload({ waitUntil: 'domcontentloaded', timeout: 45000 });
+  await sleep(9000);
   /* سؤال ترحيل الزيارات القديمة: بيظهر لصاحب العيادة بعد فتح وضع المالك. هنا بنقول «مش دلوقتي»
      عشان منزوّدش فواتير في نص اختبار النسخة الاحتياطية (الأرقام تفضل زي ما اتزرعت بالظبط). */
   const migDlg = await (async () => {
@@ -213,6 +242,14 @@ try {
       localStorage.setItem('vetora_sales_v5', JSON.stringify(s));
     });
     const broken = await counts();
+    /* نلف replaceAll (بعد ما offline.js حمّل) عشان نعرف اتنادى ولا لأ ورجّع/رمى إيه */
+    R.steps.wrapRp = await evalRetry(() => { try { const off = window.__vetoraOffline; if (!off || typeof off.replaceAll !== 'function') return 'missing'; if (off.__wrapped) return 'already';
+      const orig = off.replaceAll; off.replaceAll = function (pl) { const t0 = Date.now(); window.__rp = { called: true, keys: Object.keys(pl || {}).length };
+        try { const r = orig.call(this, pl);
+          if (r && typeof r.then === 'function') return r.then(function (v) { window.__rp.ok = true; window.__rp.ms = Date.now() - t0; window.__rp.val = String(JSON.stringify(v)).slice(0, 200); return v }, function (e) { window.__rp.ok = false; window.__rp.ms = Date.now() - t0; window.__rp.err = String((e && e.name) || 'Error') + ': ' + String((e && e.message) || e); window.__rp.stack = String((e && e.stack) || '').split('\n').slice(0, 3).join(' | '); throw e });
+          window.__rp.ok = true; window.__rp.sync = true; return r;
+        } catch (e) { window.__rp.ok = false; window.__rp.err = String((e && e.message) || e); throw e } };
+      off.__wrapped = 1; return 'wrapped' } catch (e) { return 'err:' + e } });
     /* استعادة من الملف */
     const input = await p.$('input[type="file"]');
     let uploaded = false;
@@ -281,6 +318,7 @@ try {
     }));
     await sleep(3000);
     const restored = await counts();
+    R.steps.rpFirst = await evalRetry(() => window.__rp || null);
     R.steps.speciesAfterFirstRestore = await evalRetry(() => ({ n: (JSON.parse(localStorage.getItem('vetora_pet_species_v1') || '[]')).length, len: (localStorage.getItem('vetora_pet_species_v1') || '').length, first: (JSON.parse(localStorage.getItem('vetora_pet_species_v1') || '[]')).slice(0, 2).map((x) => x && (x.species || x.id)) }));
     check('٢. الاستعادة رجّعت البيانات اللي اتمسحت (عملاء وفواتير)',
       uploaded && restored.clients === before.clients && restored.sales === before.sales,
@@ -377,5 +415,6 @@ try {
 
 console.log(JSON.stringify({ pass: R.pass, checks: R.checks, steps: R.steps, errors: errs.slice(0, 3) }));
 await br.close();
+try { cloud.close() } catch (e) {}
 server.close();
 process.exit(R.pass ? 0 : 1);

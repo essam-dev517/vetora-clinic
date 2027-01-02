@@ -333,8 +333,10 @@ export const KEYS = {
    لكل حيوان) — فالاختبار يقرا رقم المزرعة بدل رقم التطبيق. */
 export function seedLocalStorage(page, data, opts) {
   const once = !!(opts && opts.once);
-  return page.evaluateOnNewDocument((d, K, once) => {
-    try { if (once && localStorage.getItem('__vt_seeded_once') === '1') return; } catch (e) {}
+  const onceKey = (opts && opts.onceKey) || 'qa_big_seeded';
+  return page.evaluateOnNewDocument((d, K, once, onceKey) => {
+    /* نفس شكل الحارس الموجود في الهارنس (subscriptions.mjs / support.mjs): علامة في sessionStorage */
+    try { if (once && sessionStorage.getItem(onceKey) === '1') return; } catch (e) {}
     /* كل مرة المزارع بيشتغل بيسجّل نفسه: أي جيل صفحة، وكام صف أنواع بيكتب.
        (بيشتغل قبل أي سكربت تطبيق في كل تحميل، فالكتابة دي مش بتظهر في هوك الكتابة
        اللي بيتسجل بعديه — عشان كده بنسجّلها من جوه المزارع نفسه.) */
@@ -361,6 +363,6 @@ export function seedLocalStorage(page, data, opts) {
     set(K.CLINIC_PROFILE, d.clinicProfile); set(K.HOMEVISITS, d.homeVisits);
     set(K.MOVEMENTS, d.movements); set(K.STOCK, d.stockCounts);
     set('vetora_pet_species_v1', d.petSpecies);
-    try { if (once) localStorage.setItem('__vt_seeded_once', '1') } catch (e) {}
-  }, data, KEYS, once);
+    try { if (once) sessionStorage.setItem(onceKey, '1') } catch (e) {}
+  }, data, KEYS, once, onceKey);
 }
