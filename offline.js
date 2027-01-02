@@ -208,7 +208,7 @@
       meta.dirty = true;
       try { saveMeta(); } catch (e) {}
       try { setState('error'); } catch (e) {}
-      try { window.dispatchEvent(new CustomEvent('vetora-storage-error', { detail: { keys: keys || [], where: where || '' } })); } catch (e) {}
+      try { window.dispatchEvent(new CustomEvent('vetora-storage-error', { detail: { keys: keys || [], where: where || '', msg: lastError } })); } catch (e) {}
     } catch (e) {}
   }
   /* v196: مساحة الجهاز — بتتقاس مرة واحدة بمفتاح مؤقت بيتشال، وبتتكاش في الذاكرة وفي meta */

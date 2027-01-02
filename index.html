@@ -22415,7 +22415,8 @@ const pb = {
       /* a restore owns the device store until the page reloads: a screen that was open
          before it would otherwise write its old rows back over the restored file */
       try {
-        if (window.__vetoraRestoreHold && Date.now() < window.__vetoraRestoreHold) return;
+        /* استعادة شغالة = مفيش كتابة عن قصد، وده كمان «مش محفوظ» من ناحية الشاشة */
+        if (window.__vetoraRestoreHold && Date.now() < window.__vetoraRestoreHold) return false;
       } catch (__e) {}
       if (t === "vetora_audit_log_v5" && Array.isArray(e) && e.length > 2000) {
         try {
@@ -22462,6 +22463,7 @@ const pb = {
             window.__vetoraOffline.publishRoster();
           }
         } catch (__e) {}
+        return true;
       } catch (r) {
         console.error("Storage save error:", r);
         /* v197: فشل حفظ الشاشة ما يبقاش سطر في الكونسول بس — بيمشي على نفس مسار أي فشل كتابة:
@@ -22514,7 +22516,28 @@ const pb = {
           if (__a.length > 2000) __a = __a.slice(0, 2000);
           (window.__vetoraOffline && window.__vetoraOffline.screenSet ? window.__vetoraOffline.screenSet(__A, JSON.stringify(__a)) : localStorage.setItem(__A, JSON.stringify(__a)));
         } catch (__e) {}
+        return false;
       }
+    },
+    /* v198: أي شاشة بتأكّد للمستخدم إن الحفظ تم لازم تسأل الدالة دي الأول.
+       بترجّع true بس لو الكتابة نزلت فعلًا على الجهاز. */
+    savedNow: (t, e) => {
+      try {
+        return ae.save(t, e) === true;
+      } catch (x) {
+        return false;
+      }
+    },
+    /* نفس كلام رسالة الفشل المسمّاة اللي بيتولّدها مسار الكتابة، مش كلام عام */
+    failText: () => {
+      try {
+        var m =
+          window.__vetoraOffline &&
+          window.__vetoraOffline.lastError &&
+          window.__vetoraOffline.lastError();
+        if (m) return m;
+      } catch (x) {}
+      return "التخزين رفض يحفظ البيانات — اللي على الشاشة مش محفوظ على الجهاز";
     },
   },
   Cu = (t) => {
@@ -30842,17 +30865,22 @@ function _b({
           return;
         }
       }
-      e((prev) =>
-        (prev || []).map((c2) =>
-          c2 && c2.id === T.id ? { ...c2, name: nm, phone: ph } : c2,
-        ),
+      const __edNext = (t || []).map((c2) =>
+        c2 && c2.id === T.id ? { ...c2, name: nm, phone: ph } : c2,
       );
+      const __edOk = ae.savedNow(de.CLIENTS, __edNext);
+      e(() => __edNext);
       setEdC(!1);
+      if (!__edOk) {
+        a(ae.failText(), "error");
+        return;
+      }
       i("تعديل بيانات عميل", nm, `الهاتف: ${ph || "—"}`, "info");
       a("تم تعديل بيانات العميل — نفس الملف وكل الزيارات زي ما هي");
     },
     H = (P) => {
       if ((P.preventDefault(), !y.name.trim() || !y.petName.trim())) return;
+      let __addNext, __addOk;
       const __ph = String(y.phone || "").replace(/[^0-9]/g, "");
       if (__ph) {
         const __dup = (t || []).filter(
@@ -30881,7 +30909,9 @@ function _b({
           ],
           visits: [],
         };
-      (e((V) => [B, ...V]),
+      (__addNext = [B, ...(Array.isArray(t) ? t : [])],
+        __addOk = ae.savedNow(de.CLIENTS, __addNext),
+        e(() => __addNext),
         h(C),
         x((V) => ({ ...V, petName: y.petName.trim() })),
         b({
@@ -30899,7 +30929,9 @@ function _b({
           `الحيوان: ${B.pets[0].name} (${B.pets[0].type})`,
           "info",
         ),
-        a("تم تسجيل العميل وملف الحيوان بنجاح"));
+        __addOk
+          ? a("تم تسجيل العميل وملف الحيوان بنجاح")
+          : a(ae.failText(), "error"));
     },
     ne = (P) => {
       var L, M;

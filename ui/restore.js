@@ -870,19 +870,24 @@ function mountSnapButton(){
   document.body.appendChild(b);
   setInterval(function(){try{b.style.display=document.body.innerText.indexOf("المزامنة السحابية للأجهزة والأمان")>=0?"block":"none"}catch(e){}},700);
 }
-function storageBanner(){
-  if(document.getElementById("vt-storage-banner"))return;
+function storageBanner(msg){
+  var have=document.getElementById("vt-storage-banner");
+  if(have){
+    /* v198: لو الشريط ظهر قبل كده بكلام عام، الرسالة المسمّاة بتحل مكانه */
+    try{ var sp=have.querySelector("span"); if(msg&&sp) sp.textContent=String(msg) }catch(e){}
+    return;
+  }
   var b=document.createElement("div");
   b.id="vt-storage-banner";b.setAttribute("dir","rtl");
   b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:100006;background:#7f1d1d;color:#fff;font:800 12px system-ui;text-align:center;padding:8px 12px;display:flex;align-items:center;justify-content:center;gap:10px";
-  var t=document.createElement("span");t.textContent="التخزين المحلي مليان، البيانات مش بتتحفظ على الجهاز ده";
+  var t=document.createElement("span");t.textContent=msg?String(msg):"التخزين المحلي مليان، البيانات مش بتتحفظ على الجهاز ده";
   var x=document.createElement("button");x.textContent="×";
   x.style.cssText="background:#fff;color:#7f1d1d;border:0;border-radius:8px;padding:2px 8px;font:800 12px system-ui;cursor:pointer";
   x.onclick=function(){if(b.parentNode)b.parentNode.removeChild(b)};
   b.appendChild(t);b.appendChild(x);
   document.body.appendChild(b);
 }
-try{window.addEventListener("vetora-storage-error",function(){try{storageBanner()}catch(e){}})}catch(e){}
+try{window.addEventListener("vetora-storage-error",function(ev){try{storageBanner(ev&&ev.detail&&ev.detail.msg)}catch(e){}})}catch(e){}
 
 function visitMigDone(){try{return !!localStorage.getItem("vetora_visit_invoice_mig_v1")}catch(e){return false}}
 function visitMigDeclined(){try{return !!localStorage.getItem("vetora_visit_invoice_mig_declined_v1")}catch(e){return false}}
