@@ -146,6 +146,17 @@ const evalRetry = async (fn, arg) => {
   }
   throw new Error('page never settled after retries');
 };
+/* وضع المالك بيتقفل بالسكون (افتراضي ٢٠ دقيقة، وبيتصفّر بأي ضغطة). السويت بتاخد دقايق،
+   فلازم نتأكد إنه مفتوح قبل الاستعادة وقبل التأكيد — وإلا الاستعادة بترجع عند بوابة الصلاحية. */
+const ensureOwner = async () => {
+  const isOwner = () => evalRetry(() => { try { return !!(window.__vetoraMode && window.__vetoraMode.isOwner()) } catch (e) { return false } });
+  if (await isOwner()) return true;
+  await evalRetry(() => { const b = [...document.querySelectorAll('button')].find((x) => /افتح بكلمة المرور/.test(x.innerText || '')); if (b) b.click() });
+  await sleep(1300);
+  await evalRetry(() => { const i = document.getElementById('vm-pin-in'); if (!i) return; const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; set.call(i, '482193'); i.dispatchEvent(new Event('input', { bubbles: true })); const g = document.getElementById('vm-pin-go'); if (g) g.click() });
+  await sleep(2200);
+  return isOwner();
+};
 const counts = () => evalRetry(() => ({
   clients: (JSON.parse(localStorage.getItem('vetora_clients_v5') || '[]')).length,
   sales: (JSON.parse(localStorage.getItem('vetora_sales_v5') || '[]')).length,
@@ -251,6 +262,7 @@ try {
         } catch (e) { window.__rp.ok = false; window.__rp.err = String((e && e.message) || e); throw e } };
       off.__wrapped = 1; return 'wrapped' } catch (e) { return 'err:' + e } });
     /* استعادة من الملف */
+    R.steps.ownerBeforeRestore = await ensureOwner();
     const input = await p.$('input[type="file"]');
     let uploaded = false;
     if (input) { await input.uploadFile(file); uploaded = true }
@@ -294,6 +306,7 @@ try {
     let step3 = null;
     for (let k = 0; k < 8 && !step3; k++) {
       await sleep(1200);
+      await ensureOwner();
       step3 = await pressAny(['ابدأ الاستعادة', 'رجّع الملف ده وأنا فاهم إن اللي بعده هيضيع', 'رجّع الملف ده وأنا فاهم إن التعديلات هترجع لإصدار أقدم']);
     }
     R.steps.restore.push({ step: 'confirm', clicked: step3 });
@@ -357,6 +370,7 @@ try {
       hasFile: !!document.querySelector('input[type="file"]'),
       btns: [...document.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().width > 2).map((b) => (b.innerText || '').trim().replace(/\s+/g, ' ').slice(0, 22)).filter(Boolean).slice(0, 12),
     }));
+    R.steps.ownerBeforeOld = await ensureOwner();
     const input2 = settingsOpen ? await p.$('input[type="file"]') : null;
     if (input2) await input2.uploadFile(oldFile);
     await sleep(2500);
@@ -384,6 +398,7 @@ try {
     let s3 = null;
     for (let k = 0; k < 8 && !s3; k++) {
       await sleep(1200);
+      await ensureOwner();
       s3 = await pressAny2(['ابدأ الاستعادة', 'رجّع الملف ده وأنا فاهم إن اللي بعده هيضيع', 'رجّع الملف ده وأنا فاهم إن التعديلات هترجع لإصدار أقدم']);
     }
     try { await p.reload({ waitUntil: 'domcontentloaded', timeout: 45000 }); } catch (e) {}
