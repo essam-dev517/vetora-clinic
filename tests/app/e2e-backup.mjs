@@ -310,6 +310,15 @@ try {
       step3 = await pressAny(['ابدأ الاستعادة', 'رجّع الملف ده وأنا فاهم إن اللي بعده هيضيع', 'رجّع الملف ده وأنا فاهم إن التعديلات هترجع لإصدار أقدم']);
     }
     R.steps.restore.push({ step: 'confirm', clicked: step3 });
+    /* v196: حارس الشغل غير المرفوع — الفيكستشر بيزرع بيانات من غير مزامنة، فالاستعادة بتسأل قبل ما
+       تنفّذ. لو ظهر لازم نتأكد إنه ظهر فعلًا ونضغطه (زي ما المالك بيعمل)؛ ولو الجهاز نضيف بيتخطى. */
+    await sleep(1500);
+    const guardSeen1 = await evalRetry(() => (document.body.innerText || '').indexOf('لسه ما اترفعش للسحابة') >= 0);
+    let guardClick1 = null;
+    if (guardSeen1) guardClick1 = await pressAny(['كمّل الاستعادة وأنا فاهم إن الشغل ده هيتشال']);
+    R.steps.restore.push({ step: 'unsynced-guard', seen: !!guardSeen1, clicked: guardClick1 });
+    check('حارس الشغل غير المرفوع: ظهر واتأكد قبل التنفيذ (أو الجهاز نضيف فما ظهرش)', !guardSeen1 || !!guardClick1, { seen: !!guardSeen1, clicked: guardClick1 });
+    await sleep(2500);
     /* الاستعادة بتحفظ وبتعمل reload — بنستنى ونقرا أكتر من مرة */
     await sleep(4000);
     R.steps.midRestore = await counts();
@@ -401,6 +410,13 @@ try {
       await ensureOwner();
       s3 = await pressAny2(['ابدأ الاستعادة', 'رجّع الملف ده وأنا فاهم إن اللي بعده هيضيع', 'رجّع الملف ده وأنا فاهم إن التعديلات هترجع لإصدار أقدم']);
     }
+    await sleep(1500);
+    const guardSeen2 = await evalRetry(() => (document.body.innerText || '').indexOf('لسه ما اترفعش للسحابة') >= 0);
+    let guardClick2 = null;
+    if (guardSeen2) guardClick2 = await pressAny2(['كمّل الاستعادة وأنا فاهم إن الشغل ده هيتشال']);
+    R.steps.oldFileGuard = { seen: !!guardSeen2, clicked: guardClick2 };
+    check('حارس الشغل غير المرفوع (الملف القديم): ظهر واتأكد (أو ما ظهرش)', !guardSeen2 || !!guardClick2, { seen: !!guardSeen2, clicked: guardClick2 });
+    await sleep(2000);
     try { await p.reload({ waitUntil: 'domcontentloaded', timeout: 45000 }); } catch (e) {}
     await settle(13000);
     R.steps.speciesAfterFinalReload = await evalRetry(() => ({ n: (JSON.parse(localStorage.getItem('vetora_pet_species_v1') || '[]')).length, len: (localStorage.getItem('vetora_pet_species_v1') || '').length }));
