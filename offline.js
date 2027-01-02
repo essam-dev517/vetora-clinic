@@ -4106,6 +4106,31 @@
     }
   }
 
+  /* v197: قبل أي استعادة، الجهاز يقول بصراحة إذا كان شايل شغل السحابة ما أكدتهوش.
+     الرقم تقريبي ومقصود: صفوف محلية مش موجودة في الأساس (جديدة أو متغيرة). */
+  function unsynced() {
+    var out = { dirty: !!(meta && meta.dirty), rows: 0, at: (meta && meta.lastSync) || null, state: state };
+    try {
+      if (!out.dirty) return out;
+      var base = (meta && meta.base && meta.base.a) || {};
+      var seen = 0;
+      for (var i = 0; i < ARRAYS.length && seen < 5000; i++) {
+        var c = ARRAYS[i], arr = [];
+        try { arr = readJSON(LS[c], []) || [] } catch (e) { arr = [] }
+        if (!Array.isArray(arr)) continue;
+        var b = base[c] || {};
+        for (var j = 0; j < arr.length; j++) {
+          var it = arr[j];
+          if (!it || it.id == null) continue;
+          seen++;
+          if (b[it.id] !== hash(it)) out.rows++;
+          if (out.rows > 999) return out;
+        }
+      }
+    } catch (e) {}
+    return out;
+  }
+
   /* ---------- full replace (backup restore) ---------- */
   // Restoring a backup must end up as EXACTLY the file, not a merge with what the
   // cloud already has. The merge itself is untouched: we only hand it a base that
@@ -5054,6 +5079,7 @@
     auditAppend: auditAppend,
     token: token,
     syncNow: syncNow,
+    unsynced: unsynced,
     merge: merge,
     conflicts: function () { return conflictsRead(); },
     conflictsClear: function () { __conflictBatch = []; try { writeJSON(CONFLICTS_KEY, []) } catch (e) {} return true; },

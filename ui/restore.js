@@ -1632,6 +1632,26 @@ async function flow(file,doRestore){
     if(s3.value!=="go")return;
   }
 
+  /* شغل على الجهاز لسه ما اترفعش للسحابة: الاستعادة هتبدّله. لازم يتقال بالنص قبل، مش يتستنتج
+     من كارت الخطر. الرجوع الوحيد هو نسخة الأمان اللي اتاخدت فوق شوية. */
+  try{
+    var __un = (window.__vetoraOffline && window.__vetoraOffline.unsynced) ? window.__vetoraOffline.unsynced() : null;
+    if (__un && __un.dirty) {
+      var __rows = Number(__un.rows || 0);
+      var __uw = await modal({
+        title:"في شغل على الجهاز ده لسه ما اترفعش للسحابة",
+        note:"الجهاز فيه تغييرات السحابة ما أكدتهاش" + (__rows ? (" (حوالي " + __rows + " صف)") : "") + ".\nالاستعادة بتستبدل بيانات الجهاز باللي في الملف، فالشغل ده هيتشال من الجهاز. الرجوع الوحيد ليه هو نسخة الأمان اللي اتاخدت دلوقتي — موجودة في «النسخ التلقائية».",
+        rows:[["شغل مش مرفوع", __rows ? (__rows + " صف") : "فيه تغييرات", "#fbbf24"],
+              ["نسخة الأمان","اتاخدت قبل الاستعادة — ترجعها من «النسخ التلقائية»","#34d399"]],
+        buttons:[{label:"إلغاء",value:"cancel"},{label:"زامن الأول",value:"sync",primary:true},{label:"كمّل الاستعادة وأنا فاهم إن الشغل ده هيتشال",value:"go",danger:true}]
+      });
+      if (__uw.value === "sync") {
+        try { if (window.__vetoraOffline.syncNow) await window.__vetoraOffline.syncNow("restore-prefetch") } catch(e) {}
+        var __after = (window.__vetoraOffline && window.__vetoraOffline.unsynced) ? window.__vetoraOffline.unsynced() : null;
+        if (__after && __after.dirty) { await info("لسه فيه شغل مش مرفوع","المزامنة ما كملتش — الشغل لسه على الجهاز. لو كمّلت الاستعادة، الشغل ده هيتبدّل."); return; }
+      } else if (__uw.value !== "go") { return; }
+    }
+  }catch(e){}
   try{
     var __rp=doRestore(data);
     var __res=(__rp&&typeof __rp.then==="function")?await __rp:__rp;
