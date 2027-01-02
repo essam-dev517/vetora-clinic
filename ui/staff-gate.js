@@ -1412,7 +1412,7 @@
       };
       var rd = rd2, wr = wr2, day = day2, hhmm = hhmm2, pinRec = pinRec2, toast = toast2, blocked = blocked2, reload = reload2, close = close2, show = show2, stopTab = stopTab2, attIn = attIn2, codeGate = codeGate2, verLabel = verLabel2, probeLines = probeLines2, deepLines = deepLines2, moneyAuditLines = moneyAuditLines2, shiftLines = shiftLines2, salvageLines = salvageLines2, salesLines = salesLines2, stLines = stLines2, auditStateNow = auditStateNow2, paintAuditResult = paintAuditResult2, watchAudit = watchAudit2, rearmAudit = rearmAudit2, __stNow = __stNow2, __stFetch = __stFetch2, syncTestLines = syncTestLines2, vitals = vitals2, cashGate = cashGate2, openOwner = openOwner2, pinDialog = pinDialog2, unlockPrompt = unlockPrompt2, chrome = chrome2, tick = tick2, selfHeal = selfHeal2, boot = boot2, diagPanel = diagPanel2;
       var S = window.__vetoraStaff, M = window.__vetoraMode, P = window.VetoraPin;
-      var APP_VER = "v194";
+      var APP_VER = "v195";
       if (!S || !M || !P) return;
       var ov = null;
       var __auditPainted = false, __auditTries = 0, __auditGen = 0, __auditSeen = null;
@@ -1457,43 +1457,44 @@
             key = String(cfg && cfg.key || "");
           } catch (e) {
           }
-          var url = base + "/rest/v1/";
-          var ss = null;
+          var pr = null, gateShown = false;
           try {
-            ss = JSON.parse(localStorage.getItem("vetora_auth_session_v1") || "null");
+            pr = off && off.syncProbe ? await off.syncProbe({ timeoutMs: 8e3 }) : null;
           } catch (e) {
+            pr = { session: "?", ms: 0, headerNames: [], name: "Error", message: String(e && e.message || e) };
           }
-          var tok = ss && (ss.access_token || "") || "";
-          var parts = tok ? String(tok).split(".").length : 0;
-          var expPast = null;
-          if (parts === 3) {
-            try {
-              var pl = String(tok).split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-              var o = JSON.parse(atob(pl));
-              if (o && o.exp) expPast = Date.now() / 1e3 > Number(o.exp);
-            } catch (e) {
-            }
-          }
-          var hdrA = { apikey: key, Accept: "application/json" };
-          if (tok) hdrA.authorization = "Bearer " + tok;
-          var hdrB = { apikey: key, Accept: "application/json" };
-          var A = await __stOne(url, hdrA, 5e3);
-          if (A.ok) {
-            lines.push('<div style="color:#86efac">اختبار المزامنة: نجح · status ' + A.status + " · " + A.ms + " مللي</div>");
-          } else if (A.status) {
-            lines.push('<div style="color:#fb7185">اختبار المزامنة: السيرفر رد بـ ' + A.status + " بعد " + A.ms + " مللي (الطلب وصل فعلًا)</div>");
-          } else if (A.ms < 10) {
-            lines.push('<div style="color:#fb7185">اختبار المزامنة: فشل قبل ما يوصل السيرفر (' + A.ms + " مللي) — المتصفح أو إضافة أمنية منعته، أو الاتصال اترفض فورًا</div>");
-            lines.push('<div style="color:#fbbf24">الخطأ: ' + A.name + " — " + String(A.message).slice(0, 140) + "</div>");
+          if (!pr) {
+            lines.push('<div style="color:#fb7185">اختبار المزامنة: النسخة دي مفيهاش مسبار المزامنة — البرنامج محتاج تحديث</div>');
+          } else if (pr.session === "missing") {
+            lines.push('<div style="color:#fbbf24">مفيش جلسة دخول — الاختبار ما اتبعتش</div>');
+          } else if (pr.session === "expired") {
+            lines.push('<div style="color:#fb7185">الجلسة خلصت — الاختبار ما اتبعتش</div>');
+            lines.push('<div style="color:#fbbf24">الخطأ: ' + String(pr.message || "").slice(0, 140) + "</div>");
+          } else if (pr.session === "not-owner") {
+            lines.push('<div style="color:#fbbf24">الجهاز مش مالك — المزامنة مش هتقرا بيانات العيادة من الجهاز ده (ده رد التطبيق نفسه، مش عطل شبكة)</div>');
+          } else if (pr.ok) {
+            lines.push('<div style="color:#86efac">اختبار المزامنة: نجح · status ' + pr.status + " · " + pr.ms + " مللي</div>");
+          } else if (pr.status) {
+            lines.push('<div style="color:#fb7185">اختبار المزامنة: السيرفر رد بـ ' + pr.status + " بعد " + pr.ms + " مللي (الطلب وصل فعلًا)</div>");
+          } else if (pr.name === "BackoffError") {
+            var gw = Math.max(0, Number(pr.gate && pr.gate.waitMs || 0));
+            var gs = gw > 0 ? Math.max(1, Math.ceil(gw / 1e3)) : Math.max(1, Math.round(Number(String(pr.message || "").replace(/[^0-9.]/g, "")) || 1));
+            gateShown = true;
+            lines.push('<div style="color:#fbbf24">البوابة مستنية ' + gs + " ث — الاختبار ما اتبعتش</div>");
+          } else if (pr.name === "TimeoutError") {
+            lines.push('<div style="color:#fb7185">اختبار المزامنة: مفيش رد بعد ' + pr.ms + " مللي — الطلب خرج وما رجعش</div>");
+          } else if (Number(pr.ms) < 50) {
+            lines.push('<div style="color:#fb7185">اختبار المزامنة: فشل قبل ما يوصل السيرفر (' + pr.ms + " مللي) — المتصفح أو إضافة أمنية منعته، أو الاتصال اترفض فورًا</div>");
+            lines.push('<div style="color:#fbbf24">الخطأ: ' + (pr.name || "Error") + " — " + String(pr.message || "").slice(0, 140) + "</div>");
           } else {
-            lines.push('<div style="color:#fb7185">اختبار المزامنة: الطلب خرج وما جاش رد بعد ' + A.ms + " مللي — ضاع في الشبكة أو السيرفر ما ردّش</div>");
-            lines.push('<div style="color:#fbbf24">الخطأ: ' + A.name + " — " + String(A.message).slice(0, 140) + "</div>");
+            lines.push('<div style="color:#fb7185">اختبار المزامنة: فشل بعد ' + pr.ms + " مللي — " + (pr.name || "Error") + "</div>");
+            lines.push('<div style="color:#fbbf24">الخطأ: ' + String(pr.message || "").slice(0, 140) + "</div>");
           }
-          lines.push('<div style="color:#9ec5ff">الجلسة: ' + (tok ? "موجودة" : "مفيش") + " · التوكن " + (parts === 3 ? "٣ أجزاء" : parts ? parts + " جزء" : "—") + " · الصلاحية " + (expPast === null ? "مش معروفة" : expPast ? "فاتت" : "سارية") + "</div>");
-          lines.push('<div style="color:#7fa6d6">الهيدرز اللي بيبعتها: ' + Object.keys(hdrA).join(" · ") + "</div>");
-          if (!A.ok) {
-            var B = await __stOne(url, hdrB, 5e3);
-            lines.push('<div style="' + (B.ok ? "color:#86efac" : "color:#fb7185") + '">إعادة المحاولة بدون authorization: ' + (B.ok ? "نجحت · status " + B.status + " · " + B.ms + " مللي" : "فشلت · " + (B.status ? "status " + B.status : B.name) + " · " + B.ms + " مللي") + "</div>");
+          if (pr) {
+            var st = pr.session === "ok" ? "موجودة" + (pr.refreshed ? " (اتجددت)" : "") : pr.session === "missing" ? "مفيش" : pr.session === "expired" ? "خلصت" : pr.session === "not-owner" ? "مش مستخدمة (الجهاز مش مالك)" : "؟";
+            lines.push('<div style="color:#9ec5ff">الجلسة: ' + st + "</div>");
+            if (pr.headerNames && pr.headerNames.length) lines.push('<div style="color:#7fa6d6">الهيدرز اللي بيبعتها: ' + pr.headerNames.join(" · ") + "</div>");
+            if (!gateShown && pr.gate && Number(pr.gate.waitMs) > 0) lines.push('<div style="color:#fbbf24">بوابة الشبكة: مستنية ' + Math.ceil(Number(pr.gate.waitMs) / 1e3) + " ث · محاولات فاشلة " + Number(pr.gate.fails || 0) + "</div>");
           }
           var online = typeof navigator !== "undefined" && typeof navigator.onLine === "boolean" ? navigator.onLine : null;
           var corsOk = false, corsErr = "";

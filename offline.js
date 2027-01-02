@@ -2214,6 +2214,50 @@
     }
     return row || null;
   }
+  /* v195: نفس مكالمة المزامنة بالحرف (توكن بعد التجديد، نفس الرابط، نفس الهيدرز، بوابة الشبكة)
+   * عشان سطر التشخيص يقول الرقم اللي التطبيق هياخده فعلًا، مش رقم لطلب تاني.
+   * قراءة واحدة، من غير أي كتابة، ومن غير أي توكن في اللي بيرجع. */
+  async function syncProbe(opts) {
+    opts = opts || {};
+    var t0 = (window.performance && performance.now) ? performance.now() : Date.now();
+    function el() { return Math.round(((window.performance && performance.now) ? performance.now() : Date.now()) - t0) }
+    var out = { ok: false, status: null, ms: 0, name: '', message: '', headerNames: [], session: 'missing', refreshed: false, gate: null, host: '', branch: BRANCH, url: '' };
+    try { out.gate = netInfo() } catch (e) {}
+    var branch = opts.branch || BRANCH;
+    out.branch = branch;
+    try { out.host = String(cloudCfg().url || '') } catch (e) {}
+    // same refusal the real read makes, and the real answer is "this device is not the owner"
+    if (branch !== BRANCH_SHARED && !roleAllowedOwner()) {
+      out.session = 'not-owner'; out.name = 'NotOwner'; out.message = 'الجهاز مش مالك'; out.ms = el(); return out;
+    }
+    var before = null; try { before = authSession() } catch (e) {}
+    if (!before) { out.session = 'missing'; out.ms = el(); return out }
+    var tok = null;
+    try { tok = await token() } catch (e) {
+      out.session = 'expired'; out.name = 'SessionExpired'; out.message = String((e && e.message) || e); out.ms = el(); return out;
+    }
+    if (!tok) { out.session = 'missing'; out.ms = el(); return out }
+    try { var after = authSession(); out.refreshed = !!(after && String(after.access_token || '') !== String(before.access_token || '')) } catch (e) {}
+    out.session = 'ok';
+    var h = headers({ Accept: 'application/json' }, tok);
+    out.headerNames = Object.keys(h);
+    var url = tableUrl(wsQuery(branch));
+    var ctrl = null; try { if (window.AbortController) ctrl = new AbortController() } catch (e) {}
+    var ms = Number(opts.timeoutMs) || 8000;
+    var timedOut = false;
+    var to = setTimeout(function () { timedOut = true; try { if (ctrl) ctrl.abort() } catch (e) {} }, ms);
+    try {
+      var r = await netFetch(url, { headers: h, cache: 'no-store', signal: ctrl ? ctrl.signal : undefined });
+      out.ok = !!r.ok; out.status = r.status; out.ms = el();
+    } catch (e) {
+      out.ms = el();
+      out.name = String((e && e.name) || 'Error');
+      out.message = String((e && e.message) || e);
+      if (timedOut) { out.name = 'TimeoutError'; out.message = 'مهلة ' + Math.round(ms / 1000) + ' ث' }
+    } finally { try { clearTimeout(to) } catch (e) {} }
+    try { out.gate = netInfo() } catch (e) {}
+    return out;
+  }
   // the app ignores realtime echoes of its own writes (same updated_by) and, worse, pauses its
   // own saving for a moment when it applies a foreign one, so push under the app's own id
   var appOwner = null;
@@ -4754,6 +4798,8 @@
   window.__vetoraOffline = {
     /* fetch خام لاختبار الاتصال اليدوي: بره بوابة الشبكة (مفيش backoff ولا طابور) */
     rawFetch: origFetch,
+    /* نفس مكالمة المزامنة الحقيقية، قراءة واحدة، من غير توكن في النتيجة */
+    syncProbe: syncProbe,
     /* الرابط والمفتاح المحلولين للسحابة (المحفوظ وإلا الافتراضي) — مصدر واحد لكل الوحدات */
     cloud: cloudCfg,
     storage: storageReport,
