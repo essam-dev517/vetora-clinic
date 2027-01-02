@@ -33,7 +33,8 @@ const br = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', he
 const p = await br.newPage();
 const errs = []; p.on('pageerror', (e) => errs.push(String(e).slice(0, 180)));
 p.on('dialog', async (d) => { try { await d.accept(d.type() === 'prompt' ? '482193' : undefined) } catch (e) {} });
-await seedLocalStorage(p, data);
+/* مرة واحدة في التاب: بعد كده الحالة اللي التطبيق بناها هي اللي تفضل عبر الـreload */
+await seedLocalStorage(p, data, { once: true });
 /* مين بيكتب على مفاتيح الأنواع؟ بنسجّل كل كتابة مع الـstack بتاعها في sessionStorage
    عشان تفضل موجودة بعد الـreload — ده اللي بيقول أي كتابة غيّرت الرقم. */
 await p.evaluateOnNewDocument(() => {
@@ -355,6 +356,7 @@ try {
     const speciesRawAfter = await evalRetry(() => localStorage.getItem('vetora_pet_species_v1'));
     const speciesIdsAfter = await evalRetry(() => (JSON.parse(localStorage.getItem('vetora_pet_species_v1') || '[]')).map((r) => String((r && (r.id || r.species)) || '')).slice(0, 8));
     R.steps.speciesWrites = await evalRetry(() => { try { return JSON.parse(sessionStorage.getItem('__spW') || '[]') } catch (e) { return [] } });
+    R.steps.seedLog = await evalRetry(() => { try { return JSON.parse(sessionStorage.getItem('__seedLog') || '[]') } catch (e) { return [] } });
     const lsAfter = await evalRetry(() => { const o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/^vetora_/.test(String(k))) o[k] = localStorage.getItem(k) } return o });
     /* أي مفتاح كان موجود قبل الاستعادة واختفى بعدها = قسم اتمسح */
     const keptKeys = Object.keys(lsBefore).filter((k) => !(k in lsAfter));

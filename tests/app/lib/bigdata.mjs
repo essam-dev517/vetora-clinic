@@ -328,8 +328,24 @@ export const KEYS = {
   HOMEVISITS: 'vetora_home_visits_v1', MOVEMENTS: 'vetora_movements_v1', STOCK: 'vetora_stock_counts_v1',
 };
 
-export function seedLocalStorage(page, data) {
-  return page.evaluateOnNewDocument((d, K) => {
+/* opts.once: المزرعة بتشتغل مرة واحدة في التاب. من غير كده بترجع تشتغل في كل تحميل،
+   وده بيمسح أي حالة التطبيق بناها بعد أول تحميل (مثلاً سجلات الأنواع اللي reconcile بيضيفها
+   لكل حيوان) — فالاختبار يقرا رقم المزرعة بدل رقم التطبيق. */
+export function seedLocalStorage(page, data, opts) {
+  const once = !!(opts && opts.once);
+  return page.evaluateOnNewDocument((d, K, once) => {
+    try { if (once && localStorage.getItem('__vt_seeded_once') === '1') return; } catch (e) {}
+    /* كل مرة المزارع بيشتغل بيسجّل نفسه: أي جيل صفحة، وكام صف أنواع بيكتب.
+       (بيشتغل قبل أي سكربت تطبيق في كل تحميل، فالكتابة دي مش بتظهر في هوك الكتابة
+       اللي بيتسجل بعديه — عشان كده بنسجّلها من جوه المزارع نفسه.) */
+    try {
+      const a = JSON.parse(sessionStorage.getItem('__seedLog') || '[]');
+      a.push({ gen: Math.round((window.performance && performance.timeOrigin) || Date.now()), at: Date.now(),
+               species: Array.isArray(d && d.petSpecies) ? d.petSpecies.length : -1,
+               clients: Array.isArray(d && d.clients) ? d.clients.length : -1,
+               sales: Array.isArray(d && d.sales) ? d.sales.length : -1 });
+      sessionStorage.setItem('__seedLog', JSON.stringify(a.slice(-60)));
+    } catch (e) {}
     const set = (k, v) => localStorage.setItem(k, JSON.stringify(v));
     localStorage.setItem('vetora_workspace_code', JSON.stringify('vtr-qa-big'));
     localStorage.setItem('vetora_cloud_cfg_v5', JSON.stringify({ url: 'http://127.0.0.1:8791', key: 'qa', enabled: false }));
@@ -345,5 +361,6 @@ export function seedLocalStorage(page, data) {
     set(K.CLINIC_PROFILE, d.clinicProfile); set(K.HOMEVISITS, d.homeVisits);
     set(K.MOVEMENTS, d.movements); set(K.STOCK, d.stockCounts);
     set('vetora_pet_species_v1', d.petSpecies);
-  }, data, KEYS);
+    try { if (once) localStorage.setItem('__vt_seeded_once', '1') } catch (e) {}
+  }, data, KEYS, once);
 }
