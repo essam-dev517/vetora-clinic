@@ -22411,7 +22411,13 @@ const pb = {
         return (console.error("Storage load error:", r), e);
       }
     },
+    /* v198: ae.save بترجّع undefined عن قصد — في شاشات كتير بتستخدمها كجسم effect
+       (`useEffect(() => ae.save(k, v), [v])`)، وأي قيمة ترجعها React بيعتبرها دالة تنظيف وينفّذها.
+       اللي محتاج نتيجة الكتابة يستخدم ae.trySave أو ae.savedNow. */
     save: (t, e) => {
+      ae.trySave(t, e);
+    },
+    trySave: (t, e) => {
       /* a restore owns the device store until the page reloads: a screen that was open
          before it would otherwise write its old rows back over the restored file */
       try {
@@ -22562,7 +22568,7 @@ const pb = {
        بترجّع true بس لو الكتابة نزلت فعلًا على الجهاز. */
     savedNow: (t, e) => {
       try {
-        return ae.save(t, e) === true;
+        return ae.trySave(t, e) === true;
       } catch (x) {
         return false;
       }
