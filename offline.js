@@ -4165,7 +4165,7 @@
          (meta.pendingReplace) - and that owed replace asks before overwriting work another device
          recorded after the backup (the pendingReplace guard in the merge). What changes is only
          how loudly we say it, and the record of WHY it went local. */
-      var row = null, __cloudDown = false, __cloudWhy = '', __cloudStatus = 0;
+      var row = null, __cloudDown = false, __cloudWhy = '', __cloudStatus = 0, __cloudGate = false;
       if (!__offlineRestore) {
         try { row = await fetchRemote() }
         catch (eC) {
@@ -4173,6 +4173,9 @@
           __cloudWhy = String((eC && eC.message) || eC);
           var __mSt = /read\s+(\d{3})/.exec(__cloudWhy);
           if (__mSt) __cloudStatus = Number(__mSt[1]);
+          /* البوابة بترمي BackoffError بدل سبب الشبكة الأصلي: لازم يتسجل إن ده انتظار بوابة،
+             مش رد سيرفر — عشان السبب اللي المستخدم بيقراه ما يقولش حاجة مش صحيحة */
+          __cloudGate = /^backoff/i.test(__cloudWhy);
           __offlineRestore = true;
         }
       }
@@ -4260,27 +4263,31 @@
         } catch (e0) {}
       })();
       // write locally first: if the push fails the device still shows the restored data
-      var __wErr = null;
+      /* writeJSON never throws: safeSet swallows the failure and returns false, so the loop has to
+         read the answer. Before this, a storage that refused one section left the device with half
+         the file and nothing said so. */
+      var __wErr = null, __wFailed = [];
       try {
-        for (var k = 0; k < ARRAYS.length; k++) writeJSON(LS[ARRAYS[k]], next[ARRAYS[k]]);
-        for (var m = 0; m < OBJS.length; m++) writeJSON(LS[OBJS[m]], next[OBJS[m]]);
+        for (var k = 0; k < ARRAYS.length; k++) { if (writeJSON(LS[ARRAYS[k]], next[ARRAYS[k]]) === false) __wFailed.push(ARRAYS[k]) }
+        for (var m = 0; m < OBJS.length; m++) { if (writeJSON(LS[OBJS[m]], next[OBJS[m]]) === false) __wFailed.push(OBJS[m]) }
+        if (__wFailed.length) { __wErr = new Error('التخزين رفض: ' + __wFailed.join(', ')) }
       } catch (eW) { __wErr = eW }
       if (__wErr) {
         /* a restore that wrote half the file is worse than one that refused: put the device back
            the way it was before the first byte, then say it out loud. The pre-restore safety
            snapshot is not touched, so there is a second way back if the rollback itself fails. */
-        var __rolled = false;
+        var __rolled = false, __rFail = [];
         try {
           if (__before) {
             for (var rk = 0; rk < ARRAYS.length; rk++) {
               var rv = __before[ARRAYS[rk]];
-              writeJSON(LS[ARRAYS[rk]], Array.isArray(rv) ? rv : []);
+              if (writeJSON(LS[ARRAYS[rk]], Array.isArray(rv) ? rv : []) === false) __rFail.push(ARRAYS[rk]);
             }
             for (var rm = 0; rm < OBJS.length; rm++) {
               var ro = __before[OBJS[rm]];
-              writeJSON(LS[OBJS[rm]], (ro && typeof ro === 'object' && !Array.isArray(ro)) ? ro : null);
+              if (writeJSON(LS[OBJS[rm]], (ro && typeof ro === 'object' && !Array.isArray(ro)) ? ro : null) === false) __rFail.push(OBJS[rm]);
             }
-            __rolled = true;
+            __rolled = __rFail.length === 0;
           }
         } catch (eR) { __rolled = false }
         restoring = false;
@@ -4312,17 +4319,18 @@
           kind: __cloudDown ? 'cloud-down' : 'offline',
           why: __cloudDown ? __cloudWhy : '',
           status: __cloudStatus || 0,
+          gate: !!__cloudGate,
           backupAt: __backupAt || null,
           src: __isWipePayload ? 'wipe' : 'restore'
         };
         lastError = __cloudDown
-          ? 'الاستعادة اتعملت على الجهاز ده بس: السيرفر ما ردّش (' + (__cloudStatus ? ('status ' + __cloudStatus) : __cloudWhy.slice(0, 60)) + ') — السحابة هتلحق بعدين'
+          ? 'الاستعادة اتعملت على الجهاز ده بس: السيرفر ما ردّش (' + (__cloudStatus ? ('status ' + __cloudStatus) : (__cloudGate ? ('البوابة مستنية ' + __cloudWhy.replace(/^backoff\s*/, '')) : __cloudWhy.slice(0, 60))) + ') — السحابة هتلحق بعدين'
           : '';
         saveMeta();
         setState('pending');
         restoring = false;
         next.__restoredLocallyOnly = true;
-        next.__restoreCloudDown = __cloudDown ? { why: __cloudWhy, status: __cloudStatus } : null;
+        next.__restoreCloudDown = __cloudDown ? { why: __cloudWhy, status: __cloudStatus, gate: !!__cloudGate } : null;
         return next;
       }
       /* the same guard online. A restore replaces the whole row, so anything another device

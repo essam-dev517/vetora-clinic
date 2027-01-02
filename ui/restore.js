@@ -1471,7 +1471,10 @@ async function askPin(){
 function restoreLocalOnlyText(res){
   var cd=res&&res.__restoreCloudDown?res.__restoreCloudDown:null;
   var kind=cd?"cloud-down":"offline";
-  var why=cd?(cd.status?("السيرفر رد بـ status "+cd.status):String(cd.why||"").slice(0,120)):"الجهاز مش متصل بالنت";
+  var why=cd
+    ? (cd.status ? ("السيرفر رد بـ status "+cd.status)
+      : (cd.gate || /^backoff/i.test(String(cd.why||"")) ? ("بوابة الشبكة كانت مستنية "+String(cd.why||"").replace(/^backoff\s*/,"")+" بعد فشل قبل كده") : String(cd.why||"").slice(0,120)))
+    : "الجهاز مش متصل بالنت";
   return {
     kind:kind,
     title:"الاستعادة تمت على الجهاز ده بس",
@@ -1495,6 +1498,11 @@ async function restoreLocalOnlyNotice(res){
 async function flow(file,doRestore){
   if(!file){ return; }
   if(window.__vetoraCaps && !window.__vetoraCaps.can("restore")){ await info("الاستعادة للمالك بس","استعادة نسخة بتستبدل كل البيانات اللي على الجهاز — دي للمالك بس."); return; }
+  /* the idle lock must not fire anywhere in the restore - not in the modals and not in the write.
+     It is taken before the first modal and released once, in the finally at the end of the flow. */
+  var __held=false;
+  try{ if(window.__vetoraMode&&typeof window.__vetoraMode.hold==="function"){ window.__vetoraMode.hold("restore"); __held=true } }catch(e){}
+  try{
   if(typeof doRestore!=="function"){
     await info("الاستعادة مش متاحة","الصفحة محتاجة تحديث الأول. اعمل تحديث وكرّر.");
     return;
@@ -1623,9 +1631,6 @@ async function flow(file,doRestore){
     if(s3.value!=="go")return;
   }
 
-  /* the idle lock must not fire in the middle of a restore: a long one runs with no input at all */
-  var __held=false;
-  try{ if(window.__vetoraMode&&typeof window.__vetoraMode.hold==="function"){ window.__vetoraMode.hold("restore"); __held=true } }catch(e){}
   try{
     var __rp=doRestore(data);
     var __res=(__rp&&typeof __rp.then==="function")?await __rp:__rp;
@@ -1635,6 +1640,7 @@ async function flow(file,doRestore){
     await restoreLocalOnlyNotice(__res);
   }catch(e){
     await info("الاستعادة ما تمتش","حصلت مشكلة: "+String(e&&e.message?e.message:e));
+  }
   }finally{
     if(__held){ try{ window.__vetoraMode.release() }catch(e){} }
   }
