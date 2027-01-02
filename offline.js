@@ -161,11 +161,11 @@
     return __pruneStats;
   }
   function safeSet(k, str) {
-    try { localStorage.setItem(k, str); return true; }
+    try { localStorage.setItem(k, str); try { delete lastWriteFailKeys[String(k)] } catch (eD) {} return true; }
     catch (e) {
       __quotaHits++;
       try { safePrune(); } catch (e2) {}
-      try { localStorage.setItem(k, str); return true; }
+      try { localStorage.setItem(k, str); try { delete lastWriteFailKeys[String(k)] } catch (eD) {} return true; }
       catch (e3) { return false; }
     }
   }
@@ -176,7 +176,8 @@
   }
   /* v197: الكتابة المحلية اللي فشلت ما تسيبش الشاشة تعرض حاجة مش محفوظة. اللي بيستخدم الدالة دي
      لازم يقرا اللي بترجعه ويعمل حاجة في مساره؛ واللي بيتسجل هنا بيبان للمستخدم على طول. */
-  var lastWriteFailAt = 0;
+  /* كل مفتاح فشلت كتابته بيفضل متسجّل لحد ما نفس المفتاح يتحفظ بنجاح — مش أي كتابة تانية */
+  var lastWriteFailKeys = {};
   /* أسماء الأقسام بالكلام اللي المستخدم شايفه، مش أسماء مفاتيح التخزين */
   var FAIL_LABEL = {
     clients: 'العملاء', sales: 'المبيعات', inventory: 'المخزن', expenses: 'المصاريف', payables: 'الفلوس اللي علينا',
@@ -201,7 +202,7 @@
       __quotaHits++;
       /* كتابة فشلت = كاش السقف ممكن يبقى قديم، فبنعيد القياس في الاستعادة الجاية */
       try { __quotaLimit = 0; if (meta && meta.quotaChars) { delete meta.quotaChars; saveMeta() } } catch (eQ) {}
-      lastWriteFailAt = Date.now();
+      try { for (var __fi = 0; __fi < (keys || []).length; __fi++) lastWriteFailKeys[String(keys[__fi])] = Date.now() } catch (eF) {}
       var what = (keys && keys.length) ? keys.map(failLabel).join('، ') : '';
       lastError = 'التخزين رفض يحفظ ' + (what || where || 'البيانات') + ' — اللي على الشاشة مش محفوظ على الجهاز';
       meta.dirty = true;
@@ -271,6 +272,25 @@
     var free = limit - used;
     var need = extra + MARGIN;
     return { ok: need <= free, need: need, extra: extra, free: free, limit: limit, used: used, needNew: needNew, needOld: needOld, margin: MARGIN, grew: grew };
+  }
+  /* v197: المسار الموحّد لأي كتابة من الشاشة نفسها (مش من offline.js): نجاح = تصفير علامة الفشل،
+     فشل = نفس lastError/الحالة/الشريط اللي أي حفظ تاني بيطلعه. بيرجّع true/false. */
+  function screenSet(key, val) {
+    try { localStorage.setItem(String(key), String(val)); try { delete lastWriteFailKeys[String(key)] } catch (eD) {} return true }
+    catch (e) { noteWriteFail([String(key)], 'حفظ الشاشة'); return false }
+  }
+  /* تحذير قبل قفل الصفحة لو فيه كتابة فشلت وما نجحش بعدها حاجة */
+  function installUnloadGuard() {
+    try {
+      window.addEventListener('beforeunload', function (e) {
+        var __pending = 0;
+        try { for (var __fk in lastWriteFailKeys) { if (Object.prototype.hasOwnProperty.call(lastWriteFailKeys, __fk)) __pending++ } } catch (e0) {}
+        if (!__pending) return;
+        var msg = 'فيه حفظ فشل على الجهاز ده وما اتحفظش. لو قفلت الصفحة دلوقتي هتضيع.';
+        try { e.preventDefault(); e.returnValue = msg } catch (e2) {}
+        return msg;
+      });
+    } catch (e) {}
   }
   /* بيكتب الأقسام اللي في obj بالترتيب وبيرجّع اللي فشل — عشان كل مسار يقرر بنفسه */
   function writeSections(obj, keys, where) {
@@ -5045,6 +5065,7 @@
 
   /* v189: قراءة فقط. لا نسخة أمان جديدة ولا تصليح تلقائي — الكتابة الوحيدة في التاريخ كانت
      في v187/v188، والنسخة الأصلية موجودة في IndexedDB من ساعتها. التدقيق بيقرا ويطبع. */
+  try { installUnloadGuard() } catch (eUG) {}
   setTimeout(function () {
     try {
       shiftMoneyAudit().then(function (r) {
@@ -5069,6 +5090,7 @@
     syncProbe: syncProbe,
     /* نفس المسار اللي بيعلّم فشل الكتابة في offline.js — عشان حفظ الشاشة يبان زي أي حفظ تاني */
     writeFailed: noteWriteFail,
+    screenSet: screenSet,
     /* عشان شريط فشل (زي قفل رجع شغال وسط استعادة) يوصل لحالة الخطأ اللي التطبيق بيعرضها */
     setLastError: setLastError,
     /* الرابط والمفتاح المحلولين للسحابة (المحفوظ وإلا الافتراضي) — مصدر واحد لكل الوحدات */

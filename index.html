@@ -22361,10 +22361,9 @@ const pb = {
           clientName: String(e.clientName || ""),
         }),
       );
-      localStorage.setItem(
-        "vetora_movements_v1",
-        JSON.stringify(all.slice(0, 20000)),
-      );
+      window.__vetoraOffline && window.__vetoraOffline.screenSet
+        ? window.__vetoraOffline.screenSet("vetora_movements_v1", JSON.stringify(all.slice(0, 20000)))
+        : localStorage.setItem("vetora_movements_v1", JSON.stringify(all.slice(0, 20000)));
     } catch (e) {}
   },
   __mvFor = (type, method, fromTs, toTs) =>
@@ -22513,7 +22512,7 @@ const pb = {
             }
           } catch (__e) {}
           if (__a.length > 2000) __a = __a.slice(0, 2000);
-          localStorage.setItem(__A, JSON.stringify(__a));
+          (window.__vetoraOffline && window.__vetoraOffline.screenSet ? window.__vetoraOffline.screenSet(__A, JSON.stringify(__a)) : localStorage.setItem(__A, JSON.stringify(__a)));
         } catch (__e) {}
       }
     },
@@ -35045,7 +35044,7 @@ function Nb({
                     } catch (e) {
                       __prev = [];
                     }
-                    localStorage.setItem("vetora_stock_counts_v1", JSON.stringify(__prev.concat(__rows)));
+                    window.__vetoraOffline && window.__vetoraOffline.screenSet ? window.__vetoraOffline.screenSet("vetora_stock_counts_v1", JSON.stringify(__prev.concat(__rows))) : localStorage.setItem("vetora_stock_counts_v1", JSON.stringify(__prev.concat(__rows)));
                     l("اتحفظ جرد " + __rows.length + " صنف — الكمية ما اتغيرتش، ومستنية قرار", "success");
                   },
                   className: "px-4 py-2.5 rounded-xl text-xs font-bold border border-emerald-500 bg-emerald-500/20 text-emerald-300",
@@ -35102,13 +35101,13 @@ function Nb({
               ? { ...r, chosen: Number(r.counted) === Number(counted) ? 1 : 0, dropped: Number(r.counted) === Number(counted) ? 0 : 1, resolvedAt: at, resolvedBy: who }
               : r,
           );
-          localStorage.setItem("vetora_stock_counts_v1", JSON.stringify(next));
+          window.__vetoraOffline && window.__vetoraOffline.screenSet ? window.__vetoraOffline.screenSet("vetora_stock_counts_v1", JSON.stringify(next)) : localStorage.setItem("vetora_stock_counts_v1", JSON.stringify(next));
           l("اتعتمد جرد " + counted + " — الكمية بقت " + counted, "success");
         };
         const __drop = (itemId) => {
           const at = Date.now();
           const next = __read().map((r) => (String(r.itemId) === String(itemId) && !r.chosen && !r.dropped ? { ...r, dropped: 1, resolvedAt: at } : r));
-          localStorage.setItem("vetora_stock_counts_v1", JSON.stringify(next));
+          window.__vetoraOffline && window.__vetoraOffline.screenSet ? window.__vetoraOffline.screenSet("vetora_stock_counts_v1", JSON.stringify(next)) : localStorage.setItem("vetora_stock_counts_v1", JSON.stringify(next));
           l("اتشالت الأعداد — اعمل جرد جديد للصنف", "info");
         };
         return o.jsxs("div", {
