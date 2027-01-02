@@ -174,6 +174,29 @@
     try { str = JSON.stringify(v); } catch (e) { return false; }
     return safeSet(k, str);
   }
+  /* v197: الكتابة المحلية اللي فشلت ما تسيبش الشاشة تعرض حاجة مش محفوظة. اللي بيستخدم الدالة دي
+     لازم يقرا اللي بترجعه ويعمل حاجة في مساره؛ واللي بيتسجل هنا بيبان للمستخدم على طول. */
+  function noteWriteFail(keys, where) {
+    try {
+      __quotaHits++;
+      var what = (keys && keys.length) ? keys.join('، ') : '';
+      lastError = 'التخزين رفض يحفظ ' + (where || 'البيانات') + (what ? (' (' + what + ')') : '') + ' — اللي على الشاشة مش محفوظ على الجهاز';
+      meta.dirty = true;
+      try { saveMeta(); } catch (e) {}
+      try { setState('error'); } catch (e) {}
+      try { window.dispatchEvent(new CustomEvent('vetora-storage-error', { detail: { keys: keys || [], where: where || '' } })); } catch (e) {}
+    } catch (e) {}
+  }
+  /* بيكتب الأقسام اللي في obj بالترتيب وبيرجّع اللي فشل — عشان كل مسار يقرر بنفسه */
+  function writeSections(obj, keys, where) {
+    var failed = [];
+    for (var i = 0; i < keys.length; i++) {
+      var k = keys[i];
+      if (writeJSON(LS[k], obj[k] === undefined ? null : obj[k]) === false) failed.push(k);
+    }
+    if (failed.length) noteWriteFail(failed, where);
+    return failed;
+  }
 
   /* P-03: a row may only be tombstoned if this device really held it live and the removal reached
    * the disk. A copy that comes back short (storage evicted, another tab, a write that failed) is
@@ -1826,8 +1849,10 @@
       meta.base = baseOf(p);
       meta.dirty = false;
       saveMeta();
-      for (var ci = 0; ci < ARRAYS.length; ci++) writeJSON(LS[ARRAYS[ci]], Array.isArray(p[ARRAYS[ci]]) ? p[ARRAYS[ci]] : []);
-      for (var oj = 0; oj < OBJS.length; oj++) writeJSON(LS[OBJS[oj]], p[OBJS[oj]] == null ? null : p[OBJS[oj]]);
+      var __missA = writeSections(p, ARRAYS, 'نسخة السحابة');
+      var __missB = writeSections(p, OBJS, 'نسخة السحابة');
+      /* نسخة السحابة ما نزلتش كاملة: ما نعملش reload ولا نقول إن الجهاز بقى متزامن */
+      if (__missA.length || __missB.length) return;
       // the app already mounted with its own state and does not watch storage, so a device that
       // just adopted the cloud copy would keep showing an empty clinic until someone reloaded.
       // reload once, guarded so it cannot loop.
@@ -2384,11 +2409,9 @@
       } catch (e2) {}
       try { window.dispatchEvent(new CustomEvent('vetora-wipe-lost', { detail: { total: __lostTotal, counts: __lost, snapId: __snapId, by: __wipeBy } })); } catch (e2) {}
     }
-    for (var i = 0; i < ARRAYS.length; i++) writeJSON(LS[ARRAYS[i]], Array.isArray(p[ARRAYS[i]]) ? p[ARRAYS[i]] : []);
-    for (var j = 0; j < OBJS.length; j++) {
-      var v = p[OBJS[j]];
-      writeJSON(LS[OBJS[j]], (v && typeof v === 'object' && !Array.isArray(v)) ? v : null);
-    }
+    var __missW = writeSections(p, ARRAYS, 'نسخة المسح');
+    var __missW2 = writeSections(p, OBJS, 'نسخة المسح');
+    if (__missW.length || __missW2.length) return false;
     meta.base = baseOf(p);
     meta.wipeId = wipeIdOf(p);
     meta.dirty = false;
@@ -2883,13 +2906,13 @@
           __deducted = true;
           source = __dd.payload;
           try {
-            writeJSON(LS['inventory'], source.inventory);
+            if (writeJSON(LS['inventory'], source.inventory) === false) noteWriteFail(['inventory'], 'كميات المخزن بعد الحفظ على السحابة');
             var __loc = readJSON(LS['sales'], []) || [];
             var __mk = 0, __fa2 = new Date().toISOString();
             for (var __li = 0; __li < __loc.length; __li++) {
               if (__loc[__li] && __dd.ids.indexOf(String(__loc[__li].id)) >= 0 && !__loc[__li].foldedAt) { __loc[__li].foldedAt = __fa2; __mk++ }
             }
-            if (__mk) writeJSON(LS['sales'], __loc);
+            if (__mk && writeJSON(LS['sales'], __loc) === false) noteWriteFail(['sales'], 'المبيعات بعد الحفظ على السحابة');
           } catch (e5) {}
         }
       }
@@ -3144,7 +3167,7 @@
                save pushes it straight back over the deduction (V-08) */
             try {
               var fInv = (rec.payload && rec.payload.inventory) || [];
-              if (fInv.length) writeJSON(LS['inventory'], fInv);
+              if (fInv.length && writeJSON(LS['inventory'], fInv) === false) noteWriteFail(['inventory'], 'كميات المخزن بعد الحفظ على السحابة');
               var fIds = rec.ids || [];
               if (fIds.length) {
                 var fAt = new Date().toISOString();
@@ -3153,7 +3176,7 @@
                 for (var lx = 0; lx < lsRows.length; lx++) {
                   if (lsRows[lx] && fIds.indexOf(String(lsRows[lx].id)) >= 0 && !lsRows[lx].foldedAt) { lsRows[lx].foldedAt = fAt; mk++ }
                 }
-                if (mk) writeJSON(LS['sales'], lsRows);
+                if (mk && writeJSON(LS['sales'], lsRows) === false) noteWriteFail(['sales'], 'المبيعات بعد الحفظ على السحابة');
                 if (Array.isArray(merged.sales)) {
                   for (var mx = 0; mx < merged.sales.length; mx++) {
                     if (merged.sales[mx] && fIds.indexOf(String(merged.sales[mx].id)) >= 0) merged.sales[mx].foldedAt = fAt;
@@ -3192,7 +3215,7 @@
       try {
         var msSrc = source && source.shift, mMer = merged && merged.shift;
         if (msSrc && mMer && msSrc.isOpen && !mMer.isOpen && sameShift(msSrc, mMer)) {
-          writeJSON(LS.shift, mMer);
+          if (writeJSON(LS.shift, mMer) === false) noteWriteFail(['shift'], 'الوردية بعد الحفظ على السحابة');
           saveMeta();
           try { window.dispatchEvent(new CustomEvent('vetora-remote-change')); } catch (e0) {}
         }
@@ -3741,7 +3764,7 @@
    * عشان الاتصال النص-مفتوح يقول «فشل» بدل ما يعلّق على «مزامنة…» للأبد. */
   var NET_TIMEOUT_MS = 20000;
   var NET_BACKOFF_MS = [2000, 5000, 15000];
-  var netFails = 0, netNextAt = 0, netInFlight = false, netCtrl = null;
+  var netFails = 0, netNextAt = 0, netInFlight = false, netCtrl = null, netCtrlIsRead = false;
   function netInfo() {
     return { fails: netFails, waitMs: Math.max(0, netNextAt - Date.now()), retryMs: Math.max(0, netNextAt - Date.now()), inFlight: netInFlight,
       backoff: NET_BACKOFF_MS.slice(0, netFails) };
@@ -3749,7 +3772,12 @@
   function netReset() { netFails = 0; netNextAt = 0; }
   /* استعادة طلبها المالك ما تستناش ورا مزامنة خلفية معلّقة: بنقطع الطلب اللي في الهوا،
      والطابور بيتقدّم، والطلب اللي بعده بيرجع لوحده بالطريقة العادية. */
-  function netAbortNow() { try { if (netCtrl) netCtrl.abort() } catch (e) {} }
+  function netAbortNow(readsOnly) {
+    /* قراءة بس: كتابة في الهوا (بيعة، تقفيل وردية، مخزن) بتخلص بالطريقة العادية — الاستعادة
+       تاخد دورها بعدها. قطع كتابة كان بيعمل 503 للتطبيق ويرجّع البيعة في الطابور، ومش عايزين
+       الاستعادة تتقاطع مع بيعة بتتسجل. */
+    try { if (netCtrl && (!readsOnly || netCtrlIsRead)) netCtrl.abort() } catch (e) {}
+  }
   /* الإشارة اللي جاية من اللي طالب الطلب (fetch الخارجي). من غيرها، abort من برّه بيضيع
    * والطلب بيفضل معلّق للأبد — وده اللي كان بيخلي «مزامنة…» ما تخلصش. */
   var netSignal = null;
@@ -3772,7 +3800,7 @@
     }
     netInFlight = true;
     var opt = Object.assign({}, init || {}), ctrl = null, to = null;
-    try { if (window.AbortController) { ctrl = new AbortController(); opt.signal = ctrl.signal; netCtrl = ctrl } } catch (e) {}
+    try { if (window.AbortController) { ctrl = new AbortController(); opt.signal = ctrl.signal; netCtrl = ctrl; netCtrlIsRead = (String((init && init.method) || 'GET').toUpperCase() === 'GET') } } catch (e) {}
     /* إشارة اللي طالب الطلب بتوصل لنفس الـcontroller، فـabort من برّه بيقطع الشبكة فعلًا */
     try {
       if (ext && ctrl) ext.addEventListener('abort', function () { try { ctrl.abort() } catch (e) {} }, { once: true });
@@ -4086,11 +4114,11 @@
   function replaceAll(payload) {
     /* the restore must not wait behind the app's own sync queue: cut whatever is in flight so the
        queue reaches us, then the read below gets its own bounded wait. */
-    try { netAbortNow() } catch (e0) {}
+    try { netAbortNow(true) } catch (e0) {}
     /* keep cutting whatever the queue is running until our turn comes: a slow server leaves several
        20-second syncs queued, and without this the restore waits behind every one of them. Each
        cut task fails fast and retries on its own later; the restore gets its turn in milliseconds. */
-    var __drain = setInterval(function () { try { netAbortNow() } catch (e) {} }, 300);
+    var __drain = setInterval(function () { try { netAbortNow(true) } catch (e) {} }, 300);
     setTimeout(function () { try { clearInterval(__drain) } catch (e) {} }, 12000);
     return serial(async function () {
       try { try { clearInterval(__drain) } catch (e0) {}
