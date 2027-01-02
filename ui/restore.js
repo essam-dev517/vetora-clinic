@@ -1619,6 +1619,9 @@ async function flow(file,doRestore){
      من غير طريق رجوع. */
   var snap=null, __snapWhere="";
   try{
+    /* v196: النسخ بتتحمّل من IndexedDB بشكل غير متزامن؛ القرار «مفيش نسخة أمان» ما يتاخدش قبل
+       ما التحميل يخلص، وإلا استعادة سليمة تترفض لمجرد إن الصفحة لسه ما قرأتش الفهرس. */
+    try{ await snapsReady() }catch(e0){}
     var __sid=snapTake("قبل استعادة نسخة");
     if(__sid){ snap={id:__sid}; __snapWhere="idb" }
   }catch(e){ __snapWhere="" }

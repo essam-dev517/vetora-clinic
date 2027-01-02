@@ -234,22 +234,24 @@
   function kb(n) { return Math.round(Number(n || 0) / 1000) }
   /* الفحص قبل أي كتابة: الجديد + القديم اللي هيتستبدل لازم يدخلوا، لأن الرجوع بيكتب القديم تاني */
   function spaceCheck(next, before) {
-    var needNew = 0, needOld = 0;
-    for (var i = 0; i < ARRAYS.length; i++) {
-      var k = ARRAYS[i];
-      try { needNew += JSON.stringify(next[k] === undefined ? null : next[k]).length } catch (e) {}
-      try { if (before && before[k] !== undefined) needOld += JSON.stringify(before[k]).length } catch (e) {}
+    /* setItem بيستبدل القيمة في مكانها، فالقديم بيتحرر في نفس اللحظة اللي الجديد بينزل: الاحتياج
+       الحقيقي هو مجموع الزيادات الموجبة (أقسام بقت أكبر)، مش الجديد + القديم. القديم ما بقاش على
+       حساب localStorage أصلًا لأن نسخة الأمان بقت في IndexedDB. */
+    var extra = 0, needNew = 0, needOld = 0, grew = [];
+    function add(key, nv, ov) {
+      var n = 0, o = 0;
+      try { n = JSON.stringify(nv === undefined ? null : nv).length } catch (e) {}
+      try { o = ov === undefined ? JSON.stringify(null).length : JSON.stringify(ov).length } catch (e) {}
+      needNew += n; needOld += o;
+      if (n > o) { extra += (n - o); grew.push(key + ':+' + Math.round((n - o) / 1000) + 'ك') }
     }
-    for (var j = 0; j < OBJS.length; j++) {
-      var o = OBJS[j];
-      try { needNew += JSON.stringify(next[o] === undefined ? null : next[o]).length } catch (e) {}
-      try { if (before && before[o] !== undefined) needOld += JSON.stringify(before[o]).length } catch (e) {}
-    }
-    var MARGIN = 200000;
+    for (var i = 0; i < ARRAYS.length; i++) add(ARRAYS[i], next[ARRAYS[i]], before ? before[ARRAYS[i]] : undefined);
+    for (var j = 0; j < OBJS.length; j++) add(OBJS[j], next[OBJS[j]], before ? before[OBJS[j]] : undefined);
+    var MARGIN = 600000;
     var used = storageUsed(), limit = quotaLimit();
     var free = limit - used;
-    var need = needNew + needOld + MARGIN;
-    return { ok: need <= free, need: need, free: free, limit: limit, used: used, needNew: needNew, needOld: needOld, margin: MARGIN };
+    var need = extra + MARGIN;
+    return { ok: need <= free, need: need, extra: extra, free: free, limit: limit, used: used, needNew: needNew, needOld: needOld, margin: MARGIN, grew: grew };
   }
   /* بيكتب الأقسام اللي في obj بالترتيب وبيرجّع اللي فشل — عشان كل مسار يقرر بنفسه */
   function writeSections(obj, keys, where) {
