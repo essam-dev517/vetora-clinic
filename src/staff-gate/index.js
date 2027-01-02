@@ -2,7 +2,7 @@
 /* the gate: no code, no opening cash, no work. Owner mode is a PIN session on top. */
 var S=window.__vetoraStaff,M=window.__vetoraMode,P=window.VetoraPin;
 /* نسخة الواجهة اللي شغالة دلوقتي. بتتطابق مع CACHE في sw.js — والاختبار بيفشل لو اختلفوا. */
-var APP_VER="v194";
+var APP_VER="v195";
 if(!S||!M||!P)return;
 function rd(k,d){try{var v=JSON.parse(localStorage.getItem(k)||"null");return v==null?d:v}catch(e){return d}}
 function wr(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
@@ -322,32 +322,43 @@ async function __stRun(off){
   try{
     var cfg={},key='',base='';
     try{ cfg=(off&&off.cloud)?off.cloud():{}; base=String((cfg&&cfg.url)||'').replace(/\/+$/,''); key=String((cfg&&cfg.key)||'') }catch(e){}
-    var url=base+'/rest/v1/';
-    var ss=null; try{ ss=JSON.parse(localStorage.getItem('vetora_auth_session_v1')||'null') }catch(e){}
-    var tok=(ss&&(ss.access_token||''))||'';
-    var parts=tok?String(tok).split('.').length:0;
-    var expPast=null;
-    if(parts===3){ try{ var pl=String(tok).split('.')[1].replace(/-/g,'+').replace(/_/g,'/'); var o=JSON.parse(atob(pl)); if(o&&o.exp) expPast=(Date.now()/1000)>Number(o.exp) }catch(e){} }
-    var hdrA={apikey:key,Accept:'application/json'}; if(tok) hdrA.authorization='Bearer '+tok;
-    var hdrB={apikey:key,Accept:'application/json'};
-    var A=await __stOne(url,hdrA,5000);
-    if(A.ok){
-      lines.push('<div style="color:#86efac">اختبار المزامنة: نجح · status '+A.status+' · '+A.ms+' مللي</div>');
-    }else if(A.status){
+    var pr=null, gateShown=false;
+    try{ pr=(off&&off.syncProbe)?await off.syncProbe({timeoutMs:8000}):null }catch(e){ pr={session:'?',ms:0,headerNames:[],name:'Error',message:String((e&&e.message)||e)} }
+    if(!pr){
+      lines.push('<div style="color:#fb7185">اختبار المزامنة: النسخة دي مفيهاش مسبار المزامنة — البرنامج محتاج تحديث</div>');
+    }else if(pr.session==='missing'){
+      lines.push('<div style="color:#fbbf24">مفيش جلسة دخول — الاختبار ما اتبعتش</div>');
+    }else if(pr.session==='expired'){
+      lines.push('<div style="color:#fb7185">الجلسة خلصت — الاختبار ما اتبعتش</div>');
+      lines.push('<div style="color:#fbbf24">الخطأ: '+String(pr.message||'').slice(0,140)+'</div>');
+    }else if(pr.session==='not-owner'){
+      lines.push('<div style="color:#fbbf24">الجهاز مش مالك — المزامنة مش هتقرا بيانات العيادة من الجهاز ده (ده رد التطبيق نفسه، مش عطل شبكة)</div>');
+    }else if(pr.ok){
+      lines.push('<div style="color:#86efac">اختبار المزامنة: نجح · status '+pr.status+' · '+pr.ms+' مللي</div>');
+    }else if(pr.status){
       /* الطلب وصل السيرفر والسيرفر رد — دي مش مشكلة شبكة */
-      lines.push('<div style="color:#fb7185">اختبار المزامنة: السيرفر رد بـ '+A.status+' بعد '+A.ms+' مللي (الطلب وصل فعلًا)</div>');
-    }else if(A.ms<10){
-      lines.push('<div style="color:#fb7185">اختبار المزامنة: فشل قبل ما يوصل السيرفر ('+A.ms+' مللي) — المتصفح أو إضافة أمنية منعته، أو الاتصال اترفض فورًا</div>');
-      lines.push('<div style="color:#fbbf24">الخطأ: '+A.name+' — '+String(A.message).slice(0,140)+'</div>');
+      lines.push('<div style="color:#fb7185">اختبار المزامنة: السيرفر رد بـ '+pr.status+' بعد '+pr.ms+' مللي (الطلب وصل فعلًا)</div>');
+    }else if(pr.name==='BackoffError'){
+      /* الرسالة نفسها بتقرّب لثانية كاملة فتقول «0 ث»؛ الرقم الحقيقي هو المتبقي على البوابة */
+      var gw=Math.max(0,Number((pr.gate&&pr.gate.waitMs)||0));
+      var gs=gw>0?Math.max(1,Math.ceil(gw/1000)):Math.max(1,Math.round(Number(String(pr.message||'').replace(/[^0-9.]/g,''))||1));
+      gateShown=true;
+      lines.push('<div style="color:#fbbf24">البوابة مستنية '+gs+' ث — الاختبار ما اتبعتش</div>');
+    }else if(pr.name==='TimeoutError'){
+      lines.push('<div style="color:#fb7185">اختبار المزامنة: مفيش رد بعد '+pr.ms+' مللي — الطلب خرج وما رجعش</div>');
+    }else if(Number(pr.ms)<50){
+      /* رجع في مليمترات ومن غير status: المتصفح رفض يبعته أصلًا (منع محلي أو اتصال مرفوض) */
+      lines.push('<div style="color:#fb7185">اختبار المزامنة: فشل قبل ما يوصل السيرفر ('+pr.ms+' مللي) — المتصفح أو إضافة أمنية منعته، أو الاتصال اترفض فورًا</div>');
+      lines.push('<div style="color:#fbbf24">الخطأ: '+(pr.name||'Error')+' — '+String(pr.message||'').slice(0,140)+'</div>');
     }else{
-      lines.push('<div style="color:#fb7185">اختبار المزامنة: الطلب خرج وما جاش رد بعد '+A.ms+' مللي — ضاع في الشبكة أو السيرفر ما ردّش</div>');
-      lines.push('<div style="color:#fbbf24">الخطأ: '+A.name+' — '+String(A.message).slice(0,140)+'</div>');
+      lines.push('<div style="color:#fb7185">اختبار المزامنة: فشل بعد '+pr.ms+' مللي — '+(pr.name||'Error')+'</div>');
+      lines.push('<div style="color:#fbbf24">الخطأ: '+String(pr.message||'').slice(0,140)+'</div>');
     }
-    lines.push('<div style="color:#9ec5ff">الجلسة: '+(tok?'موجودة':'مفيش')+' · التوكن '+(parts===3?'٣ أجزاء':(parts?parts+' جزء':'—'))+' · الصلاحية '+(expPast===null?'مش معروفة':(expPast?'فاتت':'سارية'))+'</div>');
-    lines.push('<div style="color:#7fa6d6">الهيدرز اللي بيبعتها: '+Object.keys(hdrA).join(' · ')+'</div>');
-    if(!A.ok){
-      var B=await __stOne(url,hdrB,5000);
-      lines.push('<div style="'+(B.ok?'color:#86efac':'color:#fb7185')+'">إعادة المحاولة بدون authorization: '+(B.ok?('نجحت · status '+B.status+' · '+B.ms+' مللي'):('فشلت · '+(B.status?('status '+B.status):B.name)+' · '+B.ms+' مللي'))+'</div>');
+    if(pr){
+      var st=pr.session==='ok'?('موجودة'+(pr.refreshed?' (اتجددت)':'')):pr.session==='missing'?'مفيش':pr.session==='expired'?'خلصت':pr.session==='not-owner'?'مش مستخدمة (الجهاز مش مالك)':'؟';
+      lines.push('<div style="color:#9ec5ff">الجلسة: '+st+'</div>');
+      if(pr.headerNames&&pr.headerNames.length) lines.push('<div style="color:#7fa6d6">الهيدرز اللي بيبعتها: '+pr.headerNames.join(' · ')+'</div>');
+      if(!gateShown&&pr.gate&&Number(pr.gate.waitMs)>0) lines.push('<div style="color:#fbbf24">بوابة الشبكة: مستنية '+Math.ceil(Number(pr.gate.waitMs)/1000)+' ث · محاولات فاشلة '+Number(pr.gate.fails||0)+'</div>');
     }
     var online=(typeof navigator!=='undefined'&&typeof navigator.onLine==='boolean')?navigator.onLine:null;
     var corsOk=false, corsErr='';
