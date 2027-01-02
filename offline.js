@@ -180,6 +180,8 @@
   function noteWriteFail(keys, where) {
     try {
       __quotaHits++;
+      /* كتابة فشلت = كاش السقف ممكن يبقى قديم، فبنعيد القياس في الاستعادة الجاية */
+      try { __quotaLimit = 0; if (meta && meta.quotaChars) { delete meta.quotaChars; saveMeta() } } catch (eQ) {}
       lastWriteFailAt = Date.now();
       var what = (keys && keys.length) ? keys.join('، ') : '';
       lastError = 'التخزين رفض يحفظ ' + (where || 'البيانات') + (what ? (' (' + what + ')') : '') + ' — اللي على الشاشة مش محفوظ على الجهاز';
@@ -188,6 +190,66 @@
       try { setState('error'); } catch (e) {}
       try { window.dispatchEvent(new CustomEvent('vetora-storage-error', { detail: { keys: keys || [], where: where || '' } })); } catch (e) {}
     } catch (e) {}
+  }
+  /* v196: مساحة الجهاز — بتتقاس مرة واحدة بمفتاح مؤقت بيتشال، وبتتكاش في الذاكرة وفي meta */
+  var __quotaLimit = 0;
+  function storageUsed() {
+    var n = 0;
+    try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); n += String(k).length + String(localStorage.getItem(k) || '').length } } catch (e) {}
+    return n;
+  }
+  function quotaLimit() {
+    if (__quotaLimit > 0) return __quotaLimit;
+    try { if (meta && meta.quotaChars > 0) { __quotaLimit = Number(meta.quotaChars); return __quotaLimit } } catch (e) {}
+    var KEY = 'vetora_quota_probe_v1';
+    var lo = 0, hi = 0, step = 100000;
+    /* سقف مقصود: مفيش جهاز بياخد ٢٠ مليون حرف، ولو أخد يبقى القياس غلط أصلًا */
+    var CAP = 20000000;
+    try {
+      /* نكبر لحد أول رفض */
+      for (var i = 0; i < 12; i++) {
+        var size = step * Math.pow(2, i);
+        if (size > CAP) size = CAP;
+        try { localStorage.setItem(KEY, new Array(size + 1).join('x')); lo = size }
+        catch (e) { hi = size; break }
+        if (size >= CAP) break;
+      }
+      /* وبعدين ندقّق لآخر ١٠ كيلو */
+      if (hi > 0) {
+        while (hi - lo > 10000) {
+          var mid = Math.floor((lo + hi) / 2);
+          try { localStorage.setItem(KEY, new Array(mid + 1).join('x')); lo = mid } catch (e) { hi = mid }
+        }
+      }
+    } catch (e) {
+    } finally {
+      /* التنضيف في finally: مفتاح كبير على جهاز مليان بيعمل بالظبط الفشل اللي بنحمي منه */
+      try { localStorage.removeItem(KEY) } catch (e) {}
+    }
+    __quotaLimit = (lo > 0 ? lo : 0) + storageUsed();
+    if (!(__quotaLimit > 0)) __quotaLimit = 5000000;
+    try { meta.quotaChars = __quotaLimit; saveMeta() } catch (e) {}
+    return __quotaLimit;
+  }
+  function kb(n) { return Math.round(Number(n || 0) / 1000) }
+  /* الفحص قبل أي كتابة: الجديد + القديم اللي هيتستبدل لازم يدخلوا، لأن الرجوع بيكتب القديم تاني */
+  function spaceCheck(next, before) {
+    var needNew = 0, needOld = 0;
+    for (var i = 0; i < ARRAYS.length; i++) {
+      var k = ARRAYS[i];
+      try { needNew += JSON.stringify(next[k] === undefined ? null : next[k]).length } catch (e) {}
+      try { if (before && before[k] !== undefined) needOld += JSON.stringify(before[k]).length } catch (e) {}
+    }
+    for (var j = 0; j < OBJS.length; j++) {
+      var o = OBJS[j];
+      try { needNew += JSON.stringify(next[o] === undefined ? null : next[o]).length } catch (e) {}
+      try { if (before && before[o] !== undefined) needOld += JSON.stringify(before[o]).length } catch (e) {}
+    }
+    var MARGIN = 200000;
+    var used = storageUsed(), limit = quotaLimit();
+    var free = limit - used;
+    var need = needNew + needOld + MARGIN;
+    return { ok: need <= free, need: need, free: free, limit: limit, used: used, needNew: needNew, needOld: needOld, margin: MARGIN };
   }
   /* بيكتب الأقسام اللي في obj بالترتيب وبيرجّع اللي فشل — عشان كل مسار يقرر بنفسه */
   function writeSections(obj, keys, where) {
@@ -4358,10 +4420,28 @@
       /* writeJSON never throws: safeSet swallows the failure and returns false, so the loop has to
          read the answer. Before this, a storage that refused one section left the device with half
          the file and nothing said so. */
+      /* v196: الفحص قبل أول بايت — القديم + الجديد لازم يدخلوا، لأن الرجوع بيكتب القديم تاني */
+      var __sp = spaceCheck(next, __before);
+      if (!__sp.ok) {
+        restoring = false;
+        var __spMsg = 'الجهاز مش فيه مساحة كافية للاستعادة.\n' +
+          'محتاجة: ' + kb(__sp.need) + ' كيلو زيادة · فاضي على الجهاز: ' + kb(__sp.free) + ' كيلو · سقف الجهاز: ' + kb(__sp.limit) + ' كيلو.\n' +
+          'ما اتغيّرش أي حاجة. أسهل حاجة تفضّيها: النسخ التلقائية القديمة من «النسخ التلقائية»، أو صور الزيارات.';
+        setLastError(__spMsg);
+        try { setState('error') } catch (eS2) {}
+        var __spErr = new Error(__spMsg);
+        __spErr.restoreNoSpace = true;
+        __spErr.space = __sp;
+        throw __spErr;
+      }
       var __wErr = null, __wFailed = [];
       try {
-        for (var k = 0; k < ARRAYS.length; k++) { if (writeJSON(LS[ARRAYS[k]], next[ARRAYS[k]]) === false) __wFailed.push(ARRAYS[k]) }
-        for (var m = 0; m < OBJS.length; m++) { if (writeJSON(LS[OBJS[m]], next[OBJS[m]]) === false) __wFailed.push(OBJS[m]) }
+        /* من الأصغر للأكبر، وأكبر قسم آخر واحد */
+        var __wq = [];
+        for (var k = 0; k < ARRAYS.length; k++) { var __kv = next[ARRAYS[k]]; var __ks = 0; try { __ks = JSON.stringify(__kv === undefined ? null : __kv).length } catch (e0) {} __wq.push([ARRAYS[k], __kv, __ks]) }
+        for (var m = 0; m < OBJS.length; m++) { var __ov = next[OBJS[m]]; var __os = 0; try { __os = JSON.stringify(__ov === undefined ? null : __ov).length } catch (e0) {} __wq.push([OBJS[m], __ov, __os]) }
+        __wq.sort(function (a, b) { return a[2] - b[2] });
+        for (var q = 0; q < __wq.length; q++) { if (writeJSON(LS[__wq[q][0]], __wq[q][1]) === false) __wFailed.push(__wq[q][0]) }
         if (__wFailed.length) { __wErr = new Error('التخزين رفض: ' + __wFailed.join(', ')) }
       } catch (eW) { __wErr = eW }
       if (__wErr) {

@@ -1622,13 +1622,8 @@ async function flow(file,doRestore){
     var __sid=snapTake("قبل استعادة نسخة");
     if(__sid){ snap={id:__sid}; __snapWhere="idb" }
   }catch(e){ __snapWhere="" }
-  if(!snap){
-    try{
-      snap={at:new Date().toISOString(),payload:cur2};
-      localStorage.setItem(SNAP,JSON.stringify(snap));
-      __snapWhere="ls";
-    }catch(e){ snap=null; __snapWhere="" }
-  }
+  /* v196: مفيش مكان تاني لنسخة الأمان. الـfallback على localStorage كان بيزقّ جهازًا مليان فوق
+     السقف — وهو نفسه الوقت اللي الاستعادة بتحتاج فيه مساحة. لو IndexedDB مش متاح، ما فيش استعادة. */
   if(!snap){
     await info("مش قادر أحفظ نسخة أمان","مش قادر أحفظ نسخة أمان للوضع الحالي. نزّل نسخة احتياطية يدوية من الإعدادات الأول، وبعدين ارجع استعيد.");
     return;
