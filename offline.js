@@ -177,14 +177,33 @@
   /* v197: الكتابة المحلية اللي فشلت ما تسيبش الشاشة تعرض حاجة مش محفوظة. اللي بيستخدم الدالة دي
      لازم يقرا اللي بترجعه ويعمل حاجة في مساره؛ واللي بيتسجل هنا بيبان للمستخدم على طول. */
   var lastWriteFailAt = 0;
+  /* أسماء الأقسام بالكلام اللي المستخدم شايفه، مش أسماء مفاتيح التخزين */
+  var FAIL_LABEL = {
+    clients: 'العملاء', sales: 'المبيعات', inventory: 'المخزن', expenses: 'المصاريف', payables: 'الفلوس اللي علينا',
+    movements: 'حركات الخزنة', grooming: 'الجرومينج', auditLogs: 'سجل الرقابة', wasteLogs: 'الهالك',
+    instapayPurchases: 'مشتريات إنستاباي', staffList: 'الموظفين', staffRoster: 'الموظفين', petSpecies: 'أنواع الحيوانات',
+    homeVisits: 'الزيارات المنزلية', subscriptions: 'الاشتراكات', stockCounts: 'جرد المخزن', shift: 'الوردية', clinicProfile: 'بيانات العيادة'
+  };
+  var LS_TO_SECTION = {};
+  try { for (var __lk in LS) { if (Object.prototype.hasOwnProperty.call(LS, __lk)) LS_TO_SECTION[String(LS[__lk])] = __lk } } catch (e) {}
+  function failLabel(k) {
+    var s = String(k || '');
+    if (FAIL_LABEL[s]) return FAIL_LABEL[s];
+    var sec = LS_TO_SECTION[s];
+    if (sec && FAIL_LABEL[sec]) return FAIL_LABEL[sec];
+    if (s.indexOf('stock_counts') >= 0) return FAIL_LABEL.stockCounts;
+    if (s.indexOf('audit') >= 0) return FAIL_LABEL.auditLogs;
+    if (s.indexOf('movements') >= 0) return FAIL_LABEL.movements;
+    return s;
+  }
   function noteWriteFail(keys, where) {
     try {
       __quotaHits++;
       /* كتابة فشلت = كاش السقف ممكن يبقى قديم، فبنعيد القياس في الاستعادة الجاية */
       try { __quotaLimit = 0; if (meta && meta.quotaChars) { delete meta.quotaChars; saveMeta() } } catch (eQ) {}
       lastWriteFailAt = Date.now();
-      var what = (keys && keys.length) ? keys.join('، ') : '';
-      lastError = 'التخزين رفض يحفظ ' + (where || 'البيانات') + (what ? (' (' + what + ')') : '') + ' — اللي على الشاشة مش محفوظ على الجهاز';
+      var what = (keys && keys.length) ? keys.map(failLabel).join('، ') : '';
+      lastError = 'التخزين رفض يحفظ ' + (what || where || 'البيانات') + ' — اللي على الشاشة مش محفوظ على الجهاز';
       meta.dirty = true;
       try { saveMeta(); } catch (e) {}
       try { setState('error'); } catch (e) {}
