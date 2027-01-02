@@ -35,11 +35,12 @@ const errs = []; p.on('pageerror', (e) => errs.push(String(e).slice(0, 180)));
 p.on('dialog', async (d) => { try { await d.accept(d.type() === 'prompt' ? '482193' : undefined) } catch (e) {} });
 await seedLocalStorage(p, data);
 const dismissMig = async () => {
-  /* سؤال ترحيل الزيارات القديمة ممكن يرجع بعد الاستعادة (البيانات رجعت لإصدار أقدم) — بنقوله «مش دلوقتي» */
+  /* سؤال ترحيل الزيارات القديمة ممكن يرجع بعد الاستعادة (البيانات رجعت لإصدار أقدم) — بنقوله «مش دلوقتي».
+     بعد أي reload الإطار بيبقى detached لحظة، فبنستعمل evalRetry مش evaluate عاري. */
   for (let i = 0; i < 4; i++) {
-    const open = await p.evaluate(() => !!document.getElementById('vt-mig-dlg'));
+    const open = await evalRetry(() => !!document.getElementById('vt-mig-dlg'));
     if (!open) return false;
-    await p.evaluate(() => { const b = document.querySelector('[data-testid="mig-later"]'); if (b) b.click() });
+    await evalRetry(() => { const b = document.querySelector('[data-testid="mig-later"]'); if (b) b.click() });
     await sleep(800);
   }
   return true;
@@ -47,41 +48,41 @@ const dismissMig = async () => {
 const openSettings = async () => {
   await dismissMig();
   const unlock = async () => {
-    await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /افتح بكلمة المرور/.test(x.innerText || '')); if (b) b.click() });
+    await evalRetry(() => { const b = [...document.querySelectorAll('button')].find((x) => /افتح بكلمة المرور/.test(x.innerText || '')); if (b) b.click() });
     await sleep(1500);
-    await p.evaluate(() => {
+    await evalRetry(() => {
       const ins = [...document.querySelectorAll('input')].filter((i) => i.getBoundingClientRect().width > 2);
       ins.forEach((i) => { if (i.type === 'password' || /كلمة/.test(i.placeholder || '') || i.id === 'vm-pin-in') i.value = '482193' });
       ins.forEach((i) => i.dispatchEvent(new Event('input', { bubbles: true })));
     });
     await sleep(400);
-    await p.evaluate(() => {
+    await evalRetry(() => {
       const b = [...document.querySelectorAll('button')].find((x) => /تأكيد ودخول|^دخول$|^تأكيد$/.test((x.innerText || '').trim()));
       if (b) b.click();
     });
     await sleep(2800);
-    return p.evaluate(() => { try { return !!(window.__vetoraMode && window.__vetoraMode.isOwner()) } catch (e) { return false } });
+    return evalRetry(() => { try { return !!(window.__vetoraMode && window.__vetoraMode.isOwner()) } catch (e) { return false } });
   };
-  if (!(await p.evaluate(() => { try { return !!(window.__vetoraMode && window.__vetoraMode.isOwner()) } catch (e) { return false } }))) await unlock();
+  if (!(await evalRetry(() => { try { return !!(window.__vetoraMode && window.__vetoraMode.isOwner()) } catch (e) { return false } }))) await unlock();
   /* شاشة الإعدادات: بنفتحها، ولو طلعت بوابة كلمة مرور بنعدّيها، وبنعيد المحاولة مرتين */
   for (let attempt = 0; attempt < 4; attempt++) {
     await dismissMig();
-    if (!(await p.evaluate(() => { try { return !!(window.__vetoraMode && window.__vetoraMode.isOwner()) } catch (e) { return false } }))) await unlock();
-    await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /المزامنة السحابية والأمان/.test(x.innerText || '')); if (b) b.click() });
+    if (!(await evalRetry(() => { try { return !!(window.__vetoraMode && window.__vetoraMode.isOwner()) } catch (e) { return false } }))) await unlock();
+    await evalRetry(() => { const b = [...document.querySelectorAll('button')].find((x) => /المزامنة السحابية والأمان/.test(x.innerText || '')); if (b) b.click() });
     await sleep(2600);
-    if (await p.evaluate(() => !!document.querySelector('input[type="file"]'))) return true;
-    const gate = await p.evaluate(() => !!document.querySelector('input[type="password"]'));
+    if (await evalRetry(() => !!document.querySelector('input[type="file"]'))) return true;
+    const gate = await evalRetry(() => !!document.querySelector('input[type="password"]'));
     if (gate) {
-      await p.evaluate(() => {
+      await evalRetry(() => {
         const ins = [...document.querySelectorAll('input[type="password"]')].filter((i) => i.getBoundingClientRect().width > 2);
         ins.forEach((i) => { i.value = '482193'; i.dispatchEvent(new Event('input', { bubbles: true })) });
       });
       await sleep(500);
-      await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /تأكيد ودخول|^تأكيد$|^دخول$/.test((x.innerText || '').trim())); if (b) b.click() });
+      await evalRetry(() => { const b = [...document.querySelectorAll('button')].find((x) => /تأكيد ودخول|^تأكيد$|^دخول$/.test((x.innerText || '').trim())); if (b) b.click() });
       await sleep(2600);
     }
   }
-  return p.evaluate(() => !!document.querySelector('input[type="file"]'));
+  return evalRetry(() => !!document.querySelector('input[type="file"]'));
 };
 /* الاستعادة بتعمل reload بنفسها، فقراءة الصفحة في النص بترمي «Execution context destroyed».
    settle() بيستنى مستند مستقر، وevalRetry بيعيد المحاولة بدل ما يسقط الاختبار. */
@@ -264,6 +265,7 @@ try {
     }));
     await sleep(3000);
     const restored = await counts();
+    R.steps.speciesAfterFirstRestore = await evalRetry(() => ({ n: (JSON.parse(localStorage.getItem('vetora_pet_species_v1') || '[]')).length, len: (localStorage.getItem('vetora_pet_species_v1') || '').length, first: (JSON.parse(localStorage.getItem('vetora_pet_species_v1') || '[]')).slice(0, 2).map((x) => x && (x.species || x.id)) }));
     check('٢. الاستعادة رجّعت البيانات اللي اتمسحت (عملاء وفواتير)',
       uploaded && restored.clients === before.clients && restored.sales === before.sales,
       { before, broken, restored, uploaded });
@@ -277,7 +279,13 @@ try {
     delete parsedBk.petSpecies;
     fs.writeFileSync(oldFile, JSON.stringify(parsedBk));
     const beforeOld = await counts();
-    const speciesBefore = await p.evaluate(() => (JSON.parse(localStorage.getItem('vetora_pet_species_v1') || '[]')).length);
+    /* الأقسام اللي الملف القديم مش شايلها: بنحسبها من الملفين نفسهم، وبنسجّل قيمتها على الجهاز
+       قبل الاستعادة عشان نقارن البايتات بعدها — مش بنقرا رسالة على الشاشة. */
+    const missingKeys = Object.keys(JSON.parse(bk.text)).filter((k) => !(k in parsedBk));
+    const speciesRawBefore = await evalRetry(() => localStorage.getItem('vetora_pet_species_v1'));
+    const lsSnap = () => evalRetry(() => { const o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/^vetora_/.test(String(k))) o[k] = localStorage.getItem(k) } return o });
+    const lsBefore = await lsSnap();
+    const speciesBefore = await evalRetry(() => (JSON.parse(localStorage.getItem('vetora_pet_species_v1') || '[]')).length);
     /* بوّظ شوية بيانات تاني عشان نشوف الاستعادة بترجّع */
     await p.evaluate(() => {
       const c = JSON.parse(localStorage.getItem('vetora_clients_v5') || '[]').slice(10);
@@ -288,6 +296,7 @@ try {
       btns: [...document.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().width > 2).map((b) => (b.innerText || '').trim().replace(/\s+/g, ' ').slice(0, 22)).filter(Boolean).slice(0, 10),
     }));
     const settingsOpen = await openSettings();
+    R.steps.speciesAfterOpenSettings = await evalRetry(() => ({ n: (JSON.parse(localStorage.getItem('vetora_pet_species_v1') || '[]')).length, len: (localStorage.getItem('vetora_pet_species_v1') || '').length }));
     R.steps.navAfter = await p.evaluate(() => ({
       owner: (function () { try { return !!(window.__vetoraMode && window.__vetoraMode.isOwner()) } catch (e) { return null } })(),
       hasFile: !!document.querySelector('input[type="file"]'),
@@ -320,11 +329,20 @@ try {
     }
     try { await p.reload({ waitUntil: 'domcontentloaded', timeout: 45000 }); } catch (e) {}
     await settle(13000);
+    R.steps.speciesAfterFinalReload = await evalRetry(() => ({ n: (JSON.parse(localStorage.getItem('vetora_pet_species_v1') || '[]')).length, len: (localStorage.getItem('vetora_pet_species_v1') || '').length }));
     const afterOld = await counts();
     const speciesAfter = await evalRetry(() => (JSON.parse(localStorage.getItem('vetora_pet_species_v1') || '[]')).length);
-    check('٥. ملف قديم من غير petSpecies: عدّى بتنبيه، والبيانات رجعت وأنواع الحيوانات فضلت على الجهاز',
-      !!s1 && !!s3 && afterOld.clients === beforeOld.clients && speciesAfter === speciesBefore && speciesAfter > 0,
-      { settingsOpen, warned: /الملف مش فيه بعض الأقسام|كمّل الاستعادة/.test(warnText), warnText: warnText.slice(-120), steps: [s1, s2, s3], beforeOld, afterOld, speciesBefore, speciesAfter });
+    const speciesRawAfter = await evalRetry(() => localStorage.getItem('vetora_pet_species_v1'));
+    const lsAfter = await evalRetry(() => { const o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/^vetora_/.test(String(k))) o[k] = localStorage.getItem(k) } return o });
+    /* أي مفتاح كان موجود قبل الاستعادة واختفى بعدها = قسم اتمسح */
+    const keptKeys = Object.keys(lsBefore).filter((k) => !(k in lsAfter));
+    const changedKeys = Object.keys(lsBefore).filter((k) => (k in lsAfter) && lsAfter[k] !== lsBefore[k]);
+    check('٥. ملف قديم من غير petSpecies: عدّى بتنبيه، والبيانات رجعت، والأقسام اللي الملف مش شايلها فضلت زي ما هي بالبايت',
+      !!s1 && !!s3 && afterOld.clients === beforeOld.clients && speciesAfter === speciesBefore && speciesAfter > 0
+        && missingKeys.length > 0 && speciesRawAfter === speciesRawBefore && !!speciesRawAfter && keptKeys.length === 0,
+      { settingsOpen, warned: /الملف مش فيه بعض الأقسام|كمّل الاستعادة/.test(warnText), steps: [s1, s2, s3], beforeOld, afterOld,
+        missingKeys, speciesBefore, speciesAfter, speciesBytesSame: speciesRawAfter === speciesRawBefore,
+        keptKeys, changedKeys: changedKeys.slice(0, 8) });
   }
 
   check('٤. مفيش أخطاء JS في دورة الباك أب', errs.length === 0, errs.slice(0, 3));
