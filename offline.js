@@ -15,6 +15,8 @@
   var META_KEY = 'vetora_offline_sync_v1';
   var DEV_KEY = 'vetora_offline_dev_v1';
   var BRANCH = 'main';
+  /* كم تستنى الاستعادة رد السحابة قبل ما تنزل على الجهاز: رقم مقصود، مش مهلة شبكة */
+  var RESTORE_WAIT_MS = 15000;
   var BRANCH_SHARED = 'shared';
   var ROLE_KEY = 'vetora_role_v1';
   var SHARED_KEYS = ['clients', 'inventory', 'grooming', 'sales', 'shift', 'clinicProfile', 'staffRoster', 'attendance', 'stockCounts', 'petSpecies'];
@@ -2192,15 +2194,15 @@
     var cols = verOff ? 'payload,updated_at' : 'payload,updated_at,version';
     return '?select=' + cols + '&workspace_id=eq.' + encodeURIComponent(ws) + '&branch_id=eq.' + encodeURIComponent(branch || BRANCH) + '&limit=1';
   }
-  async function fetchRemote(branch) {
+  async function fetchRemote(branch, opts) {
     branch = branch || BRANCH;
     if (branch !== BRANCH_SHARED && !roleAllowedOwner()) throw new Error('الجهاز ده مش مالك — مش مسموح يقرا بيانات المالك');
     var tok = await token();
     if (!tok) throw new Error('مفيش جلسة دخول');
-    var res = await netFetch(tableUrl(wsQuery(branch)), { headers: headers({ Accept: 'application/json' }, tok), cache: 'no-store' });
+    var res = await netFetch(tableUrl(wsQuery(branch)), { headers: headers({ Accept: 'application/json' }, tok), cache: 'no-store' }, opts);
     if (!res.ok) {
       // the version column is missing until the SQL migration is run: fall back and remember it
-      if (res.status === 400 && meta.hasVer !== false) { meta.hasVer = false; meta.verOffAt = Date.now(); saveMeta(); return fetchRemote(branch); }
+      if (res.status === 400 && meta.hasVer !== false) { meta.hasVer = false; meta.verOffAt = Date.now(); saveMeta(); return fetchRemote(branch, opts); }
       throw new Error('read ' + res.status);
     }
     var rows = await res.json();
@@ -3739,31 +3741,38 @@
    * عشان الاتصال النص-مفتوح يقول «فشل» بدل ما يعلّق على «مزامنة…» للأبد. */
   var NET_TIMEOUT_MS = 20000;
   var NET_BACKOFF_MS = [2000, 5000, 15000];
-  var netFails = 0, netNextAt = 0, netInFlight = false;
+  var netFails = 0, netNextAt = 0, netInFlight = false, netCtrl = null;
   function netInfo() {
     return { fails: netFails, waitMs: Math.max(0, netNextAt - Date.now()), retryMs: Math.max(0, netNextAt - Date.now()), inFlight: netInFlight,
       backoff: NET_BACKOFF_MS.slice(0, netFails) };
   }
   function netReset() { netFails = 0; netNextAt = 0; }
+  /* استعادة طلبها المالك ما تستناش ورا مزامنة خلفية معلّقة: بنقطع الطلب اللي في الهوا،
+     والطابور بيتقدّم، والطلب اللي بعده بيرجع لوحده بالطريقة العادية. */
+  function netAbortNow() { try { if (netCtrl) netCtrl.abort() } catch (e) {} }
   /* الإشارة اللي جاية من اللي طالب الطلب (fetch الخارجي). من غيرها، abort من برّه بيضيع
    * والطلب بيفضل معلّق للأبد — وده اللي كان بيخلي «مزامنة…» ما تخلصش. */
   var netSignal = null;
   var netRetryMs = 0;
   function isBackoffErr(e) { return !!(e && e.name === 'BackoffError') }
   function netRetryLeft() { return Math.max(0, netNextAt - Date.now()) }
-  async function netFetch(url, init) {
+  async function netFetch(url, init, opts) {
     if (!origFetch) throw new Error('مفيش fetch');
+    /* v197: طلب أولوية (الاستعادة اللي طلبها المالك) ما يستناش ورا طابور المزامنة الخلفي ولا
+       ورا backoff اتحسب لمحاولة تانية. القراءة آمنة تتكرر؛ اللي مايتكررش هو الكتابة، ومساره
+       لسه في الطابور. من غير ده الاستعادة كانت بتستنى دقايق ورا مزامنة معلّقة. */
+    var prio = !!(opts && opts.priority);
     var ext = (init && init.signal) || netSignal || null;
     if (ext && ext.aborted) { var ea = new Error('aborted'); ea.name = 'AbortError'; throw ea }
     var left = netNextAt - Date.now();
-    if (left > 0) { netRetryMs = left; var eb = new Error('backoff ' + Math.round(left / 1000) + ' ث'); eb.name = 'BackoffError'; throw eb }
-    while (netInFlight) {
+    if (left > 0 && !prio) { netRetryMs = left; var eb = new Error('backoff ' + Math.round(left / 1000) + ' ث'); eb.name = 'BackoffError'; throw eb }
+    while (netInFlight && !prio) {
       if (ext && ext.aborted) { var eq = new Error('aborted'); eq.name = 'AbortError'; throw eq }
       await new Promise(function (r) { setTimeout(r, 120) });
     }
     netInFlight = true;
     var opt = Object.assign({}, init || {}), ctrl = null, to = null;
-    try { if (window.AbortController) { ctrl = new AbortController(); opt.signal = ctrl.signal } } catch (e) {}
+    try { if (window.AbortController) { ctrl = new AbortController(); opt.signal = ctrl.signal; netCtrl = ctrl } } catch (e) {}
     /* إشارة اللي طالب الطلب بتوصل لنفس الـcontroller، فـabort من برّه بيقطع الشبكة فعلًا */
     try {
       if (ext && ctrl) ext.addEventListener('abort', function () { try { ctrl.abort() } catch (e) {} }, { once: true });
@@ -3786,6 +3795,7 @@
       throw err;
     } finally {
       clearTimeout(to); netInFlight = false;
+      try { if (netCtrl === ctrl) netCtrl = null } catch (e3) {}
     }
   }
   /* ---------- fetch interception ---------- */
@@ -4074,8 +4084,16 @@
   // equals the cloud row as it is right now, so every cloud row missing from the
   // backup reads as "deleted here", and then push the file as it is.
   function replaceAll(payload) {
+    /* the restore must not wait behind the app's own sync queue: cut whatever is in flight so the
+       queue reaches us, then the read below gets its own bounded wait. */
+    try { netAbortNow() } catch (e0) {}
+    /* keep cutting whatever the queue is running until our turn comes: a slow server leaves several
+       20-second syncs queued, and without this the restore waits behind every one of them. Each
+       cut task fails fast and retries on its own later; the restore gets its turn in milliseconds. */
+    var __drain = setInterval(function () { try { netAbortNow() } catch (e) {} }, 300);
+    setTimeout(function () { try { clearInterval(__drain) } catch (e) {} }, 12000);
     return serial(async function () {
-      try {
+      try { try { clearInterval(__drain) } catch (e0) {}
       /* when the backup file was made, if the file says so. A restore must be judged against
          the moment the BACKUP was taken, not against the moment the owner queued the restore:
          a sale another device recorded between those two moments is work the card promises to
@@ -4165,12 +4183,22 @@
          (meta.pendingReplace) - and that owed replace asks before overwriting work another device
          recorded after the backup (the pendingReplace guard in the merge). What changes is only
          how loudly we say it, and the record of WHY it went local. */
-      var row = null, __cloudDown = false, __cloudWhy = '', __cloudStatus = 0, __cloudGate = false;
+      var row = null, __cloudDown = false, __cloudWhy = '', __cloudStatus = 0, __cloudGate = false, __cloudCap = false;
       if (!__offlineRestore) {
-        try { row = await fetchRemote() }
+        /* bounded wait: a restore that lands correctly after several minutes has already failed
+           its job, because the owner will have decided it broke and tried something else. The
+           read gets RESTORE_WAIT_MS and then the device path takes over with its own reason. */
+        var __capT = null;
+        try {
+          row = await Promise.race([
+            fetchRemote(BRANCH, { priority: true }),
+            new Promise(function (_, rej) { __capT = setTimeout(function () { var e = new Error('wait-cap ' + Math.round(RESTORE_WAIT_MS / 1000) + ' ث'); e.name = 'CapError'; rej(e) }, RESTORE_WAIT_MS) })
+          ]);
+        }
         catch (eC) {
           __cloudDown = true;
           __cloudWhy = String((eC && eC.message) || eC);
+          __cloudCap = /^wait-cap/i.test(__cloudWhy) || String((eC && eC.name) || '') === 'CapError';
           var __mSt = /read\s+(\d{3})/.exec(__cloudWhy);
           if (__mSt) __cloudStatus = Number(__mSt[1]);
           /* البوابة بترمي BackoffError بدل سبب الشبكة الأصلي: لازم يتسجل إن ده انتظار بوابة،
@@ -4178,6 +4206,7 @@
           __cloudGate = /^backoff/i.test(__cloudWhy);
           __offlineRestore = true;
         }
+        finally { try { if (__capT) clearTimeout(__capT) } catch (e0) {} }
       }
       /* a restore must not throw away the backups this device already holds: the copy taken
        * just before a restore is the only way back from the wrong file, so the list is a
@@ -4320,17 +4349,18 @@
           why: __cloudDown ? __cloudWhy : '',
           status: __cloudStatus || 0,
           gate: !!__cloudGate,
+          cap: !!__cloudCap,
           backupAt: __backupAt || null,
           src: __isWipePayload ? 'wipe' : 'restore'
         };
         lastError = __cloudDown
-          ? 'الاستعادة اتعملت على الجهاز ده بس: السيرفر ما ردّش (' + (__cloudStatus ? ('status ' + __cloudStatus) : (__cloudGate ? ('البوابة مستنية ' + __cloudWhy.replace(/^backoff\s*/, '')) : __cloudWhy.slice(0, 60))) + ') — السحابة هتلحق بعدين'
+          ? 'الاستعادة اتعملت على الجهاز ده بس: السيرفر ما ردّش (' + (__cloudStatus ? ('status ' + __cloudStatus) : (__cloudCap ? ('استنى ' + Math.round(RESTORE_WAIT_MS / 1000) + ' ثانية وما جاش رد') : (__cloudGate ? ('البوابة مستنية ' + __cloudWhy.replace(/^backoff\s*/, '')) : __cloudWhy.slice(0, 60)))) + ') — السحابة هتلحق بعدين'
           : '';
         saveMeta();
         setState('pending');
         restoring = false;
         next.__restoredLocallyOnly = true;
-        next.__restoreCloudDown = __cloudDown ? { why: __cloudWhy, status: __cloudStatus, gate: !!__cloudGate } : null;
+        next.__restoreCloudDown = __cloudDown ? { why: __cloudWhy, status: __cloudStatus, gate: !!__cloudGate, cap: !!__cloudCap } : null;
         return next;
       }
       /* the same guard online. A restore replaces the whole row, so anything another device

@@ -1472,7 +1472,8 @@ function restoreLocalOnlyText(res){
   var cd=res&&res.__restoreCloudDown?res.__restoreCloudDown:null;
   var kind=cd?"cloud-down":"offline";
   var why=cd
-    ? (cd.status ? ("السيرفر رد بـ status "+cd.status)
+    ? (cd.cap ? ("استنى ١٥ ثانية وما جاش رد من السيرفر")
+      : cd.status ? ("السيرفر رد بـ status "+cd.status)
       : (cd.gate || /^backoff/i.test(String(cd.why||"")) ? ("بوابة الشبكة كانت مستنية "+String(cd.why||"").replace(/^backoff\s*/,"")+" بعد فشل قبل كده") : String(cd.why||"").slice(0,120)))
     : "الجهاز مش متصل بالنت";
   return {
