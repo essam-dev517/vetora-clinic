@@ -22416,7 +22416,10 @@ const pb = {
          before it would otherwise write its old rows back over the restored file */
       try {
         /* استعادة شغالة = مفيش كتابة عن قصد، وده كمان «مش محفوظ» من ناحية الشاشة */
-        if (window.__vetoraRestoreHold && Date.now() < window.__vetoraRestoreHold) return false;
+        if (window.__vetoraRestoreHold && Date.now() < window.__vetoraRestoreHold) {
+          ae.__rec(t, false);
+          return false;
+        }
       } catch (__e) {}
       if (t === "vetora_audit_log_v5" && Array.isArray(e) && e.length > 2000) {
         try {
@@ -22463,6 +22466,7 @@ const pb = {
             window.__vetoraOffline.publishRoster();
           }
         } catch (__e) {}
+        ae.__rec(t, true);
         return true;
       } catch (r) {
         console.error("Storage save error:", r);
@@ -22516,8 +22520,43 @@ const pb = {
           if (__a.length > 2000) __a = __a.slice(0, 2000);
           (window.__vetoraOffline && window.__vetoraOffline.screenSet ? window.__vetoraOffline.screenSet(__A, JSON.stringify(__a)) : localStorage.setItem(__A, JSON.stringify(__a)));
         } catch (__e) {}
+        ae.__rec(t, false);
         return false;
       }
+    },
+    /* سجل نتائج آخر الكتابات — كل تأكيد بيتسأله قبل ما يقول للمستخدم إن الحفظ تم */
+    __rec: (k, ok) => {
+      try {
+        window.__vetoraSaveSeq = (window.__vetoraSaveSeq || 0) + 1;
+        var L = (window.__vetoraSaveLog = window.__vetoraSaveLog || []);
+        L.push({ seq: window.__vetoraSaveSeq, key: String(k), ok: ok === true });
+        while (L.length > 80) L.shift();
+      } catch (e) {}
+    },
+    /* v198: تأكيد الحفظ بيتأجل لحد ما طبقة الحفظ تقول النتيجة. مش بينجح على غير كتابة ناجحة:
+       أي كتابة فشلت من المفاتيح المطلوبة، أو أي رسالة فشل جديدة، معناها تأكيد فشل بالرسالة المسمّاة. */
+    confirmSave: (keys, okMsg, toast) => {
+      var say = typeof toast === "function" ? toast : function () {};
+      var seq0 = window.__vetoraSaveSeq || 0;
+      var err0 = "";
+      try { err0 = window.__vetoraOffline.lastError() || "" } catch (e) {}
+      var tries = 0;
+      var check = function () {
+        var log = window.__vetoraSaveLog || [], seen = {}, bad = null, i, r;
+        for (i = 0; i < log.length; i++) {
+          r = log[i];
+          if (r.seq > seq0) { seen[r.key] = r.ok; if (r.ok !== true && !bad) bad = r.key }
+        }
+        var errNow = "";
+        try { errNow = window.__vetoraOffline.lastError() || "" } catch (e) {}
+        if (bad || (errNow && errNow !== err0)) { say(ae.failText(), "error"); return }
+        var missing = [];
+        for (i = 0; i < keys.length; i++) if (!(keys[i] in seen)) missing.push(keys[i]);
+        if (!missing.length) { say(okMsg); return }
+        if (++tries > 25) { say(ae.failText(), "error"); return }
+        setTimeout(check, 20);
+      };
+      setTimeout(check, 0);
     },
     /* v198: أي شاشة بتأكّد للمستخدم إن الحفظ تم لازم تسأل الدالة دي الأول.
        بترجّع true بس لو الكتابة نزلت فعلًا على الجهاز. */
@@ -24060,7 +24099,12 @@ function yb() {
           onSignOutOthers: __signOutOthers,
           clinicProfile: $,
           onSaveClinicProfile: (A) => {
-            (H(A), Be("تم حفظ بيانات العيادة والفرع بنجاح"));
+            (H(A),
+              ae.confirmSave(
+                [de.CLINIC_PROFILE],
+                "تم حفظ بيانات العيادة والفرع بنجاح",
+                Be,
+              ));
           },
           onChangeWorkspaceCode: (A) => {
             (g(A), Be(`تم ربط الجهاز بمساحة عمل: ${A}`));
@@ -31190,7 +31234,11 @@ function _b({
         }),
         setCe({}),
         setCeOpen(!1),
-        a("تم حفظ الزيارة الطبية وتحديث الحساب والفواتير"));
+        ae.confirmSave(
+          [de.CLIENTS, de.SALES, "vetora_movements_v1", de.AUDIT],
+          "تم حفظ الزيارة الطبية وتحديث الحساب والفواتير",
+          a,
+        ));
     },
     ve = (P) => {
       if ((P.preventDefault(), !p)) return;
@@ -33991,7 +34039,7 @@ function kb({
           price: "250",
           notes: "",
         }),
-        i("تم تسجيل جلسة الجرومينج بنجاح"));
+        ae.confirmSave([de.GROOMING], "تم تسجيل جلسة الجرومينج بنجاح", i));
     };
   const [__gstat, __setGstat] = E.useState("all");
   const [__gdate, __setGdate] = E.useState(Eu(0));
@@ -36595,7 +36643,11 @@ function jb({
         ),
         l(null),
         c(""),
-        s(`تم تسجيل سداد ${R(k)} بنجاح`));
+        ae.confirmSave(
+          [de.PAYABLES, "vetora_movements_v1", de.INVENTORY],
+          `تم تسجيل سداد ${R(k)} بنجاح`,
+          s,
+        ));
     }),
     f = (v) => {
       if ((v.preventDefault(), !y.supplierName || !y.totalAmount)) return;
@@ -36644,7 +36696,11 @@ function jb({
           paidAmount: "0",
           source: "درج الكاش",
         }),
-        s("تم تسجيل الالتزام المالي بنجاح"));
+        ae.confirmSave(
+          [de.PAYABLES, "vetora_movements_v1"],
+          "تم تسجيل الالتزام المالي بنجاح",
+          s,
+        ));
     };
   return o.jsxs("div", {
     className: "space-y-6",
@@ -37203,7 +37259,7 @@ function Sb({
           "info",
         ),
         a({ name: "", role: "طبيب بيطري", commissionPct: "20", code: "" }),
-        s(`تمت إضافة ${d.name} بنجاح`));
+        ae.confirmSave([de.STAFF], `تمت إضافة ${d.name} بنجاح`, s));
     },
     u = E.useMemo(() => {
       const c = r.filter((d) => d.status !== "مرتجع");
