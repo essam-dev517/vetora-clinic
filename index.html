@@ -22465,6 +22465,13 @@ const pb = {
         } catch (__e) {}
       } catch (r) {
         console.error("Storage save error:", r);
+        /* v197: فشل حفظ الشاشة ما يبقاش سطر في الكونسول بس — بيمشي على نفس مسار أي فشل كتابة:
+           lastError + حالة error + شريط التخزين، عشان المستخدم يشوفه */
+        try {
+          if (window.__vetoraOffline && window.__vetoraOffline.writeFailed) {
+            window.__vetoraOffline.writeFailed([t], "حفظ الشاشة");
+          }
+        } catch (__e) {}
         try {
           window.__vetoraStorageError = !0;
           window.dispatchEvent(
