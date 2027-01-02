@@ -176,9 +176,11 @@
   }
   /* v197: الكتابة المحلية اللي فشلت ما تسيبش الشاشة تعرض حاجة مش محفوظة. اللي بيستخدم الدالة دي
      لازم يقرا اللي بترجعه ويعمل حاجة في مساره؛ واللي بيتسجل هنا بيبان للمستخدم على طول. */
+  var lastWriteFailAt = 0;
   function noteWriteFail(keys, where) {
     try {
       __quotaHits++;
+      lastWriteFailAt = Date.now();
       var what = (keys && keys.length) ? keys.join('، ') : '';
       lastError = 'التخزين رفض يحفظ ' + (where || 'البيانات') + (what ? (' (' + what + ')') : '') + ' — اللي على الشاشة مش محفوظ على الجهاز';
       meta.dirty = true;
@@ -4066,6 +4068,7 @@
       meta.dirty = true; saveMeta(); setState(online() ? 'pending' : 'offline');
       return fakeOk();
     }
+    var __wfAt = lastWriteFailAt;
     try {
       initLive();
       var m = await pushWithRetry(__empW ? sharedCopy(payload) : payload, __empW ? BRANCH_SHARED : BRANCH, { del: true });
@@ -4087,6 +4090,13 @@
       }
       /* a restore's stock numbers can still be waiting to reach the shared row: the device is not
          clean until they land, or the badge says "in sync" while the stock is wrong everywhere */
+      /* v197: لو الكتابة المحلية فشلت في نص الحفظ ده، السحابة خدت البيانات والجهاز لأ — ما ينفعش
+         نجاوب 201 ونخلي الشاشة تعرض حاجة مش محفوظة. الحالة دي بترجع 503 وبتفضل dirty. */
+      if (lastWriteFailAt !== __wfAt) {
+        meta.dirty = true; saveMeta();
+        setState('error');
+        return writeFailed(lastError);
+      }
       var __qtyStill = !__empW && !!meta.qtyPending;
       meta.dirty = __qtyStill ? true : false;
       lastSync = new Date().toISOString();
