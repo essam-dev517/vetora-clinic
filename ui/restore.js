@@ -555,6 +555,7 @@ async function restoreFromSnap(id,wrap){
   if(!ok||ok.value!=="go")return;
   var pin=await askPin(); if(!pin)return;
   snapTake("قبل استعادة نسخة");
+  if(!(await unsyncedGuard())) return;
   var __heldSnap=false;
   try{ if(window.__vetoraMode&&typeof window.__vetoraMode.hold==="function"){ window.__vetoraMode.hold("restore-snap"); __heldSnap=true } }catch(e){}
   try{
@@ -1496,6 +1497,30 @@ async function restoreLocalOnlyNotice(res){
   }catch(e){}
 }
 
+/* شغل على الجهاز لسه ما اترفعش للسحابة: الاستعادة هتبدّله. لازم يتقال بالنص قبل، مش يتستنتج
+   من كارت الخطر. بيرجّع false لو المستخدم اختار إنه ما يكمّلش. */
+async function unsyncedGuard(){
+  try{
+    var __un = (window.__vetoraOffline && window.__vetoraOffline.unsynced) ? window.__vetoraOffline.unsynced() : null;
+    if (!__un || !__un.dirty) return true;
+    var __rows = Number(__un.rows || 0);
+    var __uw = await modal({
+      title:"في شغل على الجهاز ده لسه ما اترفعش للسحابة",
+      note:"الجهاز فيه تغييرات السحابة ما أكدتهاش" + (__rows ? (" (حوالي " + __rows + " صف)") : "") + ".\nالاستعادة بتستبدل بيانات الجهاز باللي في الملف، فالشغل ده هيتشال من الجهاز. الرجوع الوحيد ليه هو نسخة الأمان اللي اتاخدت دلوقتي — موجودة في «النسخ التلقائية».",
+      rows:[["شغل مش مرفوع", __rows ? (__rows + " صف") : "فيه تغييرات", "#fbbf24"],
+            ["نسخة الأمان","اتاخدت قبل الاستعادة — ترجعها من «النسخ التلقائية»","#34d399"]],
+      buttons:[{label:"إلغاء",value:"cancel"},{label:"زامن الأول",value:"sync",primary:true},{label:"كمّل الاستعادة وأنا فاهم إن الشغل ده هيتشال",value:"go",danger:true}]
+    });
+    if (__uw.value === "sync") {
+      try { if (window.__vetoraOffline.syncNow) await window.__vetoraOffline.syncNow("restore-prefetch") } catch(e) {}
+      var __after = (window.__vetoraOffline && window.__vetoraOffline.unsynced) ? window.__vetoraOffline.unsynced() : null;
+      if (__after && __after.dirty) { await info("لسه فيه شغل مش مرفوع","المزامنة ما كملتش — الشغل لسه على الجهاز. لو كمّلت الاستعادة، الشغل ده هيتبدّل."); return false; }
+      return true;
+    }
+    return __uw.value === "go";
+  }catch(e){ return true }
+}
+
 async function flow(file,doRestore){
   if(!file){ return; }
   if(window.__vetoraCaps && !window.__vetoraCaps.can("restore")){ await info("الاستعادة للمالك بس","استعادة نسخة بتستبدل كل البيانات اللي على الجهاز — دي للمالك بس."); return; }
@@ -1632,26 +1657,7 @@ async function flow(file,doRestore){
     if(s3.value!=="go")return;
   }
 
-  /* شغل على الجهاز لسه ما اترفعش للسحابة: الاستعادة هتبدّله. لازم يتقال بالنص قبل، مش يتستنتج
-     من كارت الخطر. الرجوع الوحيد هو نسخة الأمان اللي اتاخدت فوق شوية. */
-  try{
-    var __un = (window.__vetoraOffline && window.__vetoraOffline.unsynced) ? window.__vetoraOffline.unsynced() : null;
-    if (__un && __un.dirty) {
-      var __rows = Number(__un.rows || 0);
-      var __uw = await modal({
-        title:"في شغل على الجهاز ده لسه ما اترفعش للسحابة",
-        note:"الجهاز فيه تغييرات السحابة ما أكدتهاش" + (__rows ? (" (حوالي " + __rows + " صف)") : "") + ".\nالاستعادة بتستبدل بيانات الجهاز باللي في الملف، فالشغل ده هيتشال من الجهاز. الرجوع الوحيد ليه هو نسخة الأمان اللي اتاخدت دلوقتي — موجودة في «النسخ التلقائية».",
-        rows:[["شغل مش مرفوع", __rows ? (__rows + " صف") : "فيه تغييرات", "#fbbf24"],
-              ["نسخة الأمان","اتاخدت قبل الاستعادة — ترجعها من «النسخ التلقائية»","#34d399"]],
-        buttons:[{label:"إلغاء",value:"cancel"},{label:"زامن الأول",value:"sync",primary:true},{label:"كمّل الاستعادة وأنا فاهم إن الشغل ده هيتشال",value:"go",danger:true}]
-      });
-      if (__uw.value === "sync") {
-        try { if (window.__vetoraOffline.syncNow) await window.__vetoraOffline.syncNow("restore-prefetch") } catch(e) {}
-        var __after = (window.__vetoraOffline && window.__vetoraOffline.unsynced) ? window.__vetoraOffline.unsynced() : null;
-        if (__after && __after.dirty) { await info("لسه فيه شغل مش مرفوع","المزامنة ما كملتش — الشغل لسه على الجهاز. لو كمّلت الاستعادة، الشغل ده هيتبدّل."); return; }
-      } else if (__uw.value !== "go") { return; }
-    }
-  }catch(e){}
+  if(!(await unsyncedGuard())) return;
   try{
     var __rp=doRestore(data);
     var __res=(__rp&&typeof __rp.then==="function")?await __rp:__rp;
